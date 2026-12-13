@@ -1,23 +1,23 @@
 # Bead · Reference Scenarios
 
-Version: V0.1 — Draft
+Version: V0.2 — Draft
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
 
-Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A shared source identifier K may be claimed at most once; a separately authorized eligibility condition E is initially true. A trusted application decides domain legitimacy and submits candidates. A read-only subject has access only to S-A.
+Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A trusted application decides domain legitimacy, manages external state and any shared business constraints, and submits candidates. Bead only checks its own access permission, baseline revision and storage integrity. A read-only subject has access only to S-A.
 
 | Step | Operation | Expected authoritative result |
 |---|---|---|
 | S1.1 | Initialize both strands | independent R1 states; stable identities |
-| S1.2 | edit S-A state.json, add attachment.bin, claim K and update related state atomically subject to E | S-A R2 only; K held once; exact attachment and metadata; S-B unchanged |
-| S1.3 | S-B attempts same K | explicit conflict; no S-B revision or partial claim |
-| S1.4 | two independent edits with different keys | both may be accepted; no global version conflict |
-| S1.5 | revoke E or authorization before acceptance; separately test revocation after acceptance | acceptance follows reviewed ordering; no invalid acceptance; no retroactive rewriting |
-| S1.6 | lost response after acceptance and repeat original identity | original result recovered; no new revision or duplicate claim |
+| S1.2 | edit S-A state.json and add attachment.bin in one commit | S-A R2 only; exact asset bytes and metadata; S-B unchanged |
+| S1.3 | S-B commits an asset containing the same application identifier as an S-A asset | S-B advances independently if Bead checks pass; Bead does not enforce domain uniqueness; application is responsible for that rule |
+| S1.4 | two valid independent edits in different Strands | both accepted; no global version conflict |
+| S1.5 | revoke Bead write permission before acceptance; separately test revocation after acceptance | acceptance follows reviewed Bead authorization ordering; no unauthorized acceptance; no retroactive rewriting |
+| S1.6 | lost response after acceptance and repeat original identity | original result recovered; no new revision or duplicate transaction |
 | S1.7 | unauthorized list/read/reference/result lookup | no protected bytes, metadata or existence disclosed |
 
-Negative variations: stale revision; incomplete required dependency; mismatched request identity/input; related-state update failure; remote disconnect; unauthorized cross-scope lookup. Q01-A: initial cross-Strand asset writes are unsupported. Test a single request modifying two Strands in the same Repository and across Repositories; reject both without any asset, revision, related-state or shared-claim effects. A single-Strand multi-asset transaction remains supported; shared conditions and cross-Strand read dependencies are separate requirements. Never substitute sequential commits for atomicity.
+Negative variations: stale revision; mismatched request identity/input; asset integrity failure; remote disconnect; unauthorized cross-scope lookup. Q01-A: initial cross-Strand asset writes are unsupported. Test a single request modifying two Strands in the same Repository and across Repositories; reject both without any partial asset, revision or accepted-result effects. A single-Strand multi-asset transaction remains supported. Q02: external state coordination, cross-Strand dependency checks and shared business constraints belong to the application. Verify ordinary assets containing application control information are treated as ordinary content, not as conditions. Never substitute sequential commits for atomicity.
 
 ## S2 · Evolving agent memory
 
@@ -46,7 +46,7 @@ Initial: repository K, strands manuals and datasets; 200 text/structured/binary 
 | S3.4 | update one asset, incremental get/commit | unchanged content not unnecessarily retransmitted; full logical state matches oracle |
 | S3.5 | revoke access during pagination/download; attempt cross-scope reference | no new unauthorized access per reviewed revocation contract; already delivered bytes not recalled |
 | S3.6 | interrupt large-file upload, corrupt or remove historical fixture in test copy | no partial accepted revision; corruption detected; no substitution of current content |
-| S3.7 | backup and restore a declared point | exact historical states, transaction results and relevant state restored; no incompatible point mixture |
+| S3.7 | backup and restore a declared point | exact historical states, transaction results and Bead permissions restored; no incompatible point mixture |
 
 Negative variations: stale cache, unknown outcome, unauthorized digest, invalid continuation, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Bead; generic retrieval must provide machine-readable distinctions without leaks.
 
