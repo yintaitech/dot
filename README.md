@@ -2,9 +2,9 @@
 
 **Every change, connected.**
 
-Version Control for Evolving Systems.
+Versioned Asset Management for AI Agents.
 
-Bead is a proposed transactional version control system (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
+Bead is a proposed versioned asset management system for AI agents, built on general-purpose transactional version control (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
 
 ## Why Bead?
 
@@ -21,12 +21,17 @@ Bead is designed first for AI agent, agent harness and continual-learning system
 ## Design goals
 
 - Natural file-based workspaces and a low-friction integration path through a unified `bead` CLI.
-- Independent version domains and stable asset identities.
+- Repositories for unified asset management, independent Strands for evolving asset groups, and stable asset identities.
+- Unified management of structured data, ordinary files and large binary assets.
 - Atomic state transitions, including related control state.
 - Immutable, traceable accepted history and precise historical references.
 - Consistent snapshots, change queries and incremental storage and transfer.
 
 Bead is intended to capture changes at explicit accepted transaction boundaries, not every intermediate filesystem write. Applications retain responsibility for deciding what to accept and recording any evidence, rationale or outcomes needed for learning. Bead supplies history, not the learning algorithm.
+
+## Core concepts
+
+A Repository contains one or more Strands. A Strand manages a group of assets with its own continuous revision history. A Transaction atomically accepts changes; a Revision identifies an accepted state of a Strand. The name Strand reflects the idea of stringing accepted changes together like beads.
 
 ## Project status
 
