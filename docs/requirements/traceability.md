@@ -1,8 +1,8 @@
 # Bead · Requirements Traceability
 
-Version: V0.1 — Draft
+Version: V0.2 — Draft
 
-Source: merged Definition V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
+Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. The candidate is not frozen. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
 
 | Requirement | Source | Acceptance | Scenario context | Disposition |
 |---|---|---|---|---|
@@ -22,9 +22,7 @@ Source: merged Definition V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. E
 | BR-H07 | §5.5; §5.7 | AT-H07 | S2/S3 | Candidate / unexecuted |
 | BR-T01 | §3; §5.2; §5.5 | AT-T01 | S1/S2 | Candidate / unexecuted |
 | BR-T02 | §3; §5.2 | AT-T02 | S1/S2 | Candidate / unexecuted |
-| BR-T03 | §5.2; §5.3 | AT-T03 | S1/S2 | Candidate / unexecuted |
-| BR-T04 | §3; §5.2; §5.3 | AT-T04 | S1/S2 | Candidate / unexecuted |
-| BR-T05 | §5.2; §5.7 | AT-T05 | S1/S2 | Candidate / unexecuted |
+| BR-T03 | §3; §5.2; §5.3; Q02 | AT-T03 | S1/S2 | Candidate / unexecuted; automatic Bead checks only |
 | BR-T06 | §5.3 | AT-T06 | S1/S2 | Candidate / unexecuted |
 | BR-T07 | §5.2; §5.4 | AT-T07 | S1/S2 | Candidate / unexecuted |
 | BR-T08 | §5.4; §5.5 | AT-T08 | S1/S2 | Candidate / unexecuted |
@@ -59,8 +57,17 @@ Source: merged Definition V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. E
 | Historical comparison and snapshot | BR-H04, BR-H06, BR-H07 |
 | Large files and bounded reads | BR-M06, BR-W02, BR-W03, BR-H07, BR-N01 |
 | Identity, revocation, errors and compatible CLI | BR-A01–A06, BR-I01 |
-| Trusted multi-asset acceptance and shared conditions | BR-T01–T10, BR-I02, BR-I03 |
+| Single-Strand atomic acceptance, automatic version checks and independent concurrency | BR-T01–T03, BR-T06–T10, BR-I02, BR-I03 |
 | Low integration burden and domain neutrality | BR-M07, BR-N02, BR-N03 |
+
+## Retired identifiers (Q02)
+
+| Historical ID | Historical acceptance | Disposition |
+|---|---|---|
+| BR-T04 | AT-T04 | Retired: shared business uniqueness/claims are application responsibility |
+| BR-T05 | AT-T05 | Retired: independent control state and general related-state atomicity are application responsibility |
+
+These identifiers remain reserved and are excluded from active coverage counts. Application control information represented as an ordinary asset remains subject to standard asset versioning. No consumer's original safety assertion is declared satisfied merely by retiring a Bead requirement.
 
 ## Open traceability work
 
