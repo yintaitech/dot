@@ -2,9 +2,9 @@
 
 **Every change, connected.**
 
-Versioned Asset Management for AI Agents.
+Asset Management for AI.
 
-Bead is a proposed versioned asset management system for AI agents, built on general-purpose transactional version control (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
+Bead is a proposed versioned asset management system for AI, built on general-purpose transactional version control (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
 
 ## Why Bead?
 
