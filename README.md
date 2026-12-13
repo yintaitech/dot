@@ -23,7 +23,7 @@ Bead is designed first for AI agent, agent harness and continual-learning system
 - Natural file-based workspaces and a low-friction integration path through a unified `bead` CLI.
 - Repositories for unified asset management, independent Strands for evolving asset groups, and stable asset identities.
 - Unified management of structured data, ordinary files and large binary assets.
-- Atomic state transitions, including related control state.
+- Conditional, atomic state transitions, including required related state updates.
 - Immutable, traceable accepted history and precise historical references.
 - Consistent snapshots, change queries and incremental storage and transfer.
 
@@ -31,7 +31,9 @@ Bead is intended to capture changes at explicit accepted transaction boundaries,
 
 ## Core concepts
 
-A Repository contains one or more Strands. A Strand manages a group of assets with its own continuous revision history. A Transaction atomically accepts changes; a Revision identifies an accepted state of a Strand. The name Strand reflects the idea of stringing accepted changes together like beads.
+A **Repository** organizes assets into independent **Strands**. An **Asset** has a stable identity; an **Asset Version** represents one accepted version of that asset. A **Transaction** atomically accepts changes; a **Revision** identifies the accepted overall state of a Strand. Unchanged assets retain their existing versions. The name Strand reflects the idea of stringing accepted changes together like beads.
+
+These six concepts define the minimal product model. Snapshots, precise references, change tracking, conditional transactions, transaction-result queries and integrity verification are capabilities, not mandatory separate objects.
 
 ## Project status
 
