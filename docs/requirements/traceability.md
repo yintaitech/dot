@@ -29,7 +29,7 @@ Source: merged Definition V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. E
 | BR-T07 | §5.2; §5.4 | AT-T07 | S1/S2 | Candidate / unexecuted |
 | BR-T08 | §5.4; §5.5 | AT-T08 | S1/S2 | Candidate / unexecuted |
 | BR-T09 | §5.2; §7 | AT-T09 | S1/S2 | Candidate / unexecuted |
-| BR-T10 | §4; §5.2 | AT-T10 | S1/S2 | Open scope decision |
+| BR-T10 | §4; §5.2; Q01-A | AT-T10 | S1/S2 | Candidate / unexecuted; initial single-Strand asset write scope confirmed |
 | BR-W01 | §3; §5.5 | AT-W01 | S2/S3 | Candidate / unexecuted |
 | BR-W02 | §5.5 | AT-W02 | S2/S3 | Candidate / unexecuted |
 | BR-W03 | §5.5; §5.6 | AT-W03 | S2/S3 | Candidate / unexecuted |
