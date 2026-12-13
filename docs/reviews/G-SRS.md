@@ -1,28 +1,28 @@
 # G-SRS · Requirements Gate Status
 
-Version: V0.1 — Open
+Version: V0.2 — Open
 Decision: NOT PASSED. Requirements drafting only.
 
 ## Inputs and current state
 
 | Input | Status |
 |---|---|
-| Definition | V0.11 merged at `4cd9026050721cb822369389ab6ab2e6b9253e39`; used as immutable source, V1.0 label/freeze confirmation pending |
-| Roadmap | V0.7 at same commit |
-| SRS, scenarios, traceability | V0.1 candidates in this PR; no tests executed |
+| Definition | V1.0 review candidate in this PR, revised from merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`; candidate approval/freeze pending |
+| Roadmap | V0.8 review candidate in this PR; previous V0.7 at merged commit |
+| SRS, scenarios, traceability | V0.2 candidates in this PR; 40 active requirements, 2 retired IDs; no tests executed |
 | Read-only companion consumer brief | Merged consumer brief available; formal mapping and consumer disposition pending in private coordination record |
 | Long-lived reference application | Complete fixed detailed design baseline pending; do not substitute an open draft or partial review for the approved baseline |
 | Independent review and project-owner decision | Pending |
 
 ## Recorded scope decision
 
-Q01-A (2026-12-14): the project owner confirmed that initial cross-Strand atomic asset writes are unsupported. BR-T10 now requires explicit rejection without partial effects. Cross-Strand read dependencies and shared conditions remain separate candidate requirements; other Q01 items and Q02–Q07 remain open. Consumer compatibility must still be reviewed; no G-SRS approval is implied.
+Q01-A (2026-12-14): the project owner confirmed that initial cross-Strand atomic asset writes are unsupported. BR-T10 now requires explicit rejection without partial effects. Q02 (2026-12-14): the owner assigned external state, cross-Strand business dependencies and shared constraints to applications and approved simplifying Definition and SRS accordingly. General condition transactions and separate control-state management are out of scope; BR-T04/T05 retired. Bead access authorization, atomic version acceptance, durable results and integrity remain required. Q01-B/C/D and Q03–Q07 remain open; candidate baseline and consumer compatibility must still be reviewed. Consumer-specific trust assertions remain the application's responsibility and must be independently revalidated. No G-SRS approval is implied.
 
 ## Exit conditions
 
 1. Pin all actual source and candidate revisions in appropriate review records.
 2. Complete consumer-specific traceability and document generic coverage, retained application responsibility, any deferral and impact.
-3. Resolve SRS Q01–Q07, including measurable initial capacity, performance and integration thresholds; close blockers.
+3. Confirm recorded Q01-A/Q02 scope and resolve remaining SRS decisions, including measurable initial capacity, performance and integration thresholds; close blockers.
 4. Obtain recorded consumer and independent reviewer conclusions, then explicit owner approval of the fixed SRS baseline.
 5. Only then permit HLD planning under the applicable authorization. No consumer implementation is required to pass G-SRS.
 
