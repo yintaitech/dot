@@ -39,4 +39,4 @@ Bead is in the design stage. There is no released implementation, installation p
 - [Reference use cases](docs/USE_CASES.md) — illustrative scenarios.
 - [FAQ](docs/FAQ.md) — design scope and architecture questions.
 
-License and contribution policy are not yet established.
+Bead is currently a private project, developed with the technical discipline of an independent open-source-ready infrastructure project. No open-source license has been granted; public release and licensing require a separate decision.
