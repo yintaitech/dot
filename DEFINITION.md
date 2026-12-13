@@ -1,6 +1,6 @@
 # Bead · System Definition
 
-Version: V0.5 — Draft
+Version: V0.6 — Draft
 Status: 系统定义草案；描述目标能力，不代表已有可用实现。
 
 ## 1. Mission
@@ -39,18 +39,20 @@ Bead 对外仅提供 `bead` CLI，面向人、脚本和应用；不提供对外 
 
 | 概念 | 通用定义 |
 |---|---|
-| Namespace | 逻辑数据隔离、管理及共享约束边界 |
-| Version Domain | 独立演进的版本控制域 |
+| Repository | 统一资产管理空间；定义数据隔离、管理、权限及共享约束的上层边界，可包含多个独立版本域 |
+| Version Domain | Repository 内独立演进的资产集合与版本控制边界，具有独立版本历史及当前版本 |
 | Asset | 具有稳定身份的版本化数据单元，可包含结构化数据、普通文件或大型二进制内容 |
 | Content | 资产版本对应的不可变内容 |
 | Revision | 版本域中已接受的状态 |
-| Transaction | 一组原子生效的状态变化 |
+| Transaction | 一组原子生效的状态变化；原子接受边界不等同于版本控制边界 |
 | Change | 事务产生的实际变化 |
 | Snapshot | 指定版本对应的完整逻辑状态 |
 | Reference | 精确引用资产、版本或事务 |
 | Control State | 参与条件检查及原子更新的控制状态 |
 | Transaction Receipt | 持久可查询的正式事务结果 |
 | Proof | 事务和历史完整性的可验证材料 |
+
+Repository、Version Domain、Asset 与 Transaction 分别定义统一管理边界、独立版本控制边界、最小版本化数据单元与原子状态变化边界。Repository 本身不要求共享一条版本历史；简单应用可仅使用一个 Repository 和一个默认版本域。共享约束与跨域依赖必须可靠核验；具体跨域事务支持范围由系统需求规格确定。
 
 具体 ID、父链、审计序列、版本推进及控制历史策略留待需求和设计裁决。不能用物理数据库位置或内容摘要替代资产身份。共享约束不应迫使所有域采用同一个版本基线。
 
