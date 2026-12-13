@@ -1,6 +1,6 @@
 # Bead · System Definition
 
-Version: V0.7 — Draft
+Version: V0.8 — Draft
 Status: 系统定义草案；描述目标能力，不代表已有可用实现。
 
 ## 1. Mission
@@ -15,7 +15,7 @@ Bead 将状态变化可靠、完整、可追溯地串联起来，使应用能够
 
 ## 2. Definition
 
-Bead 是面向 AI Agent 的版本化资产管理系统（Versioned Asset Management for AI Agents），在技术上是面向持久化状态的通用事务型版本控制系统（Transactional Version Control System, TVCS）。它为具有稳定身份的资产提供独立版本控制、原子事务、不可变历史、精确引用、快照、变化查询及完整性验证能力。版本化资产及关联控制状态能够在统一事务中一致地演进。
+Bead 是面向 AI 的版本化资产管理系统（Versioned Asset Management for AI），在技术上是面向持久化状态的通用事务型版本控制系统（Transactional Version Control System, TVCS）。它为具有稳定身份的资产提供独立版本控制、原子事务、不可变历史、精确引用、快照、变化查询及完整性验证能力。版本化资产及关联控制状态能够在统一事务中一致地演进。
 
 Bead 以 AI Agent 持续产生、修改和积累的资产为首要使用场景，为其持续学习和演进保留可靠历史；核心模型不依赖特定 Agent 框架或应用。Bead 独立于具体应用领域、数据表达形式及开发语言，统一管理结构化数据、非结构化文件及大型二进制资产，通过统一的命令行接口提供标准化的存储、版本控制与事务能力。
 
