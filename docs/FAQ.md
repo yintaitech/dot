@@ -6,7 +6,7 @@ No. Bead aims to provide transactional version control for persistent state on t
 
 ## Is Bead compatible with Git?
 
-Git is widely used for source-code version control; Bead is designed first for versioned asset management for AI agents. Both can serve broader use cases. Git protocol compatibility, distributed offline commits, rebase and branch merge are not goals of the initial design. Bead targets independent Strands, conditional commits, and atomic acceptance of versioned assets together with related control state.
+Git is widely used for source-code version control; Bead is designed for versioned asset management for AI, with agents as its primary initial use case. Both can serve broader use cases. Git protocol compatibility, distributed offline commits, rebase and branch merge are not goals of the initial design. Bead targets independent Strands, conditional commits, and atomic acceptance of versioned assets together with related control state.
 
 ## What is a Strand?
 
