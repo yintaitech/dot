@@ -2,11 +2,31 @@
 
 **Every change, connected.**
 
-Bead is a proposed general-purpose transactional version control system (TVCS) for persistent state.
+Version Control for Evolving Systems.
 
-It aims to connect every accepted change into a continuous, verifiable history, with independent version domains, atomic transactions, precise historical references, consistent snapshots and incremental transfer.
+Bead is a proposed transactional version control system (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
 
-A unified `bead` command-line interface is intended for humans, scripts and applications.
+## Why Bead?
+
+AI agents constantly change their knowledge, memory, files and application state. Those changes can provide valuable evidence for evaluation, improvement and continual learning. Yet preserving them often requires developers to design separate history tables, change logs, version references and recovery mechanisms.
+
+Bead aims to make history a native property of managed state. Applications can focus on their current state and domain logic, while Bead handles the history of accepted changes.
+
+**Focus on the present. Preserve the past. Learn for the future.**
+
+## Who is Bead for?
+
+Bead is designed first for AI agent, agent harness and continual-learning system developers. Its core primitives remain general-purpose and can support other evolving systems without application-specific extensions.
+
+## Design goals
+
+- Natural file-based workspaces and a low-friction integration path through a unified `bead` CLI.
+- Independent version domains and stable asset identities.
+- Atomic state transitions, including related control state.
+- Immutable, traceable accepted history and precise historical references.
+- Consistent snapshots, change queries and incremental storage and transfer.
+
+Bead is intended to capture changes at explicit accepted transaction boundaries, not every intermediate filesystem write. Applications retain responsibility for deciding what to accept and recording any evidence, rationale or outcomes needed for learning. Bead supplies history, not the learning algorithm.
 
 ## Project status
 
