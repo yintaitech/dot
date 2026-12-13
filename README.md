@@ -23,17 +23,17 @@ Bead is designed first for AI agent, agent harness and continual-learning system
 - Natural file-based workspaces and a low-friction integration path through a unified `bead` CLI.
 - Repositories for unified asset management, independent Strands for evolving asset groups, and stable asset identities.
 - Unified management of structured data, ordinary files and large binary assets.
-- Conditional, atomic state transitions, including required related state updates.
+- Atomic multi-asset commits within one Strand, with automatic baseline revision, access and integrity checks.
 - Immutable, traceable accepted history and precise historical references.
 - Consistent snapshots, change queries and incremental storage and transfer.
 
-Bead is intended to capture changes at explicit accepted transaction boundaries, not every intermediate filesystem write. Applications retain responsibility for deciding what to accept and recording any evidence, rationale or outcomes needed for learning. Bead supplies history, not the learning algorithm.
+Bead is intended to capture changes at explicit accepted transaction boundaries, not every intermediate filesystem write. Applications retain responsibility for business authorization, external state, cross-Strand dependencies and shared business constraints, deciding what to accept and recording any evidence, rationale or outcomes needed for learning. No general-purpose condition engine or separate control-state model is required. Bead supplies history, not the learning algorithm.
 
 ## Core concepts
 
 A **Repository** organizes assets into independent **Strands**. An **Asset** has a stable identity; an **Asset Version** represents one accepted version of that asset. A **Transaction** atomically accepts changes; a **Revision** identifies the accepted overall state of a Strand. Unchanged assets retain their existing versions. The name Strand reflects the idea of stringing accepted changes together like beads.
 
-These six concepts define the minimal product model. Snapshots, precise references, change tracking, conditional transactions, transaction-result queries and integrity verification are capabilities, not mandatory separate objects.
+These six concepts define the minimal product model. Snapshots, precise references, change tracking, atomic transactions, transaction-result queries and integrity verification are capabilities, not mandatory separate objects.
 
 ## Project status
 
