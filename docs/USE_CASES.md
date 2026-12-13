@@ -4,7 +4,7 @@ These are illustrative, synthetic validation scenarios, not product restrictions
 
 ## Primary scenario: evolving agent workspace
 
-An agent uses a Repository with independent Strands to organize evolving assets. It reads ordinary local files, updates a set of knowledge or state assets, and hands proposed changes to a trusted accepting process. A single accepted transaction preserves the changed assets, applicable control updates and any supplied provenance. Later, a separate evaluator retrieves the exact prior states and changes, associates them with supplied evidence or outcomes, and uses them for evaluation or learning. No separate application-specific history table is required for accepted asset versions.
+An agent uses a Repository with independent Strands to organize evolving assets. It reads ordinary local files, updates a set of knowledge or state assets, and hands proposed changes to a trusted accepting process. A single accepted transaction preserves the changed assets, required related state updates and any supplied provenance. Later, a separate evaluator retrieves the exact prior states and changes, associates them with supplied evidence or outcomes, and uses them for evaluation or learning. No separate application-specific history table is required for accepted asset versions.
 
 Acceptance should demonstrate a minimal current-state-only application integration, precise historical reconstruction, incremental retrieval and safe failure handling. Unaccepted intermediate edits are not authoritative history; missing semantic reasons or outcomes cannot be inferred from diffs alone.
 
@@ -12,7 +12,7 @@ Acceptance should demonstrate a minimal current-state-only application integrati
 
 | Scenario | Capabilities | Representative negative tests |
 |---|---|---|
-| Long-lived application state | Multiple independent Strands; atomically update assets and related control state; shared uniqueness constraints | Cancellation or permission change races with commit; duplicate request; lost reply |
+| Long-lived application state | Multiple independent Strands; conditionally and atomically update assets and related state; shared uniqueness constraints | Cancellation or permission change races with commit; duplicate request; lost reply and result lookup |
 | Agent memory | Revisions of knowledge, exact evidence references, independently evolving memory Strands | Stale references, competing revisions, loss of history after archival |
 | Knowledge collections | Content reuse, immutable snapshots, incremental checkout, diff | Interrupted transfer, stale cache, unauthorized digest lookup, historical deletion markers |
 
