@@ -1,6 +1,6 @@
 # Bead · Development Roadmap
 
-Version: V0.2 — Draft
+Version: V0.3 — Draft
 
 Bead is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
 
@@ -23,6 +23,12 @@ Milestones are evidence-based. A design review is not proof of implementation co
 
 Requirements are derived from real use cases and independently constructed reference scenarios, not a single application schema. Every normative requirement has a stable ID, rationale/source, scope, priority, failure semantics and measurable acceptance criteria. Reference consumers review coverage and compatibility; infrastructure reviewers verify domain neutrality, feasibility and security. G-SRS requires recorded consumer and independent review conclusions, resolution of blockers and approval of a fixed requirements baseline before HLD.
 
+### Product priorities
+
+The primary reference audience is developers of AI agents, agent harnesses and continual-learning systems. Prioritize a natural local-file workflow, complete history of accepted changes, minimal changes to current-state domain models, a simple trusted commit path, and efficient extraction and reconstruction of historical states. These priorities do not introduce application-specific primitives or weaken transaction and authorization guarantees.
+
+The SRS must distinguish accepted transactions from intermediate edits, and define how application-supplied provenance, reasons, evidence and outcomes can be preserved and retrieved. Learning itself remains outside Bead. Use a current-state-only reference application to establish measurable integration complexity and compare it with the Bead-backed design. Predefine acceptance criteria for integration effort, additional application state, CLI calls, historical retrieval cost and failure handling. Defer offline multi-master collaboration and automatic branch merge.
+
 Deliverables:
 - `docs/requirements/SRS.md`: normative requirements and non-goals.
 - `docs/requirements/reference-scenarios.md`: reproducible scenarios and failure cases.
@@ -33,7 +39,7 @@ Reference application-specific coordination and private source materials are mai
 
 ## 3. Engineering evidence
 
-Verify exact historical references and snapshots; atomic effects and independent version domains; conditional commit and conflicts; idempotency and ambiguous outcomes; incremental transfer; authorization and isolation; interruption, crash, backup and restore; performance and long-term growth. Define workloads and thresholds before evaluating results. Distinguish measured results from expectations.
+Verify exact historical references and snapshots; atomic effects and independent version domains; conditional commit and conflicts; idempotency and ambiguous outcomes; incremental transfer; authorization and isolation; interruption, crash, backup and restore; performance and long-term growth. Verify low-friction integration and reproducible historical data extraction for downstream evaluation and learning without adding application-specific history models. Define workloads and thresholds before evaluating results. Distinguish measured results from expectations.
 
 ## 4. Release and integration
 
