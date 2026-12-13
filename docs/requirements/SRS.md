@@ -21,7 +21,7 @@ Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁�
 - 同一固定 Revision 的读取语义不可因并发变化而漂移；授权撤销可阻断读取，不得以固定版本作为权限豁免。
 - 对不存在与无权访问的可观察信息按最小披露原则处理；不得承诺向无权主体区分受保护目标存在性。可诊断结果仅在授权允许时细分。
 - 原子接受覆盖契约内的相关变化与正式结果，不覆盖真实外部副作用；应用领域语义、授权输入的真实性及完整依赖声明责任须明确。
-- 非目标：自动分支合并、离线多主正式写、公开 SDK/API/MCP、通用数据库替代、业务流程、模型训练或学习算法。治理性删除与更细粒度并发、跨 Strand 写入的范围需明确裁决，不静默放宽。
+- 非目标：自动分支合并、离线多主正式写、公开 SDK/API/MCP、通用数据库替代、业务流程、模型训练或学习算法。首期不支持同一事务跨 Strand 原子修改资产（包括跨 Repository 写入）；治理性删除与更细粒度并发的范围仍需明确裁决，不静默放宽。
 
 ## 3. Normative candidate requirements
 
@@ -62,7 +62,7 @@ Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁�
 | BR-T07 | Must | §5.2; §5.4 | **事务身份与幂等**：稳定请求身份绑定实际输入及授权作用域；同请求最多一次正式接受；同身份不同输入拒绝且不改变原结果；保留可审计的结果关联。 | AT-T07：重复相同请求、竞争重放与同身份变更输入；确认只产生一次正式接受。 |
 | BR-T08 | Must | §5.4; §5.5 | **结果与不确定性**：提供持久可查询的事务结果，区分已接受、明确未接受、未知；传输中断/响应丢失不等于拒绝；查询原身份不触发新事务；未知不得盲目重试。 | AT-T08：在接受前后分别断开响应并重启；查询返回与真实权威状态一致或明确未知，不产生二次接受。 |
 | BR-T09 | Must | §5.2; §7 | **应用责任边界**：Bead 只执行通用授权、版本、约束与原子性；领域合法性及外部副作用由应用承担。外部执行不得被宣称纳入 Bead 原子性。 | AT-T09：通用测试应用拒绝业务非法候选；Bead 不自行执行外部发送等动作；不可同步条件明确失败。 |
-| BR-T10 | Review | §4; §5.2 | **跨 Strand 写事务范围**：跨 Strand 依赖与共享条件必须可核验（T03/T04）；首期是否允许同一事务改变多个 Strand 的资产及 Revision 仍待联合需求裁决。若不支持必须明确拒绝，不得拆成多次非原子接受。 | AT-T10：在 G-SRS 确定具体需求与范围；支持则验证多个 Revision 全有或全无，不支持则验证无副作用拒绝。 |
+| BR-T10 | Must | §4; §5.2; Q01-A | **单 Strand 资产写入边界**：首期一个事务只能原子修改一个 Strand 的资产，不支持跨 Strand 或跨 Repository 资产写入。超出边界须明确拒绝，不得拆分为多次提交。此限制不取消跨 Strand 读取依赖核验及 Repository 共享条件、相关状态原子更新的候选需求（T03–T05）；其具体范围仍待联合评审。 | AT-T10：同 Strand 多资产提交成功；尝试在一个事务中修改两个 Strand 的资产（同 Repository 及跨 Repository），均明确拒绝，无资产、Revision、相关状态或共享占用的部分生效。 |
 
 ### W · 工作空间与增量
 
@@ -120,7 +120,7 @@ Performance, supported sizes and operational resource caps remain open quantitat
 
 | ID | Decision required | Required input |
 |---|---|---|
-| Q01 | Cross-Strand write scope, same-Strand conflict granularity, no-op and related-state-only acceptance/version semantics | Consumer scenarios and precise positive/negative oracle |
+| Q01 | Q01-A：首期跨 Strand 资产原子写入暂不支持（负责人确认）；同 Strand 冲突粒度、no-op 与仅相关状态更新的接受/版本语义仍待裁决 | Consumer scenarios and precise positive/negative oracle; validate compatibility of the confirmed scope at G-SRS |
 | Q02 | Related-state expression, authority, scope, audit/history and trusted external condition boundary | Consumer constraints, authorization ordering and recovery requirements |
 | Q03 | Supported asset types/sizes, retention, maximum transaction and query scope; safe logical deletion/governance | Workload and data lifecycle evidence |
 | Q04 | Exact read, pagination/continuation, in-flight revocation and result disclosure semantics | Read-only consumer and security review |
@@ -128,4 +128,8 @@ Performance, supported sizes and operational resource caps remain open quantitat
 | Q06 | Acceptance proof/trust scope, recovery-point semantics, idempotency retention and unknown-resolution contract | Failure and threat scenarios; no mandatory standalone objects |
 | Q07 | Definition baseline version marker and full consumer traceability/dispositions | Owner confirmation, frozen source baselines, independent review |
 
-G-SRS requires fixed source and candidate SHAs, review of all Must/Review requirements, closure of blocking Q decisions and coverage gaps, independent review, explicit consumer conclusions and owner approval. No HLD advance while open. A consumer implementation is not a gate prerequisite. See [reference scenarios](reference-scenarios.md), [traceability](traceability.md) and [gate status](../reviews/G-SRS.md).
+### Recorded scope decision
+
+Q01-A · 2026-12-14：负责人确认首期暂不支持跨 Strand 资产原子写入。BR-T10 改为明确的首期限制与拒绝验收要求；不改变其他候选条件/并发需求，不代表 Q01 全部关闭。若联合需求评审发现不可满足的必要场景，须提出证据并另行裁决，不自动扩大范围。
+
+G-SRS requires fixed source and candidate SHAs, review of all candidate requirements, closure of blocking Q decisions and coverage gaps, independent review, explicit consumer conclusions and owner approval. No HLD advance while open. A consumer implementation is not a gate prerequisite. See [reference scenarios](reference-scenarios.md), [traceability](traceability.md) and [gate status](../reviews/G-SRS.md).
