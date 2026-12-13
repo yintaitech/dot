@@ -1,8 +1,19 @@
 # Bead · Development Roadmap
 
-Version: V0.3 — Draft
+Version: V0.4 — Draft
 
 Bead is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
+
+## 0. Project governance: private first, open-source ready
+
+Bead remains private. Its product definition, interfaces, architecture, tests and documentation are developed independently of any consuming application's domain model. This is a technical design standard, not a commitment to open-source publication.
+
+- Do not add an open-source license or publish source code without a separate explicit decision. Apache-2.0 may be evaluated later; it is not selected.
+- Keep consumer-specific source materials, requirements mappings, internal approvals and joint review records in the corresponding private project repository or approved private tracker. Preserve the G-SRS consumer-review gate; separation does not waive any agreed consumer-specific acceptance requirement.
+- Establish actual ownership and contributor authorization; track third-party dependencies, license compatibility and required notices from the moment they are introduced.
+- Defer public contribution policies, community governance, public vulnerability-disclosure channels, issue templates, discussions and public websites until needed. Internal security handling and secure engineering remain required; maintain necessary third-party notices.
+- Introduce CI and automated testing during implementation, CLI documentation during detailed design, and release/version records and changelog with the first engineering release. Avoid speculative scaffolding or empty placeholder documents.
+- Consider public release only by separate decision after a verified stable baseline and reference integration. Before any publication, review ownership, dependency obligations, license choice, repository contents and history (including branches, tags, pull requests, issues and CI logs) for private information. Deletion from the current tree alone is not history sanitization.
 
 ## 1. Milestones
 
