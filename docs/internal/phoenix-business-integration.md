@@ -82,3 +82,9 @@ Phoenix Business 回归评审须以 Bead 稳定契约及验证报告为依据，
 
 当前无 BVS/Bead 实现或验证结果；本路线不证明任何存储能力已满足生产要求。
 
+
+## 6. Reference integration mapping
+
+Tenant → Namespace; Customer → Version Domain; 经营对象 → Asset; Acceptance → 应用事务元数据；FactRef/历史证据 → 精确历史引用；Run/STOP/来源占用 → 通用条件及控制状态。
+
+Agent 自主读取授权快照及历史、准备候选；Harness 负责业务合法性、授权、审核及构造正式事务，使用 CLI 提交；Bead 负责通用访问控制、条件校验及原子持久化。Agent 不获得权威写入凭据，不得因 CLI 可用而扩大历史读取范围。Bead 不直接依赖 Phoenix Business 代码或本体。集成验收应度量真实架构简化而不放宽业务语义或安全保证。
