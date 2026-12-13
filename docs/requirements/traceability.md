@@ -1,0 +1,70 @@
+# Bead · Requirements Traceability
+
+Version: V0.1 — Draft
+
+Source: merged Definition V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
+
+| Requirement | Source | Acceptance | Scenario context | Disposition |
+|---|---|---|---|---|
+| BR-M01 | §4; §5.1 | AT-M01 | S1–S3 | Candidate / unexecuted |
+| BR-M02 | §3; §4 | AT-M02 | S1–S3 | Candidate / unexecuted |
+| BR-M03 | §4; §5.1 | AT-M03 | S1–S3 | Candidate / unexecuted |
+| BR-M04 | §4; §5.1 | AT-M04 | S1–S3 | Candidate / unexecuted |
+| BR-M05 | §3; §5.1 | AT-M05 | S1–S3 | Candidate / unexecuted |
+| BR-M06 | §3; §5.6 | AT-M06 | S1–S3 | Candidate / unexecuted |
+| BR-M07 | §3; §4; §9 | AT-M07 | S1–S3 | Candidate / unexecuted |
+| BR-H01 | §5.1; §5.7 | AT-H01 | S2/S3 | Candidate / unexecuted |
+| BR-H02 | §5.1; §5.6 | AT-H02 | S2/S3 | Candidate / unexecuted |
+| BR-H03 | §4; §5.1 | AT-H03 | S2/S3 | Candidate / unexecuted |
+| BR-H04 | §5.1; §5.5 | AT-H04 | S2/S3 | Candidate / unexecuted |
+| BR-H05 | §5.1 | AT-H05 | S2/S3 | Candidate / unexecuted |
+| BR-H06 | §5.1 | AT-H06 | S2/S3 | Candidate / unexecuted |
+| BR-H07 | §5.5; §5.7 | AT-H07 | S2/S3 | Candidate / unexecuted |
+| BR-T01 | §3; §5.2; §5.5 | AT-T01 | S1/S2 | Candidate / unexecuted |
+| BR-T02 | §3; §5.2 | AT-T02 | S1/S2 | Candidate / unexecuted |
+| BR-T03 | §5.2; §5.3 | AT-T03 | S1/S2 | Candidate / unexecuted |
+| BR-T04 | §3; §5.2; §5.3 | AT-T04 | S1/S2 | Candidate / unexecuted |
+| BR-T05 | §5.2; §5.7 | AT-T05 | S1/S2 | Candidate / unexecuted |
+| BR-T06 | §5.3 | AT-T06 | S1/S2 | Candidate / unexecuted |
+| BR-T07 | §5.2; §5.4 | AT-T07 | S1/S2 | Candidate / unexecuted |
+| BR-T08 | §5.4; §5.5 | AT-T08 | S1/S2 | Candidate / unexecuted |
+| BR-T09 | §5.2; §7 | AT-T09 | S1/S2 | Candidate / unexecuted |
+| BR-T10 | §4; §5.2 | AT-T10 | S1/S2 | Open scope decision |
+| BR-W01 | §3; §5.5 | AT-W01 | S2/S3 | Candidate / unexecuted |
+| BR-W02 | §5.5 | AT-W02 | S2/S3 | Candidate / unexecuted |
+| BR-W03 | §5.5; §5.6 | AT-W03 | S2/S3 | Candidate / unexecuted |
+| BR-W04 | §5.5 | AT-W04 | S2/S3 | Candidate / unexecuted |
+| BR-A01 | §3; §5.7 | AT-A01 | S1/S3 | Candidate / unexecuted |
+| BR-A02 | §5.7; §5.1 | AT-A02 | S1/S3 | Candidate / unexecuted |
+| BR-A03 | §5.2; §5.7 | AT-A03 | S1/S3 | Candidate / unexecuted |
+| BR-A04 | §2; §5.7 | AT-A04 | S1/S3 | Candidate / unexecuted |
+| BR-A05 | §5.7; §6 | AT-A05 | S1/S3 | Candidate / unexecuted |
+| BR-A06 | §5.7; §8 | AT-A06 | S1/S3 | Candidate / unexecuted |
+| BR-I01 | §5.4; §8 | AT-I01 | S1–S3 | Candidate / unexecuted |
+| BR-I02 | §5.4; §8 | AT-I02 | S1–S3 | Candidate / unexecuted |
+| BR-I03 | §5.4; §8 | AT-I03 | S1–S3 | Candidate / unexecuted |
+| BR-I04 | §3; §5.1; §5.4 | AT-I04 | S1–S3 | Candidate / unexecuted |
+| BR-N01 | §5.6; §8 | AT-N01 | S1–S3; W1–W5 | Candidate / unexecuted |
+| BR-N02 | §3; §8 | AT-N02 | S1–S3; W1–W5 | Candidate / unexecuted |
+| BR-N03 | §3; §8 | AT-N03 | S1–S3; W1–W5 | Candidate / unexecuted |
+| BR-N04 | §8; §9 | AT-N04 | S1–S3; W1–W5 | Candidate / unexecuted |
+
+## Generic consumer capability coverage
+
+| Consumer perspective | Candidate requirements |
+|---|---|
+| Authorized repository/strand discovery and pinned asset catalog | BR-M01, BR-H01, BR-H04, BR-H07, BR-A01, BR-A02 |
+| Exact historical content, download and references | BR-M03, BR-M05, BR-M06, BR-H02, BR-H03, BR-A02 |
+| Transaction/revision history and supplied metadata | BR-H05, BR-M04, BR-T07, BR-T08 |
+| Historical comparison and snapshot | BR-H04, BR-H06, BR-H07 |
+| Large files and bounded reads | BR-M06, BR-W02, BR-W03, BR-H07, BR-N01 |
+| Identity, revocation, errors and compatible CLI | BR-A01–A06, BR-I01 |
+| Trusted multi-asset acceptance and shared conditions | BR-T01–T10, BR-I02, BR-I03 |
+| Low integration burden and domain neutrality | BR-M07, BR-N02, BR-N03 |
+
+## Open traceability work
+
+- Pin and review the complete reference application design and extract each normative clause, preserving source-specific responsibilities, safety assertions and deferred requirements in its private mapping.
+- Pin the read-only consumer brief and record each requirement's accepted/revised/deferred/out-of-scope disposition in its consumer record; generic coverage above is provisional.
+- Resolve Q01–Q07 and turn each AT assertion into an independent reproducible test with exact workload, expected result, evidence and failure handling before claiming acceptance.
+- Confirm no omitted Definition capability, consumer requirement or negative scenario; record independent and owner review conclusions. No gate approval is implied by this matrix.
