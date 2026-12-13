@@ -14,6 +14,10 @@ Decision: NOT PASSED. Requirements drafting only.
 | Long-lived reference application | Complete fixed detailed design baseline pending; do not substitute an open draft or partial review for the approved baseline |
 | Independent review and project-owner decision | Pending |
 
+## Recorded scope decision
+
+Q01-A (2026-12-14): the project owner confirmed that initial cross-Strand atomic asset writes are unsupported. BR-T10 now requires explicit rejection without partial effects. Cross-Strand read dependencies and shared conditions remain separate candidate requirements; other Q01 items and Q02–Q07 remain open. Consumer compatibility must still be reviewed; no G-SRS approval is implied.
+
 ## Exit conditions
 
 1. Pin all actual source and candidate revisions in appropriate review records.
