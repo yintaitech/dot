@@ -17,7 +17,7 @@ Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A
 | S1.6 | lost response after acceptance and repeat original identity | original result recovered; no new revision or duplicate claim |
 | S1.7 | unauthorized list/read/reference/result lookup | no protected bytes, metadata or existence disclosed |
 
-Negative variations: stale revision; incomplete required dependency; mismatched request identity/input; related-state update failure; remote disconnect; unauthorized cross-scope lookup. Cross-Strand write test is conditional on Q01; never substitute sequential commits for atomicity.
+Negative variations: stale revision; incomplete required dependency; mismatched request identity/input; related-state update failure; remote disconnect; unauthorized cross-scope lookup. Q01-A: initial cross-Strand asset writes are unsupported. Test a single request modifying two Strands in the same Repository and across Repositories; reject both without any asset, revision, related-state or shared-claim effects. A single-Strand multi-asset transaction remains supported; shared conditions and cross-Strand read dependencies are separate requirements. Never substitute sequential commits for atomicity.
 
 ## S2 · Evolving agent memory
 
