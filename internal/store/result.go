@@ -111,7 +111,7 @@ func (a Authority) Resolve(ctx context.Context, s history.Scope, owner, request 
 		if _, _, e = load(ctx, tx, s, p, nil); e != nil {
 			return e
 		}
-		out,e=persistRejection(ctx,tx,s,owner,request,a.Actor.Principal,"RESOLVED",nil,nil)
+		out, e = persistRejection(ctx, tx, s, owner, request, a.Actor.Principal, "RESOLVED", nil, nil)
 		return e
 	})
 	if e != nil {
