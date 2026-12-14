@@ -14,6 +14,8 @@ import (
 	"github.com/yintaitech/dot/internal/history"
 )
 
+// Pin is a trusted internal scoped reference established by admission or
+// exact resolution, not a caller-supplied sequence or a grant of access.
 type Pin struct {
 	ID       history.UUID
 	Sequence uint64
@@ -50,15 +52,19 @@ func (r Reader) read(ctx context.Context, fn func(pgx.Tx) error) error {
 // identity under short scope locks before calling explicit-pin operations.
 func head(ctx context.Context, tx pgx.Tx, s history.Scope) (Pin, error) {
 	var seq int64
-	var id pgtype.UUID
-	e := tx.QueryRow(ctx, `SELECT s.head_seq,r.revision_id FROM dot.strands s
+	var id, repo pgtype.UUID
+	e := tx.QueryRow(ctx, `SELECT s.head_seq,r.revision_id,p.repository_id FROM dot.strands s
+ LEFT JOIN dot.repositories p ON p.repository_id=s.repository_id
  LEFT JOIN dot.revisions r ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
- WHERE s.repository_id=$1 AND s.strand_id=$2`, scopeArgs(s)...).Scan(&seq, &id)
+ WHERE s.repository_id=$1 AND s.strand_id=$2`, scopeArgs(s)...).Scan(&seq, &id, &repo)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return Pin{}, ErrUnavailable
 	}
 	if e != nil {
 		return Pin{}, e
+	}
+	if !repo.Valid || uuid(repo) != s.Repository {
+		return Pin{}, corrupt("missing repository relation")
 	}
 	if seq < 0 || seq > history.MaxRevisions || !id.Valid {
 		return Pin{}, corrupt("head")
@@ -179,6 +185,22 @@ func transitions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64)
 	return out, rows.Err()
 }
 
+// checkHistoryTail is scoped to this Strand and uses the caller's snapshot.
+// It is used at the current head and for pins beyond it, not for normal
+// earlier pins: unrelated later commitments need not be inspected.
+func checkHistoryTail(ctx context.Context, tx pgx.Tx, s history.Scope, seq uint64) error {
+	var tail bool
+	args := append(scopeArgs(s), int64(seq))
+	e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.assets WHERE repository_id=$1 AND strand_id=$2 AND created_seq>$3) OR EXISTS(SELECT 1 FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND outcome=1 AND accepted_seq>$3)`, args...).Scan(&tail)
+	if e != nil {
+		return e
+	}
+	if tail {
+		return corrupt("history beyond head")
+	}
+	return nil
+}
+
 // load validates through an explicit pin. An optional earlier pin is captured
 // from that same validation pass; nothing is returned until the full requested
 // prefix and both identities have been checked.
@@ -187,7 +209,13 @@ func load(ctx context.Context, tx pgx.Tx, s history.Scope, p Pin, earlier *Pin) 
 	if e != nil {
 		return nil, nil, e
 	}
-	if p.Sequence > current.Sequence || p.Sequence > history.MaxRevisions {
+	if p.Sequence > current.Sequence {
+		// A retained suffix above head is corruption, not an absent reference.
+		// If there is no such evidence, do not infer lost history from an
+		// arbitrary unknown sequence; external continuity is a DD-04 concern.
+		if e = checkHistoryTail(ctx, tx, s, current.Sequence); e != nil {
+			return nil, nil, e
+		}
 		return nil, nil, ErrUnavailable
 	}
 	if earlier != nil && earlier.Sequence > p.Sequence {
@@ -237,13 +265,8 @@ func load(ctx context.Context, tx pgx.Tx, s history.Scope, p Pin, earlier *Pin) 
 		return nil, nil, corrupt("orphan asset/version/result")
 	}
 	if p.Sequence == current.Sequence {
-		var tail bool
-		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.assets WHERE repository_id=$1 AND strand_id=$2 AND created_seq>$3) OR EXISTS(SELECT 1 FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND outcome=1 AND accepted_seq>$3)`, args...).Scan(&tail)
-		if e != nil {
+		if e = checkHistoryTail(ctx, tx, s, current.Sequence); e != nil {
 			return nil, nil, e
-		}
-		if tail {
-			return nil, nil, corrupt("history beyond head")
 		}
 	}
 	return v, before, nil

@@ -80,24 +80,35 @@ func (r Reader) ReadPath(ctx context.Context, s history.Scope, p Pin, path strin
 	return out, data, nil
 }
 
-// ResolveRevision validates the current prefix before returning a scope-local
-// sequence for an ID-only selector. Subsequent calls must use this exact pin.
+// ResolveRevision locates a scoped explicit Revision ID and verifies its
+// required prefix in the same repeatable-read snapshot. For a missing ID,
+// validate through current head before concluding absence.
 func (r Reader) ResolveRevision(ctx context.Context, s history.Scope, id history.UUID) (Pin, error) {
 	var out Pin
 	e := r.read(ctx, func(tx pgx.Tx) error {
-		p, e := head(ctx, tx, s)
+		current, e := head(ctx, tx, s)
 		if e != nil {
 			return e
 		}
-		v, _, e := load(ctx, tx, s, p, nil)
-		if e != nil {
-			return e
-		}
-		seq, ok := v.RevisionSequence(id)
-		if !ok {
+		var seq int64
+		e = tx.QueryRow(ctx, `SELECT seq FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND revision_id=$3`, append(scopeArgs(s), sqlID(id))...).Scan(&seq)
+		if errors.Is(e, pgx.ErrNoRows) {
+			if _, _, e = load(ctx, tx, s, current, nil); e != nil {
+				return e
+			}
 			return ErrUnavailable
 		}
-		out = Pin{id, seq}
+		if e != nil {
+			return e
+		}
+		if seq < 0 {
+			return corrupt("revision sequence")
+		}
+		target := Pin{id, uint64(seq)}
+		if _, _, e = load(ctx, tx, s, target, nil); e != nil {
+			return e
+		}
+		out = target
 		return nil
 	})
 	if e != nil {
