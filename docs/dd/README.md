@@ -8,7 +8,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
-| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.3 frozen; V0.4 limited revision under review |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.4 frozen — targeted re-review passed |
 | DD-03 | Complete workspace: paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | Planned |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
@@ -50,3 +50,7 @@ Owner confirmed PR #6 review passed and authorized freezing DD-02 V0.3 at `fd32c
 Independent `dot freeze` replaces metadata-bearing diff; plain diff remains read-only. Freeze returns original authority/key and asset_digest; caller finalizes metadata, computes full input_digest, durably persists original authority_binding/full request key/base Revision ID and sequence/full input_digest before final approval, then durably records that approval before commit. Commit grammar unchanged; DD-01 storage/terminal contracts unchanged. DD-03 and consumer align in review; V0.3 remains normative until V0.4 is approved. No implementation authorization.
 
 V0.4 targeted review response 1: mandatory recovery association independent of workspace; metadata and asset_digest are optional supporting data, not substitutes for final input_digest. Approval after durable association, approval durable before invocation. Crash after approval before invocation: resume same input only with trusted no-send proof, intact bytes and current authorization, else original-key recovery. DD-01 unchanged; pending review, no executed tests.
+
+## DD-02 V0.4 freeze (2026-12-14)
+
+Owner confirmed PR #8 re-review passed and authorized freezing DD-02 V0.4 at `6231166ab6943d5d58236afc08fcfca69f7da3aa`. Both V0.4 P1/P2 closed at design level. V0.4 supersedes V0.3, with no further change to reviewed technical sections. Earlier pending notes historical. DD-03 and consumer design require re-pinning and separate review. DD-01 unchanged; G-DD OPEN. No implementation or executed acceptance.
