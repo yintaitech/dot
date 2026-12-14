@@ -1,6 +1,6 @@
 # Bead · System Requirements Specification
 
-Version: V0.5 — Decision and acceptance candidate
+Version: V0.6 — Architecture and contract candidate
 Status: Requirements candidate, not approved or implemented.
 Definition source: [Definition V1.0 review candidate](../../DEFINITION.md) and [Roadmap V0.10 review candidate](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Revised together with the SRS, not yet frozen.
 
@@ -96,26 +96,24 @@ Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁�
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-N01 | Must | §5.6; §8 | **支持范围与性能**：公开支持的资产大小、数量、历史深度、并发、资源和操作限制；超限明确失败无部分接受；按预先批准工作负载验证读取、提交、查询及存储增长。 | AT-N01：执行附表 W1–W4 规模测试并记录 p50/p95、传输/存储量、失败率；阈值冻结前不得宣称通过。 |
-| BR-N02 | Must | §3; §8 | **最小接入负担**：W5 A 当前态、B 最简等价可靠历史、C Bead，同领域逻辑、任务、部署和 B/C oracle；C 不自建历史表、第二权威、完整清单或正常路径逐文件远端 CLI。计量开发/测试/升级/故障处理和两项维护变更；首个消费者承担全部 Bead 新增成本，复用仅敏感性分析。 | AT-N02：W5 固定任务、两项维护变更，分别记录有效 LOC、独立故障分支、调用、状态、成本、维护改动量；同等安全为硬门槛，阈值见 §6。 |
+| BR-N01 | Must | §5.6; §8 | **支持边界**：实现须声明支持的普通文件、资产、事务及查询边界，超限安全拒绝，不承诺无限规模；具体容量、性能、资源和恢复时间留后续设计/实测，不构成 G-SRS 门槛。 | AT-N01：在声明支持范围内验证操作及增量复用，超限不部分接受；若后续制定规模指标则另行测试。 |
+| BR-N02 | Must | §3; §8 | **低耦合与可复用性**：应用以普通文件及通用契约获得可靠历史，无需自建专用历史模型、第二接受权威、完整资产清单或正常路径逐文件远端 CLI；不同领域及应用重构可复用相同基础设施，领域语义仍归应用。 | AT-N02：静态审查职责和调用边界；后续以参考场景实际验证接入不引入上述重复机制。无需 A/B/C 工程对照、量化降幅或经济回报作为 G-SRS 条件。 |
 | BR-N03 | Must | §3; §8 | **领域通用性**：至少三个独立合成场景复用同一核心模型与契约；无领域专属规则或学习算法植入；保留应用提供元数据。 | AT-N03：参考场景 S1–S3 使用同一契约完成正负例；对每个场景的领域规则保留在应用。 |
 | BR-N04 | Must | §8; §9 | **可重复工程验收**：正确性与安全先于性能；所有 Must 要求必须有独立预期结果、正负例、实际证据和版本基线；故障注入、权限隔离及恢复测试不可由文档审查替代。 | AT-N04：固定输入、测试版本、环境、日志及 oracle；独立重跑结果；缺失证据不算通过。 |
 
-## 4. Candidate workload and measurable acceptance
+## 4. Reference validation directions
 
-这些数字是供评审的合成工作负载起点，不是已验证上限或承诺。G-SRS 必须确认首期容量下限、资源预算、并发、p95 目标、RPO/RTO、保留期与性能/接入阈值；HLD/DD 可细化测试环境，不得事后修改通过条件。
+G-SRS 审查架构合理性、独立复用价值、职责边界与安全契约；不要求冻结容量、吞吐、延迟、资源、RPO/RTO 数值或研发成本指标。以下是后续工程验证方向，不是当前必须执行的实验。
 
-| Workload | Proposed synthetic input | Measure |
-|---|---|---|
-| W1 correctness | 2 repositories × 3 strands; 20 assets/strand; 10 accepted revisions; text/JSON/binary and deletions | 100% exact state/bytes; 0 partial, unauthorized or duplicate accepted changes |
-| W2 mixed ordinary files | candidate 1 KiB, 64 KiB, 1 MiB, 16 MiB synthetic assets; interrupted transfer and mixed commit | exact bytes, resource peak, throughput, failure isolation, candidate retention; sizes illustrative, supported max pending approval |
-| W3 history and incremental | 100 strands; selected strand 10,000 current assets and 1,000 revisions; bounded pages of 100; change one asset | p50/p95 reads/commit, page completeness, network and storage growth; no repeated unchanged content transfer beyond protocol overhead |
-| W4 concurrent and recovery | 1/4/16 simultaneous clients, independent and same-Strand competing writes, lost replies, restart and backup/restore | outcomes vs oracle, conflict rate, p95, recovery time and recovery point, no illegal acceptance |
-| W5 integration | A current state only; B simplest equivalent history; C Bead. Same domain behavior S1–S3; B/C same guarantees and oracle | App LOC, calls, state, failure paths, retrieval, integration/upgrade effort and total cost including Bead development, deployment and maintenance |
+| Workload | Verification direction |
+|---|---|
+| W1 | 多资产原子接受、精确字节及历史，禁止部分、未授权及重复接受 |
+| W2 | 普通文件混合提交、增量传输、中断和声明边界外安全失败 |
+| W3 | 固定历史分页、按需读取及单资产变化不要求全量传输 |
+| W4 | 不同 Strand 独立、同 Strand 冲突、丢响应、重启与旧备份安全恢复 |
+| W5 | 同一通用契约适用于持续应用状态、长期记忆、知识库；应用重构不必重建版本系统，保持普通文件工作方式 |
 
-W5 待批准阈值候选：C 相比 B 应用侧版本管理/接入有效 LOC、独立存储故障处理分支均减少至少 1/3；统一语言、计数规则，生成文件与测试代码分别报告；无应用自建版本表、无第二接受权威；普通单工作区更新最多一次正式提交。B/C 正确性与安全等价。分别报告 C−A 额外成本、B−C 净收益；预注册使用期、应用数量、人工/基础设施成本和共享成本分摊，验证整体成本下降，不能将预期规模收益当实测。
-
-Detailed proposals appear in §6; approval remains pending, and performance never weakens correctness. Record exact hardware, network, version, input seed, run count and all failed runs. No numeric performance claim until measured.
+性能和成本可在 HLD、实现及真实接入后按需要制定和测量；无需为证明架构方向先构建等价替代产品。未实测不宣称具体收益。
 
 ## 5. Open decisions and G-SRS gate
 
@@ -123,9 +121,9 @@ Detailed proposals appear in §6; approval remains pending, and performance neve
 |---|---|---|
 | Q01 | Q01-A：首期跨 Strand 资产原子写入暂不支持（已确认）；Q01-B：Strand 级冲突检测为候选，待确认；Q01-C/D：no-op 与纯元数据提交语义待裁决。独立控制状态已移出范围，不再需要单独版本语义 | Consumer scenarios and precise positive/negative oracle; validate compatibility of the confirmed scope at G-SRS |
 | Q02 | 已裁决：外部状态、跨 Strand 依赖和共享业务约束由应用负责；首期不提供通用条件事务或独立控制状态。 | G-SRS 核对消费者兼容性及应用保留责任；不得把未满足的业务断言视为已由 Bead 保证 |
-| Q03 | Supported versioned asset sizes, retention, maximum transaction and query scope; safe logical deletion/governance. Initial scope: small/ordinary files, asset-level increment; huge-file optimization deferred. Internal size threshold and storage layout remain HLD decisions. | Workload and data lifecycle evidence |
+| Q03 | Small/ordinary files, asset-level increment, logical deletion and historical access; numerical limits and storage layout deferred | Scope and semantic review |
 | Q04 | Exact read, pagination/continuation, in-flight revocation and result disclosure semantics | Reference application backend reads and security review |
-| Q05 | Throughput, latency, resource, recovery, integration-cost and long-term growth targets | Fixed workloads and intended deployment envelope |
+| Q05 | Architecture suitability, low coupling and reuse; numerical performance/cost evaluation deferred | Review responsibility boundaries and reference scenarios |
 | Q06 | Acceptance proof/trust scope, recovery-point semantics, idempotency retention and unknown-resolution contract | Failure and threat scenarios; no mandatory standalone objects |
 | Q07 | Definition baseline version marker and full consumer traceability/dispositions | Owner confirmation, frozen source baselines, independent review |
 
@@ -135,9 +133,9 @@ Q01-A · 2026-12-14：负责人确认首期暂不支持跨 Strand 资产原子�
 
 Q02 · 2026-12-14：负责人明确外部状态和跨 Strand 共享约束由应用负责，批准同步精简 Definition 与 SRS。BR-T03 收敛为自动版本及 Bead 权限检查，BR-T04（共享约束）、BR-T05（独立相关状态原子性）退役，BR-T09/T10 明确边界。原 BR-T04/T05 及 AT-T04/T05 不再是首期需求/验收编号，保留历史追溯且不得复用。仅应用资产内容变化由 Bead 版本化；空提交与纯元数据的正式语义仍待 Q01 裁决。若消费者原有断言超出新边界，应由消费者设计解决并单独回归验证，不自动扩大 Bead 范围。
 
-Q03 scope clarification · 2026-12-14: versioned assets only; no dedicated immutable append or mutable asset store. Prioritize many small assets and ordinary files, asset-level incremental transfer, ordinary transfer interruption safety and one authoritative commit after local edits. No initial GB-scale mandate, file-internal delta, chunk deduplication or chunk-resume requirement. Exact capacity and thresholds remain open. A representative consumer uses one fixed workspace and at most one accepted commit per execution; separate append-only evidence and operational state are application responsibilities. This does not prescribe an execution lifecycle for Bead or settle generic no-op/metadata-only semantics.
+Q03 scope clarification · 2026-12-14: versioned assets only; no dedicated immutable append or mutable asset store. Prioritize many small assets and ordinary files, asset-level incremental transfer, ordinary transfer interruption safety and one authoritative commit after local edits. No initial GB-scale mandate, file-internal delta, chunk deduplication or chunk-resume requirement. Numeric capacity and performance targets are deferred, not G-SRS blockers. A representative consumer uses one fixed workspace and at most one accepted commit per execution; separate append-only evidence and operational state are application responsibilities. This does not prescribe an execution lifecycle for Bead or settle generic no-op/metadata-only semantics.
 
-Joint-review revision: V0.4 addressed R1–R3; V0.5 revises R1–R6 and supplies explicit Q decisions and metrics in §6. All 40 Must and 2 retired IDs retained. Q01-B/C/D and Q03–Q07 await owner approval and independent review.
+Joint-review revision: V0.4 addressed R1–R3; V0.5 addressed R1–R6. V0.6 records owner direction to simplify the gate to architecture and contract review; prior quantitative proposals superseded, not pending approval. All 40 Must and 2 retired IDs retained; remaining semantic decisions and independent review pending.
 
 Initial joint review is with the reference application and independent reviewers; its own backend requires generic read capabilities. The deferred companion product is not a gate dependency.
 
@@ -145,7 +143,7 @@ G-SRS requires fixed source and candidate SHAs, review of all candidate requirem
 
 ## 6. Decision and acceptance proposal (not approved)
 
-Predecessor V0.4: `11ddc7889c1096d81be0ec444d6ca39d7e272023`. Q01-A/Q02 previously approved, unchanged. All remaining decisions and numbers below are candidates; no engineering evidence or authorization. If prior candidate language is less precise, this section supplies the proposed interpretation.
+Historical predecessor V0.4: `11ddc7889c1096d81be0ec444d6ca39d7e272023`. Q01-A/Q02 previously approved, unchanged. All remaining decisions and numbers below are candidates; no engineering evidence or authorization. If prior candidate language is less precise, this section supplies the proposed interpretation.
 
 ### Q01-B/C/D
 - B: same-Strand entire baseline check, including disjoint writes and empty-Strand initial write; stale candidates conflict and are retained, no auto-merge. Different Strands independent.
@@ -154,27 +152,16 @@ Predecessor V0.4: `11ddc7889c1096d81be0ec444d6ca39d7e272023`. Q01-A/Q02 previous
 - Test T01/T02/T03/T06/T07/T08/H05: identical bytes, edit/revert before commit, changed and reverted in two separate commits, stale no-op, metadata-only, lost response, same-ID replay after newer Revision, empty first-write race.
 
 ### Q03 — initial scope
-Proposed minimum supported limits, not measured production maxima or simultaneous product of maxima:
-| Dimension | Proposed envelope |
-|---|---|
-| Ordinary regular file | 0 to 16 MiB inclusive; opaque bytes, text, structured files; no symlinks/special-file semantics |
-| Transaction | 64 MiB changed content, 256 changed assets, 64 KiB metadata (all bytes before transport encoding) |
-| Current assets / history | 10,000 assets in selected Strand, 1,000 accepted Revisions; 100 Strands in test dataset |
-| Listing | at least 100 entries/page; 1 MiB serialized page limit; bounded continuation; oversized single item explicit error rather than silent truncation |
-| Retention | accepted asset/history and original accepted result associations retained throughout supported repository lifetime; no automatic history purge, special archive or physical deletion initially |
-| Partial workspace | only explicit selected changes; automatic deletion inference only trusted complete baseline; ordinary path move not inferred as same asset |
-
-W2 exercises each proposed limit at limit and one unit over with other dimensions held valid; unsupported/oversize request fails without partial acceptance, input may be retained. Above minimum may be supported if declared; no assumption of unlimited data. W3 demonstrates scale and exact old bytes. No application-side full manifest.
+普通规则文件、结构化数据、文本和支持范围内二进制；资产级增量。逻辑删除后历史可精确读取，不自动淘汰历史；专用归档/物理治理、超大文件和分块延期。仅可信完整基准工作区可自动推导删除，部分投影只允许明确选定变化。实现后声明容量、资源和查询限制，并测试超限安全拒绝；不在 G-SRS 冻结数字。
 
 ### Q04 — authorized reads
 Use H04/H07/A01–A03 and A06 as revised: fixed view conditional on continuing authorization, current-only cannot implicitly retain historical access, no switch or false complete/empty; authorized recovery operator separate from original submitter. Cached results, download retries and continuation recheck rights. HLD chooses bounded output check granularity; acceptance tests verify authorization at each boundary and record unavoidable in-flight bytes.
 
-### Q05 — performance and cost candidate
-Reference fixture (proposed, not deployment selection): 4 vCPU, 8 GiB RAM, SSD, 100 GiB free; client separate process/host with 4 vCPU, 8 GiB; fixed 20 ms round-trip and 100 Mbit/s link; clean and warm-cache runs separate; measure end-to-end CLI incl process start and transmission. No model calls. W1 exact 100%, zero safety violations. W2 exact boundary bytes, interrupted transfers no partial effects. W3 100 strands, one with 10k assets/1k revisions; initial 10k x 1 KiB, each revision changes one 1 KiB asset; report index/content growth, logical snapshot reconstruction and wire bytes. Proposed p95: listing 100 entries <= 500 ms, exact 1 KiB history read <= 500 ms, one 1 KiB changed-asset commit <= 1 s (healthy valid baseline); 16 MiB file get/commit <= 10 s; initial full W3 materialization <= 60 s. Incremental content payload only changed asset bytes; report metadata/control overhead separately. Authority peak RSS <= 4 GiB in W3/W4 fixture (include all Bead service processes); total resource usage recorded including dependencies. W4 1/4/16 clients, independent and competing same-Strand cohorts separately, independent healthy throughput candidate >= 10 accepted small commits/s at 16 clients, p95 <= 3 s; expected conflicts not infrastructure failures. Repeat each timed cohort >= 100 operations after fixed warmup 20, three independent runs; report all timeouts/failures, no excluding them to pass; report cold runs separately. These are author-selected starting targets, require owner confirmation.
-W5 fixed tasks: first write, edit one preserving others, no change, conflict/candidate, historical bytes and diff, authorized continuation, revocation, response lost plus app-log append failure, old-backup recovery. Maintenance: add ordinary asset kind; add optional reason field with old-version compatibility. A/B/C same domain logic, B/C same faults and guarantees, compare at equal deployment or isolate remote cost. Normal full work view update once, changed run at most one accepted commit, no separate Push or per-asset remote CLI loop. Count actual app calls, including reads and exceptional recovery separately. C vs B reduction >= 1/3 for application-side effective version/integration LOC and independent storage fault branches (positive B denominators required; zero baseline reported separately); combined maintenance changes no increase, tests/config/generated/code and glue separately disclosed. First consumer bears 100% incremental Bead design/build/test/deploy/backup/upgrade/operation cost; proposed cost horizon 12 months, same workload and labor rate, measure/estimate labeled separately, sensitivity at 1/3/5 consumers only, no anticipated reuse credited to first consumer. Report total cost and break-even; if not lower only claim demonstrated application/local benefit. No whole-product reduction inferred.
+### Q05 — architecture suitability and reusable infrastructure
+负责人方向：当前只判断独立 Bead 架构是否合理，不要求先证明经济回报或制定性能/容量指标。长期价值是将版本、历史、原子接受及安全恢复从领域设计中独立出来，使 Agent、Harness、经营本体及应用重构不必重新建设这些机制。评审六概念和三个参考场景是否独立成立、应用是否仅需普通文件与通用调用、是否引入第二权威或重复历史模型、业务规则是否仍在应用层。普通工作区一次更新、变化时至多一次正式接受，无独立 Push；按需读及异常恢复另计。独立契约不要求独立托管平台。A/B/C、LOC/故障分支比例、维护工时、成本周期、性能及规模基准仅为以后可选评估，不是门禁，不要求构建 B；不声称整体成本已降低。
 
-### Q06 — recovery/retention
-RPO 0 for accepted state and terminal outcomes under declared process crash/restart fault model; proposed healthy restart RTO <= 60 s. Disaster recovery distinct: proposed backup interval <= 24 h; <= 60 min for offline verification/restore of W3 fixture, not guaranteed safe reopening deadline. Backup age is not permission to lose acknowledged history. Reopen only when authoritative current authorization, all affected outcomes and exact references reconciled and old authority fenced; if proof unavailable remain isolated, show unknown/gap, no unconditional DR RPO/RTO claim. No arbitrary privileged-administrator tamper resistance claimed. Accepted result association retained for repository lifetime; rejection/expired identity protection may be compacted only if old identities can never accept and status disclosure remains truthful; no fixed TTL permitting replay. Under healthy authority and supported request scope, safe resolve reaches a terminal outcome, candidate p95 <= 1 s for small request; partitions or unproven disaster state remain unknown and isolated. Query alone read-only; resolution distinct. Fault sequence W4 includes lost reply + local log failure, delayed arrival, expiry, independent authorized reconciliation, old backup + revocation, stale authority. Safety outranks recovery time.
+### Q06 — recovery semantics
+保留权威原号查询及安全终局、迟到请求禁止重放、重启后接受结果一致、旧备份离线恢复与开放资格分离、权限及引用不回退。无法验证时隔离、明确未知及缺口；不得因保留期或故障造成不安全接受。健康权威应能安全解析受支持的请求。数字 RPO/RTO、备份频率、结果存储策略和服务恢复时间由后续设计及实际需求确定；安全语义不延期。信任边界不承诺任意特权管理员防篡改。
 
 ### Q07
-Freeze only after independent re-review of revised R1–R6, owner approval of this packet and exact baseline, and recorded consumer conclusion. Verify 40 unique Must/AT, two retired IDs, consumer traceability and negative fixtures. No HLD, M0, implementation or paid experiment authorized by candidate.
+Freeze only after independent re-review of revised R1–R6, owner approval of the semantic scope and exact baseline, and recorded consumer conclusion. Verify 40 unique Must/AT, two retired IDs, consumer traceability and negative fixtures. No HLD, M0, implementation or paid experiment authorized by candidate.
