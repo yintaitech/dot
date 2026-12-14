@@ -1,6 +1,6 @@
 # DD-01 · PostgreSQL storage and authority
 
-Version: V0.4 — Limited recovery-policy amendment candidate
+Version: V0.4 — Frozen limited recovery-policy amendment (2026-12-14)
 Baseline: `105a62bc2e11feb271cf003b96f63a6248c1d80e` · Definition V1.1 / SRS V0.9 / HLD V0.3; G-HLD PASSED.
 Scope: implementable physical model and transaction semantics, not migration code or runtime evidence. DD-02 owns encoding/protocol, DD-03 local durability, DD-04 recovery deployment, DD-05 tests. The six product concepts are unchanged. Names below are internal relational names; clients see only CLI contracts.
 
@@ -203,3 +203,8 @@ The owner confirmed DD-01 final re-review passed and authorized freezing the des
 ## Limited recovery-policy amendment (V0.4 candidate)
 
 No change to ten tables, row locks, revision commitment V2, input binding, atomic result/barrier transactions or grants during normal operation. Authority UUID namespaces existing scoped identities externally in DD-02; four-part SQL key unchanged. Existing restored rows retain exact IDs/bytes/commitments but are recovered data of a new lineage, not terminal evidence for retired original keys. Rebuild grant memberships offline using current trusted authorization, no old grant resurrection or immutable history rewrite. DD-04 V0.2 governs controlled loss. V0.3 remains frozen pending approval.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.

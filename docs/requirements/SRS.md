@@ -1,7 +1,7 @@
 # Dot · System Requirements Specification
 
-Version: V0.10 — Limited disaster-recovery amendment candidate
-Status: Approved by owner at G-HLD on 2026-12-14. V0.9 supersedes V0.7 for initial CLI scope; original V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2` remains historical. No implementation evidence.
+Version: V0.10 — Approved limited recovery-policy amendment
+Status: Owner approved limited recovery-policy amendment on 2026-12-14 in joint PR #9/#24 review. V0.9 initial CLI baseline and V0.7 predecessor remain historical. 39 Must; no implementation evidence.
 Definition source: approved Definition V1.0 / Roadmap V0.10 at e9922c0; this PR proposes [Definition V1.1](../../DEFINITION.md) and [Roadmap V0.11](../ROADMAP.md); previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §§9–10 record the proposed scope change, overriding the historical scope for this candidate only.
 
 ## 1. Purpose and boundaries
@@ -198,3 +198,8 @@ Owner explicitly stated PR #3 review passed and approved merging it. Approved re
 ## Limited recovery-policy amendment (V0.10 candidate)
 
 R01–R07: BR-H03/T07/T08/W04/I02/I03 and their existing AT cases gain the explicit disaster exception in BR-I03; add negative cross-lineage replay/reference, old pending isolation and new-work acceptance to those oracles. Same 39 Must, no new public concept/CLI, ordinary transaction semantics unchanged. Q06 and historical approval notes apply to normal/continuous recovery; prior fail-closed-for-all-new-work statement is superseded only for approved independent new lineage upon joint approval. V0.9 remains frozen pending approval.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.

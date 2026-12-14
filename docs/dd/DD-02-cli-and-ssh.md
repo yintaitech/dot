@@ -1,6 +1,6 @@
 # DD-02 · CLI and restricted SSH protocol
 
-Version: V0.5 — Limited recovery-policy amendment candidate
+Version: V0.5 — Frozen limited recovery-policy amendment (2026-12-14)
 Revision baseline: DD-02 V0.3 frozen at `ba1c8033d72632cab5814c4e010103550835d7ca`; V0.4 supersedes V0.3 following owner approval; prior versions retained in history.
 Baseline: `d6ab95fe87d5221dae855bb0238ff2d0069fa32c` — DD-01 V0.3 frozen; Definition V1.1 / SRS V0.9 / HLD V0.3 approved. G-DD OPEN.
 Scope: external CLI, machine-readable outputs, trusted identity, canonical frozen input, internal wire framing, transfer and outcome handling. Local filesystem mechanics (DD-03), authority deployment/recovery (DD-04), engineering limits and fixtures (DD-05) remain downstream. No change to DD-01 storage schema, locks or V2 revision commitment.
@@ -258,3 +258,8 @@ Owner confirmed PR #8 targeted re-review passed and authorized freezing DD-02 V0
 ## Limited recovery-policy amendment (V0.5 candidate)
 
 R01–R07 changes only recovery context in §§4/4.1/4.2; ordinary CLI, wire framing, authority binding format, descriptor/digest and result/resolve semantics unchanged. DD-02 V0.4 remains approved pending limited joint approval. No new public command or database column.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.

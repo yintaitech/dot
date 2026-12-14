@@ -1,7 +1,7 @@
 # Dot · System Definition
 
-Version: V1.2 — Limited disaster-recovery amendment candidate
-Status: V1.1 首期范围变更已获负责人批准（2026-12-14）；与 SRS V0.9、HLD V0.3 为正式设计基线。未实施。
+Version: V1.2 — Approved limited recovery-policy amendment
+Status: V1.2 limited recovery amendment approved on 2026-12-14 with SRS V0.10 / HLD V0.4; previous V1.1 retained historically. No implementation authorization.
 
 ## 1. Mission
 
@@ -128,3 +128,8 @@ V1.1 approved baseline preserves six concepts and core guarantees; SRS V0.9 has 
 ## Limited recovery-policy amendment (V1.2 candidate, 2026-12-14)
 
 This proposal changes only the disaster exception to continuous history, idempotence and pending isolation: routine managed database operation trusts the provider; normal ACID and original-key recovery remain unchanged. A loss/uncertain continuity restart requires explicit approved independent authority lineage and preserved gap/unknown facts; it is never a continuous successor or a fabricated original terminal. Exact references are qualified by logical authority namespace plus existing scoped identities. Historical promises apply within intact lineage; lost original references return unavailable, never substitute new bytes. Six concepts unchanged, no extra proof service. V1.1 remains approved until targeted joint approval.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.

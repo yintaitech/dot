@@ -2,15 +2,15 @@
 
 Version: V0.1 — DD started; G-DD OPEN.
 Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a62bc2e11feb271cf003b96f63a6248c1d80e) (PR #4 rename; PR #3 G-HLD PASSED). [Definition V1.1](../../DEFINITION.md), [SRS V0.9](../requirements/SRS.md), [HLD V0.3](../hld/HLD.md). 39 Must, H07 deferred, T04/T05 retired. No changed normative requirement or new core concept. This is a design phase, not implementation authorization.
-
+Approved current baseline: joint PR #9 limited recovery-policy approval (reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c`); Definition V1.2, SRS V0.10, HLD V0.4, DD-01 V0.4, DD-02 V0.5, DD-03 V0.4, DD-04 V0.2. Prior approved baselines retained in Git history. 39 Must, H07 deferred, T04/T05 retired; six core concepts unchanged. G-DD OPEN; design only.
 ## Design sequence
 
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
-| DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
-| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.4 frozen — targeted re-review passed |
-| DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.3 frozen — joint targeted re-review passed |
-| DD-04 | [Integrity, backup/reopen and Alibaba Cloud RDS deployment](DD-04-integrity-recovery-and-deployment.md): managed RDS normal recovery, planned continuity and controlled-loss new lineage | DD-01/02/03 | V0.2 targeted joint re-review response |
+| DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.4 frozen — limited recovery amendment |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.5 frozen — limited recovery amendment |
+| DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.4 frozen — limited recovery amendment |
+| DD-04 | [Integrity, backup/reopen and Alibaba Cloud RDS deployment](DD-04-integrity-recovery-and-deployment.md): managed RDS normal recovery, planned continuity and controlled-loss new lineage | DD-01/02/03 | V0.2 frozen — joint review passed |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing; long-history measurements (100/1,000/10,000 Revisions) | DD-01–04 | Planned |
 
 These are five reviewable design volumes, not five components/services. One executable, PostgreSQL and SSH only. No standalone backend, pagination, partial workspaces, per-asset ACL, remote prepare, new domain objects, object store, HA or DotHub. Concrete language/driver and numeric supported resource limits are not yet selected; DD-05 must record the choices before implementation planning is accepted. Safety and correctness are not deferred.
@@ -78,3 +78,8 @@ R01–R07 remove physical-node identity/admission protocol, mandatory standby sy
 ## DD-04 V0.2 joint targeted re-review response 1
 
 P1-01: partial-scope restore must account for Repository Admin inheritance, withhold covering membership until all covered authority is verified/no isolation conflict; verified direct Strand grants can recover first. P2-01: generic consumer responsibility and batch approvals, Business owns detailed recovery. P2-02: DD-05 must measure commit/checkout/single-asset history, prefix verification share of lock hold, DB/SSH incremental read volume, storage amplification at 100/1,000/10,000 Revisions per Strand using reproducible controlled workload; no pre-design optimization or numeric performance gate. Prior frozen baselines unchanged until joint approval. No tests executed.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.

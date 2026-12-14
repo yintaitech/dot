@@ -1,6 +1,6 @@
 # DD-04 · Integrity, backup/recovery and Alibaba Cloud RDS deployment
 
-Version: V0.2 — Limited recovery-policy revision candidate (joint re-review response 1)
+Version: V0.2 — Frozen (2026-12-14)
 Review baseline: `aa028b97fef489cbeea7459cb1bc323f216bac2a` (V0.1); predecessor frozen design `e26debbe24f21da50d45fd21463e6c0072c03de3`.
 Owner direction: Alibaba Cloud RDS for PostgreSQL; trust provider-managed normal operation, allow explicitly approved disaster recovery with loss, simplify operational design. R01–R07 review response. Companion limited amendments to Definition/SRS/HLD/DD-01–03 in this PR and Business Joint Commit revision must pass review together; previous frozen baselines remain normative until approved. No implementation or paid resource authorization.
 
@@ -113,3 +113,8 @@ R01/R02 remove per-request physical identity and manual admission for provider r
 ## 9. Joint targeted re-review response 1 (2026-12-14)
 
 Review baseline `bee013fc72f0dcc19278f4616a2fb868a6235bf0`: R01–R07 direction accepted in supplied review. P1-01 restricts restoration of inherited Repository Admin during partial-scope recovery without changing role model. P2-01 consumer batch approval allowed, detailed consumer procedure removed from this volume in favor of generic responsibility and Business companion design. P2-02 explicit DD-05 long-history measurement task; no preemptive optimization or new performance gate. Targeted review pending, no implementation or executed acceptance.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.

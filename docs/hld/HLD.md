@@ -1,7 +1,7 @@
 # Dot · High-Level Design
 
-Version: V0.4 — Limited disaster-recovery amendment candidate
-Status: G-HLD PASSED by owner on 2026-12-14; HD-01–08 and initial CLI scope approved. No implementation authorization.
+Version: V0.4 — Approved limited recovery-policy amendment
+Status: G-HLD PASSED; owner approved limited recovery amendment in joint PR #9/#24 review on 2026-12-14. HD-01–08 retained except explicit recovery-policy revision. No implementation authorization.
 Baseline: Definition V1.1 / [SRS V0.9](../requirements/SRS.md) / [approved scope change](scope-change.md); predecessor Definition V1.0 / SRS V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. Reviewed HLD SHA `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`; owner approved PR #3.
 
 ## 1. Goal and minimal architecture
@@ -147,3 +147,8 @@ Owner approval on 2026-12-14 supersedes all earlier review-pending statements. H
 ## Limited recovery-policy amendment (V0.4 candidate)
 
 Same four-part request key within each logical authority namespace. Original binding remains immutable; different authority UUID is not succession and cannot reinterpret old key, workspace or reference; surviving restored UUIDs/rows are data within new lineage, not old terminal evidence. New work requires fresh trusted selection/new workspace/new request. Business may retire its old baseline gate by explicit recovery decision without setting original terminal, after current auth and external effects reconciliation. Normal pending gate, exact accepted Revision and DD-01 acceptance unaffected. Prior HLD V0.3 remains frozen until joint approval; no implementation authorized.
+
+
+## Joint limited recovery-policy approval (2026-12-14)
+
+Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.
