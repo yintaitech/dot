@@ -1,6 +1,6 @@
 # G-SRS · Requirements Gate Status
 
-Version: V0.7 — Open (architecture and contract review)
+Version: V0.8 — Open (targeted F1/F2 review)
 Decision: NOT PASSED. Requirements drafting only.
 
 ## Inputs and current state
@@ -9,7 +9,7 @@ Decision: NOT PASSED. Requirements drafting only.
 |---|---|
 | Definition | V1.0 review candidate in this PR, revised from merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`; candidate approval/freeze pending |
 | Roadmap | V0.10 review candidate in this PR; previous V0.7 at merged commit |
-| SRS, scenarios, traceability | V0.6 candidates in this PR; 40 active requirements, 2 retired IDs; no tests executed |
+| SRS, scenarios, traceability | V0.7 candidates in this PR; 40 active requirements, 2 retired IDs; no tests executed |
 | Primary consumer backend reads | Required generic authorized listing/history/diff/exact content; merged reference baseline available; joint review started |
 | Independent companion product | Deferred by owner; existing brief optional; no G-SRS, release or integration dependency |
 | Long-lived reference application | Owner approved and merged the simplified architecture baseline; exact reference and candidate SHAs, consumer mapping and 40-requirement necessity review are recorded in the private application coordination record. Prior detailed designs are reference inputs, not mandatory implementation contracts. The initial review is a design-author proposal, not independent approval. |
@@ -32,6 +32,10 @@ R1–R6 now have candidate contract/negative-oracle revisions, including origina
 ## Owner direction: architecture-first gate (2026-12-14)
 
 G-SRS judges independent architecture, reuse across application/Agent refactors, responsibility boundaries and correctness/safety contracts. Capacity, performance, resource, RPO/RTO timing, A/B/C cost comparison, percentage reductions and cost horizon are not gate prerequisites. SRS V0.6 supersedes prior quantitative proposals. Later design/implementation can define practical limits and validate real workloads; no measured economic claim is implied. R1–R5 safety semantics remain; R6 is treated as architectural value and honest attribution, with quantitative comparison deferred. Independent re-review and owner approval still required.
+
+## Second-round review and targeted response (2026-12-14)
+
+The supplied independent round-2 review of Bead `71c9a6c` recognizes independent architecture, six concepts and single-Strand scope; R1–R5 closed at design level, R6 satisfied under architecture-first scope. F1 (candidate diff before acceptance with exact frozen-input binding) and F2 (separate result disclosure and active resolution authorization) are the only new findings. V0.7 revises existing requirement IDs and negative oracles; targeted independent re-review remains required. No need to reopen overall architecture or quantitative criteria. Owner semantic decisions and G-SRS approval remain pending; no HLD or implementation authorization.
 
 ## Exit conditions
 
