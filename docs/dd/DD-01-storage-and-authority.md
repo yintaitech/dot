@@ -1,6 +1,6 @@
 # DD-01 · PostgreSQL storage and authority
 
-Version: V0.3 — Targeted review candidate (P1-03)
+Version: V0.3 — Frozen (owner-approved)
 Baseline: `105a62bc2e11feb271cf003b96f63a6248c1d80e` · Definition V1.1 / SRS V0.9 / HLD V0.3; G-HLD PASSED.
 Scope: implementable physical model and transaction semantics, not migration code or runtime evidence. DD-02 owns encoding/protocol, DD-03 local durability, DD-04 recovery deployment, DD-05 tests. The six product concepts are unchanged. Names below are internal relational names; clients see only CLI contracts.
 
@@ -184,7 +184,7 @@ verify scans every Strand from genesis through its verified head and independent
 
 DD-01 covers authority-side contracts; W01–W04 local semantics, A04–A06 protocol, I03 deployment/reopen and N01–N04 complete engineering fixtures remain downstream. All cases design oracles, unexecuted. DD-05 will map all 39 Must individually; H07 remains deferred and T04/T05 retired.
 
-## 8. Open details for subsequent volumes
+## 8. Historical targeted review and downstream design boundaries
 
 Targeted review of V0.3 only: P1-03 §3.1–3.2/§4/§6 revision/transaction header commitment, exact reference and accepted-result disclosure, fault-injection oracles. P1-01 and P1-02 closed by supplied review of 9898f38; other architecture dispositions remain accepted at design level. No HLD reopening. DD-02 chooses canonical descriptor, accepted-result envelope, authorized digest reuse, CLI status and protocol; DD-03 path/manifest and local journal; DD-04 backup/fencing/bootstrap and database version; DD-05 limits, language/build and tests. No formal implementation or production authorization. 
 
@@ -195,3 +195,7 @@ Review baseline `cc803d7e19890feb78e9f60bd3e2461160282621`; supplied reviewer re
 ## 10. V0.3 review disposition
 
 Review input `9898f3809d864747f8f699b0651f5e6f2a693719`: supplied reviewer reports P1-01 closed by PostgreSQL 15.17 isolated permission test; P1-02 closed by eight independent model fault cases; P1-03 newly identified Transaction ID swap preserving uniqueness, FK associations and V1 digest. V0.3 extends existing change_digest encoding to V2, commits Transaction ID, trusted request owner/ID, base sequence, accepted input binding and exact metadata presence/length/digest, with explicit genesis absence. Existing count, transition encoding, ten tables, six concepts, row locks and other approved decisions are unchanged. Accepted reference/result paths must verify the association before disclosure. No new table or column; V1 never shipped. The prior reported tests are review evidence, not an executed implementation. P1-03 requires final targeted review; DD-02 not started, G-DD OPEN.
+
+## 11. Freeze decision (2026-12-14)
+
+The owner confirmed DD-01 final re-review passed and authorized freezing the design at reviewed SHA `57153cbb1764b31609a9ddece25bbacea62db636`. P1-01/02/03 closed at design-review level. D01-01–07 and commitment encoding V2 frozen. Earlier pending-review statements record historical review rounds, superseded by this decision. No technical contract changed by this approval record. DD-02 may proceed using the merged baseline; G-DD remains OPEN until all five volumes are reviewed. Reviewer-reported isolated SQL/model tests are review evidence, not implementation validation. No formal coding, paid experiment, production deployment or consumer integration authorized.
