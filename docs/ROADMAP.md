@@ -1,6 +1,6 @@
 # Bead · Development Roadmap
 
-Version: V0.7 — Review candidate
+Version: V0.10 — Approved direction (G-SRS passed)
 
 Bead is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
 
@@ -32,13 +32,13 @@ Milestones are evidence-based. A design review is not proof of implementation co
 
 ## 2. Requirements and review
 
-Requirements are derived from real use cases and independently constructed reference scenarios, not a single application schema. Every normative requirement has a stable ID, rationale/source, scope, priority, failure semantics and measurable acceptance criteria. Reference application consumers and the planned BeadHub consumer review coverage and compatibility from their distinct perspectives; infrastructure reviewers verify domain neutrality, feasibility and security. G-SRS requires recorded consumer and independent review conclusions, resolution of blockers and explicit project-owner approval of a fixed requirements baseline before HLD. BeadHub contributes a product-level read/use-case requirements brief; its implementation is not a prerequisite for G-SRS.
+Requirements are derived from real use cases and independently constructed reference scenarios, not a single application schema. Every normative requirement has a stable ID, rationale/source, scope, priority, failure semantics and measurable acceptance criteria. The reference application and independent synthetic scenarios establish consumer coverage and compatibility; infrastructure reviewers verify domain neutrality, feasibility and security. G-SRS requires recorded consumer and independent review conclusions, resolution of blockers and explicit project-owner approval of a fixed requirements baseline before HLD. The primary reference application has its own backend; generic authorized listing, exact historical read and diff requirements remain in scope. The independent companion product is deferred and neither its brief nor its review, implementation or deployment is a gate prerequisite.
 
 ### Product priorities
 
 The product focus is versioned asset management for AI; the primary reference audience is developers of AI agents, agent harnesses and continual-learning systems. The core primitives remain general-purpose. Prioritize a natural local-file workflow, complete history of accepted changes, minimal changes to current-state domain models, a simple trusted commit path, and efficient extraction and reconstruction of historical states. These priorities do not introduce application-specific primitives or weaken transaction and authorization guarantees.
 
-The SRS must preserve the six-concept product model (Repository, Strand, Asset, Asset Version, Revision and Transaction) as the user-facing baseline. Specify content access, change tracking, snapshots, precise references, conditional acceptance (including related state, authorization and shared constraints), durable transaction-result queries and integrity verification as capabilities with testable guarantees. Evaluate whether additional internal concepts or structures are necessary without presupposing separate Content, Change, Snapshot, Reference, Control State, Receipt or Proof objects. The SRS must distinguish accepted transactions from intermediate edits, and define how application-supplied provenance, reasons, evidence and outcomes can be preserved and retrieved. Learning itself remains outside Bead. Use a current-state-only reference application to establish measurable integration complexity and compare it with the Bead-backed design. Predefine acceptance criteria for integration effort, additional application state, CLI calls, historical retrieval cost and failure handling. Defer offline multi-master collaboration and automatic branch merge.
+The SRS must preserve the six-concept product model (Repository, Strand, Asset, Asset Version, Revision and Transaction) as the user-facing baseline. Specify content access, change tracking, snapshots, precise references, single-Strand atomic acceptance with automatic baseline, access and integrity checks, durable transaction-result queries and integrity verification as capabilities with testable guarantees. Evaluate whether additional internal concepts or structures are necessary without presupposing separate Content, Change, Snapshot, Reference, Control State, Receipt or Proof objects. Keep external state coordination, cross-Strand business dependencies and shared business constraints with applications. Do not introduce a general-purpose condition engine or cross-Strand asset write transactions. The SRS must distinguish accepted transactions from intermediate edits, and define how application-supplied provenance, reasons, evidence and outcomes can be preserved and retrieved. Learning itself remains outside Bead. Review reusable versioned-asset infrastructure and low-coupling application boundaries across reference scenarios. Quantitative performance and integration-cost comparisons are optional later work, not G-SRS conditions. Prioritize many small versioned assets, ordinary files and asset-level incremental transfer; defer huge-file chunking, byte-level deltas, dedicated immutable/non-versioned asset storage, offline multi-master collaboration and automatic branch merge. Joint consumer design may simplify legacy mechanisms; require traceable disposition, not automatic inheritance of old implementation contracts.
 
 Deliverables:
 - `docs/requirements/SRS.md`: normative requirements and non-goals.
@@ -48,29 +48,20 @@ Deliverables:
 
 Reference application-specific coordination and private source materials are maintained outside the public documentation set. Public-facing examples and evidence use non-sensitive synthetic data.
 
-## 3. Companion product: BeadHub
+## 3. Companion product: BeadHub (deferred)
 
-BeadHub is a planned independent product built on Bead, providing a general-purpose interface for browsing and managing versioned assets and a potential future managed hosting service. It is a consumer of Bead, not a component of Bead's system definition or an alternative storage authority. Bead remains independently usable through its CLI.
-
-| Stage | Planned BeadHub work |
-|---|---|
-| Bead Definition | Record the separate product direction and boundary; no implementation |
-| Bead Requirements | Provide a consumer requirements brief for authorized asset discovery, Repository/Strand browsing, current and exact historical content, transactions, revisions, snapshots, change queries, pagination and file preview/download needs; review with other reference consumers at G-SRS |
-| Bead HLD/DD | Review proposed Bead CLI contracts for usability, authorization and stable read semantics; no requirement to build a web service into Bead |
-| Bead PoC/Verification/Release | Use verified core capabilities and compatibility evidence to decide readiness; no reliance on unproven guarantees |
-| Reference integration | Subject to separate approval, develop and verify a minimal read-only BeadHub against a verified Bead contract, then validate it with a real reference application |
-| Future | Evaluate managed hosting and commercial service separately; no SaaS, billing or public launch commitment |
-
-The initial product scope is an authorized, read-only generic asset browser: Repository and Strand navigation, asset content, exact revisions, transaction history, snapshots, change comparison, and common file preview or download. BeadHub may provide its own web interface and backend, but consumes Bead through the supported CLI contract, not through direct access to internal persistence. It must preserve the end user's effective authorized scope for current and historical content, references, metadata and downloads. It is not a privileged bypass. It does not interpret application-specific semantics, perform business approvals, or directly edit authoritative application state. No second authoritative asset store is introduced.
-
-Read capability requests are evaluated as general-purpose requirements at G-SRS; specific UI behavior, pagination strategy, preview support and performance thresholds belong to later product requirements and design. BeadHub has a separate definition, requirements, design, implementation authorization and acceptance; this roadmap records only the dependency and coordination plan. Bead's release criteria do not depend on delivering BeadHub.
+BeadHub remains an independent planned product for general-purpose asset browsing and potential future hosted use. Its existing definition and requirements brief may inform future work but are not part of Bead's initial G-SRS, release, or reference integration gates. The primary reference application uses its own business backend and privately deployed Bead. Generic authorized discovery, exact historical reads, snapshots, diff and bounded CLI retrieval are still required by actual consumers; no BeadHub-specific preview service, Web/API, collaboration or hosted platform requirements. Future BeadHub work requires separate approval and must respect effective authorization and the supported CLI without a second storage authority.
 
 ## 4. Engineering evidence
 
-Verify exact historical references and snapshots; atomic effects and independent Strands; conditional commit, related state updates and conflicts; durable transaction-result queries, idempotency and ambiguous outcomes; integrity verification; incremental transfer; authorization and isolation; interruption, crash, backup and restore; performance and long-term growth. Verify low-friction integration and reproducible historical data extraction for downstream evaluation and learning without adding application-specific history models. Define workloads and thresholds before evaluating results. Distinguish measured results from expectations.
+Verify exact historical references and snapshots; atomic effects and independent Strands; single-Strand atomic commit, automatic baseline checks and conflicts; durable transaction-result queries, idempotency and ambiguous outcomes; integrity verification; incremental transfer; authorization and isolation; interruption, crash, backup and restore; performance and long-term growth. Verify low-friction integration and reproducible historical data extraction for downstream evaluation and learning without adding application-specific history models. If quantitative evaluation is needed later, define workloads and thresholds before evaluating results; no fixed numeric threshold is required for architecture review. Distinguish measured results from expectations.
 
 ## 5. Release and integration
 
 Release requires a documented CLI and protocol compatibility contract, verified build and installation instructions, security and recovery guidance, known limitations, and reproducible acceptance evidence. Integration should depend on verified capabilities rather than predicted ones. Changes to contracts are reviewed and versioned; no claim of production readiness before applicable acceptance.
 
 See [system definition](../DEFINITION.md), [use cases](USE_CASES.md), and [FAQ](FAQ.md).
+
+## G-SRS owner decision (2026-12-14)
+
+Definition V1.0 and SRS V0.7 approved; enter HLD design only. No implementation, paid testing or production authorization. Numeric capacity, performance and cost targets are not architecture gate conditions. Prior pending language is historical.
