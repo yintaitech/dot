@@ -1,6 +1,6 @@
 # Bead · Requirements Traceability
 
-Version: V0.2 — Draft
+Version: V0.3 — Draft
 
 Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. The candidate is not frozen. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
 
@@ -55,7 +55,7 @@ Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at
 | Exact historical content, download and references | BR-M03, BR-M05, BR-M06, BR-H02, BR-H03, BR-A02 |
 | Transaction/revision history and supplied metadata | BR-H05, BR-M04, BR-T07, BR-T08 |
 | Historical comparison and snapshot | BR-H04, BR-H06, BR-H07 |
-| Large files and bounded reads | BR-M06, BR-W02, BR-W03, BR-H07, BR-N01 |
+| Supported ordinary files, asset-level transfer and bounded reads | BR-M06, BR-W02, BR-W03, BR-H07, BR-N01 |
 | Identity, revocation, errors and compatible CLI | BR-A01–A06, BR-I01 |
 | Single-Strand atomic acceptance, automatic version checks and independent concurrency | BR-T01–T03, BR-T06–T10, BR-I02, BR-I03 |
 | Low integration burden and domain neutrality | BR-M07, BR-N02, BR-N03 |
