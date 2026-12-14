@@ -2,7 +2,7 @@
 
 Version: V0.8 — Initial CLI scope-change candidate
 Status: Scope-change candidate for G-HLD, not yet approved. G-SRS V0.7 remains the frozen baseline at `e9922c02058adfc086f304a45b44e24c2a65e9f2` until owner approval of this change. No implementation evidence.
-Definition source: [Definition V1.0 approved baseline](../../DEFINITION.md) and [Roadmap V0.10](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §9 records the proposed scope change, overriding the historical scope for this candidate only.
+Definition source: approved Definition V1.0 / Roadmap V0.10 at e9922c0; this PR proposes [Definition V1.1](../../DEFINITION.md) and [Roadmap V0.11](../ROADMAP.md); previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §9 records the proposed scope change, overriding the historical scope for this candidate only.
 
 ## 1. Purpose and boundaries
 
@@ -67,10 +67,10 @@ Must = 首期强制需求候选（V0.7 已批准，V0.8 范围变更待批准）
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-W01 | Must | §3; §5.5 | **完整普通文件工作区**：一个工作区对应完整 Strand 及固定 Revision，Bead 管理保护的完整基准清单和身份/版本/摘要。仅完整可信扫描可推导删除；未完成 checkout、读错、清单损坏或扫描不确定时安全拒绝；不支持部分工作区或部分选择提交。Bead 提供冻结候选实际差异和准确输入绑定，应用不自建扫描、映射或 Diff。 | AT-W01：完整 A 改 B 删 C 增；未完成 checkout 或扫描错误不能产生删除；明确空 Strand 与不完整工作区区分；双首次写竞争仅一接受；旧绑定不能接受改变的内容。 |
+| BR-W01 | Must | §3; §5.5 | **完整普通文件工作区**：一个工作区对应完整 Strand 及固定 Revision，Bead 管理保护的完整基准清单和身份/版本/摘要。仅完整可信扫描可推导删除；未完成 checkout、读错、清单损坏或扫描不确定时安全拒绝；默认自动识别并提交完整受管理工作区全部有效新增、修改和删除；不支持部分工作区、选择性提交、用户可见暂存区、add/rm。支持 .beadignore 忽略未纳管文件；候选语义为根目录规则文件自身版本化、已纳管资产不因规则匹配而忽略或删除，规则无效/扫描不可信安全拒绝。Bead 提供冻结候选实际差异和准确输入绑定，应用不自建扫描、映射或 Diff。 | AT-W01：完整 A 改 B 删 C 增；未完成 checkout 或扫描错误不能产生删除；明确空 Strand 与不完整工作区区分；双首次写竞争仅一接受；旧绑定不能接受改变的内容；忽略新文件不纳入变化，已纳管匹配规则的修改/删除仍识别，规则文件变化可追溯；无显式 add/rm，全部有效变化原子接受。 |
 | BR-W02 | Must | §5.5 | **资产级增量**：首次物化完整 Strand；后续完整工作区更新及提交仅传所需变化或缺少的资产字节，保持完整逻辑视图及历史；授权隔离范围内复用，不要求文件内部增量或分块。 | AT-W02：只修改一项，核对无未变内容的重复传输（协议元数据除外），重建完整工作区与 oracle 相同。 |
 | BR-W03 | Must | §5.5; §5.6 | **传输中断与普通文件**：支持范围内的文件可流式传输；内容传输可以分阶段；上传完成不等于接受；中断、资源超限、缺失内容或校验失败不得留下可见半提交；未接受内容按授权隔离。 | AT-W03：文本与普通二进制文件混合提交，分别中断上传及接受；验证历史、候选及授权隔离。 |
-| BR-W04 | Must | §5.5 | **候选保护与本地恢复**：可信调用方冻结候选，Bead 提供准确绑定；提交不能以旧绑定接受新输入。发送前持久化原请求及冻结候选；未决状态跨重启保留，禁止同工作区 update 或不安全新提交，允许查看；终局后方可推进。脏工作区拒绝更新，更新中断可恢复到完整旧态或完整新态；远端接受而本地失败按原结果恢复，基准推进到实际接受版本且保留冻结后本地修改。拒绝保留候选，未知不视为拒绝。 | AT-W04：脏/未决更新拒绝；断电、丢回执、CLI 重启、终局后本地写失败；原请求恢复不重复接受；接受 R2 后 live file 又修改且远端 R3，基准仍 R2，后续修改保持 dirty；旧绑定拒绝新内容/路径/元数据/证据；失败更新不留下混合基准。 |
+| BR-W04 | Must | §5.5 | **候选保护与本地恢复**：可信调用方冻结候选，Bead 提供准确绑定；提交不能以旧绑定接受新输入。发送前持久化原请求及冻结候选；未决状态跨重启保留，禁止同工作区 update 或不安全新提交，允许查看；终局后方可推进。脏工作区拒绝更新（仅忽略的未纳管文件不算脏）；更新不得覆盖冲突的忽略文件；更新中断可恢复到完整旧态或完整新态；远端接受而本地失败按原结果恢复，基准推进到实际接受版本且保留冻结后本地修改。拒绝保留候选，未知不视为拒绝。 | AT-W04：脏/未决更新拒绝；断电、丢回执、CLI 重启、终局后本地写失败；原请求恢复不重复接受；接受 R2 后 live file 又修改且远端 R3，基准仍 R2，后续修改保持 dirty；旧绑定拒绝新内容/路径/元数据/证据；失败更新不留下混合基准；忽略文件与远端目标路径冲突则拒绝并保留；冻结规则或有效候选变化不得冒用旧绑定。 |
 
 ### A · 权限与接口
 
@@ -184,3 +184,5 @@ Q01-A/B/C/D: single Strand, whole-Strand baseline conflict, valid no-change term
 ## 9. V0.8 scope-change candidate (HLD second-round review)
 
 Proposed against approved V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. Scope proposal is **not a new approved G-SRS baseline**. HD-07 SSH on-demand execution confirmed by owner. The review requests complete Strand workspaces, asset-level incremental bytes, Strand data authorization, CLI-only history, no application backend/paging/partial projection/asset ACL. PostgreSQL sole candidate architecture in HLD. All original requirement IDs preserved; 39 Must candidates, H07 Deferred (original AT retained), T04/T05 Retired. H01/H04/H06/W01/W02/W04/A01–A03 scoped revisions, W04 additionally durable local pending and update recovery; all other Must rows unchanged. F1 exact reviewed candidate and F2 independent resolve authorization remain. No numerical capacity/ROI targets. Review and approve scope delta before G-HLD closes; consumers must record any deferred backend requirements and cannot claim integration readiness. Prior approval and original assertions remain accessible at the frozen SHA. See [scope-change record](../hld/scope-change.md). No implementation authorization.
+
+Owner scope clarification (2026-12-14): complete managed workspace, automatic additions/modifications/deletions, all effective changes by default, ignore rules, no user-visible staging/add/rm/selective commit. Root .beadignore versioned and untracked-only semantics are design-author recommendations for review, not separately owner-approved details. Exact grammar left to DD. This supplements the V0.8 scope candidate without adding a requirement ID.
