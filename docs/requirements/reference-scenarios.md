@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.5 — Decision and acceptance candidate
+Version: V0.6 — Architecture and contract candidate
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
@@ -34,7 +34,7 @@ Initial: repository M, strands memory and research; memory contains facts.md V1 
 | S2.5 | logical deletion of facts; read previous snapshot with authorization | current view excludes active facts; R1–R3 retain exact historical bytes |
 | S2.6 | independent evaluator reads history and metadata | reproducible state; absence of reasons remains absent; no inference by Bead |
 
-Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, unsupported storage archive/physical purge, logical deletion and exact historical read. R3: partial projection A only, B not downloaded and C unauthorized; explicitly update A, B/C keep identity/version or whole request safely rejects without C disclosure. In a trusted complete baseline, inferred deletion is permitted; partial projection never implies deletion, failed read/scan rejects unsafe candidate. Delete then recreate same path with new identity; unsupported rename explicitly rejected, ordinary path changes not inferred as rename. Compare A current-state only, B equivalent self-managed history and C Bead under W5; B/C share the oracle.
+Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, unsupported storage archive/physical purge, logical deletion and exact historical read. R3: partial projection A only, B not downloaded and C unauthorized; explicitly update A, B/C keep identity/version or whole request safely rejects without C disclosure. In a trusted complete baseline, inferred deletion is permitted; partial projection never implies deletion, failed read/scan rejects unsafe candidate. Delete then recreate same path with new identity; unsupported rename explicitly rejected, ordinary path changes not inferred as rename. W5 reviews whether applications can reuse the same history infrastructure across refactors without bespoke version mechanisms.
 
 ## S3 · Knowledge collections and authorized asset browsing
 
@@ -54,8 +54,8 @@ Negative variations: stale cache, unknown outcome, unauthorized digest, invalid 
 
 ## Cross-cutting test protocol
 
-Use fixed seed and independent fixture manifest of identities, byte digests, version relationships, expected permissions and accepted transactions. Exercise failure before/during/after acceptance, lost response, concurrent stale state, invalid input, permission change, storage corruption, restart and backup. Record exact build, environment, workload and observed authority outcome. For security failures test both existing and nonexistent unauthorized resources; avoid exposing the oracle data to the unauthorized caller. For performance use SRS W1–W5 with preapproved thresholds. These scenarios are design artifacts, not test results.
+Use fixed seed and independent fixture manifest of identities, byte digests, version relationships, expected permissions and accepted transactions. Exercise failure before/during/after acceptance, lost response, concurrent stale state, invalid input, permission change, storage corruption, restart and backup. Record exact build, environment, workload and observed authority outcome. For security failures test both existing and nonexistent unauthorized resources; avoid exposing the oracle data to the unauthorized caller. Performance and cost measurement are optional later work; G-SRS reviews the contracts, not benchmark numbers. These scenarios are design artifacts, not test results.
 
-## W5 fixed tasks and maintenance (candidate)
+## W5 · Reusable infrastructure
 
-Use SRS §6: A/B/C same domain model, B/C same faults, permissions, history and recovery oracle. First write, one edit, no-op, conflict, exact history/diff, authorized continuation, revocation, lost response plus failed app-log append, old backup recovery. Two maintenance changes: ordinary asset kind, optional provenance field with legacy compatibility. No per-asset remote CLI loop or second application acceptance authority. Count development, test, configuration, glue, deployment, upgrade, failure paths and maintenance changes separately; first consumer bears full incremental Bead cost. Thresholds await owner approval.
+Review all three scenarios using the same core contract. The application can change domain structures, asset kinds or optional provenance without redesigning the history/acceptance mechanism. No bespoke application history table, second acceptance authority, full manifest or per-asset remote CLI loop on the ordinary path. Later implementation validates the contract through the scenarios and their fault cases; A/B/C comparative implementation, maintenance cost and numeric targets are optional future studies, not a G-SRS prerequisite.
