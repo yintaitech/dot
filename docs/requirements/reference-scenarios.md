@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.7 — Approved contract scenarios (unexecuted)
+Version: V0.8 — Initial CLI scope candidate (unexecuted; V0.7 remains approved)
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
@@ -34,23 +34,23 @@ Initial: repository M, strands memory and research; memory contains facts.md V1 
 | S2.5 | logical deletion of facts; read previous snapshot with authorization | current view excludes active facts; R1–R3 retain exact historical bytes |
 | S2.6 | independent evaluator reads history and metadata | reproducible state; absence of reasons remains absent; no inference by Bead |
 
-Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, unsupported storage archive/physical purge, logical deletion and exact historical read. R3: partial projection A only, B not downloaded and C unauthorized; explicitly update A, B/C keep identity/version or whole request safely rejects without C disclosure. In a trusted complete baseline, inferred deletion is permitted; partial projection never implies deletion, failed read/scan rejects unsafe candidate. Delete then recreate same path with new identity; unsupported rename explicitly rejected, ordinary path changes not inferred as rename. W5 reviews whether applications can reuse the same history infrastructure across refactors without bespoke version mechanisms.
+Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, unsupported storage archive/physical purge, logical deletion and exact historical read. R3 (earlier requirement review): incomplete checkout or failed scan cannot infer deletion; only complete Strand workspaces supported, partial projection/selection explicitly rejected. Delete then recreate same path with new identity; unsupported rename explicitly rejected, ordinary path changes not inferred as rename. W5 reviews whether applications can reuse the same history infrastructure across refactors without bespoke version mechanisms.
 
-## S3 · Knowledge collections and authorized asset browsing
+## S3 · Knowledge collections and authorized CLI history
 
 Initial: repository K, strands manuals and datasets; 200 text/structured/binary fixtures (seed fixed), two subjects with different read scopes. Include an ordinary binary fixture from W2; no GB-scale mandate.
 
 | Step | Operation | Expected authoritative result |
 |---|---|---|
 | S3.1 | create text, structured content and binary file in same transaction | exact versions accepted atomically |
-| S3.2 | list a fixed R1 in bounded pages; concurrent commit creates R2 | with continuing historical authorization, complete R1 without duplicate or missing entries; current-only permission after R2 safely terminates, no switch, no false empty or complete |
+| S3.2 | stream a fixed R1 via CLI; concurrent commit creates R2 | with continuing historical authorization, complete R1 without duplicate or missing entries; current-only permission after R2 safely terminates, no switch, no false empty or complete |
 | S3.3 | download old binary, compare R1/R2 | exact bytes; truthful added/modified/deleted diff; unsupported content-level diff identified |
 | S3.4 | update one asset, incremental get/commit | unchanged content not unnecessarily retransmitted; full logical state matches oracle |
-| S3.5 | revoke access during pagination/download; attempt cross-scope reference | revalidate each page/download/continuation/cache access and at bounded output checks; stop new unauthorized output, record already delivered/in-flight bytes, no false complete |
+| S3.5 | revoke access during checkout/show/log/diff stream; attempt cross-Strand reference | revalidate at start and each bounded batch against fresh authority; stop new unauthorized batch admission, record already delivered/in-flight bytes, no false complete |
 | S3.6 | interrupt ordinary-file upload, corrupt or remove historical fixture in test copy | no partial accepted revision; corruption detected; no substitution of current content |
 | S3.7 | backup, then revoke access, accept X and establish terminal non-acceptance for Y; restore old point | R2: no revoked access reactivated, no X/Y replay, no missing history presented as continuous; resume only after trustworthy reconciliation of current permissions, terminal results and history; otherwise isolate affected scope and report gap/unknown. Test offline restore separately from reopening; historical reference returns original bytes or explicit unavailable, never new bytes. |
 
-Negative variations: stale cache, unknown outcome, unauthorized digest, invalid continuation, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Bead; generic retrieval must provide machine-readable distinctions without leaks.
+Negative variations: stale cache, unknown outcome, unauthorized digest, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Bead; generic retrieval must provide machine-readable distinctions without leaks.
 
 ## Cross-cutting test protocol
 
@@ -62,7 +62,15 @@ Review all three scenarios using the same core contract. The application can cha
 
 ## Second-round targeted negative oracles
 
-- F1 (H06/W01/W04/T02): from fixed R1 with A/B/D, edit A, delete B, add C, preserve D; freeze and inspect actual selected diff including baseline, coverage, selection, old identity/version and exact candidate bytes or binding. Preview creates no accepted history. The accepted change set must exactly match the reviewed frozen input. Test candidate content, path, selection, metadata/evidence changed after review; old binding rejects changed input, fresh review can submit. Test stale baseline and revoked authorization, partial projection with hidden asset and failed scan: no unreviewed acceptance or disclosure, no inferred deletion outside trusted complete coverage. New asset has no accepted version before commit. No remote prepare transaction needed.
+- F1 (H06/W01/W04/T02): from fixed R1 with A/B/D, edit A, delete B, add C, preserve D; freeze and inspect actual whole-workspace diff including baseline, complete manifest, old identity/version and exact candidate bytes or binding. Preview creates no accepted history. The accepted change set must exactly match the reviewed frozen input. Test candidate content, path, metadata/evidence changed after review; old binding rejects changed input, fresh review can submit. Test stale baseline and revoked authorization, incomplete checkout, cross-Strand access and failed scan: no unreviewed acceptance or disclosure, no inferred deletion without a trusted complete workspace. New asset has no accepted version before commit. No remote prepare transaction needed.
 - F2 (T08/A01/A03): delayed K, read-only subject queries and attempts active resolution; query and denied attempt do not change K, later authorized K can accept. Repeat with authorized scoped resolver, racing K: either original acceptance or irreversible non-acceptance; accepted result cannot be undone. Revoke resolution authorization before effective operation, test wrong scope and spoofed identity: no terminal effect. Result disclosure separately checked. Query remains read-only even for administrator.
 
 These are unexecuted contract oracles for targeted re-review, not engineering results.
+
+## HLD V0.2 targeted oracles (candidate)
+
+- R1: persist K and immutable candidate before any send; kill CLI before send, during send, after remote acceptance and before local finalize; restart detects pending. Read/status/history permitted, update/new commit blocked for this workspace only. Missing result remains unknown; query or authorized resolve yields terminal, local recovery clears pending only after durable reconciliation. Independent workspaces can submit; stale baseline still conflicts. Denied resolution/disclosure cannot clear pending. Preserve candidate on non-acceptance.
+- R2: dirty update refuses; clean update pins target and transfers changed/missing bytes; inject interruption at staging/publication/metadata boundaries, recover verified old or new complete state or block with explicit recovery required. Accepted K produces R2; live files edited after freeze and another writer advances R3; local finalize sets exact R2 manifest without overwriting later edits, even when response/local publication fails. No duplicate acceptance, no auto merge/stash. Incomplete checkout or ambiguous scan cannot infer deletion.
+- R3: for checkout/show/log/diff, revoke between batches, including current-only R1 turning historical; no new batch authorized after effective revoke, already admitted/in-flight bytes recorded. No complete success marker on interrupted/denied stream; checkout does not publish partial workspace. History grant allows fixed R1 to finish. Verify proposed maximum batch and no preauthorized unbounded queue; no pagination/cursor requirement.
+
+H07/AT-H07 deferred in V0.8 candidate; original fixtures retained at approved V0.7 SHA. These are design oracles, not test results.
