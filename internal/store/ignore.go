@@ -134,3 +134,29 @@ func (rules ignoreRules) excludes(path string) bool {
 	}
 	return false
 }
+
+// IgnoreMatcher exposes the same frozen grammar to the local scanner.
+type IgnoreMatcher struct {
+	rules ignoreRules
+}
+
+func ParseIgnore(raw []byte) (IgnoreMatcher, error) {
+	rules, err := parseIgnore(raw)
+	return IgnoreMatcher{rules: rules}, err
+}
+
+func (m IgnoreMatcher) ExcludesLeaf(path string) bool {
+	return m.rules.excludes(path)
+}
+
+// A directory rule may match the directory itself or a proper ancestor.
+// Append a synthetic leaf; non-directory rules are deliberately excluded.
+func (m IgnoreMatcher) ExcludesDirectory(path string) bool {
+	parts := strings.Split(path+"/x", "/")
+	for _, rule := range m.rules {
+		if rule.directory && rule.matches(parts) {
+			return true
+		}
+	}
+	return false
+}
