@@ -8,8 +8,8 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
-| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.3 frozen — targeted review passed |
-| DD-03 | [Complete workspace and local recovery](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.2 conditional alignment — awaits DD-02 V0.4 PR #8 |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.4 frozen — targeted re-review passed |
+| DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.2 under review |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
 
@@ -45,12 +45,16 @@ P1 detached recovery requires original authority binding, explicit owner and ver
 
 Owner confirmed PR #6 review passed and authorized freezing DD-02 V0.3 at `fd32ceae2ce99a8dcfb00a623fae6a2a0e063bfb`. D02-01–07 frozen; all Dot targeted review findings closed at design level. Earlier pending-review notes are historical. DD-03 is next, based on frozen DD-01/02; DD-04 authority continuity proof and DD-05 executed acceptance remain downstream. Consumer review separate, no implementation or production authorization; G-DD OPEN.
 
-## DD-03 started (2026-12-14)
+## DD-02 V0.4 limited revision
 
-DD-02 V0.3 frozen and merged at `ba1c8033d72632cab5814c4e010103550835d7ca`. DD-03 V0.1 proposes D03-01–07: protected workspace state, canonical paths and ignore rules, exact candidate validation views, durable state/journal, crash-safe materialization and original-key recovery. No new public flags or commands, no local DB; DD-01/02 frozen. DD-04/05 remain downstream; no implementation or engineering acceptance authorized.
+Independent `dot freeze` replaces metadata-bearing diff; plain diff remains read-only. Freeze returns original authority/key and asset_digest; caller finalizes metadata, computes full input_digest, durably persists original authority_binding/full request key/base Revision ID and sequence/full input_digest before final approval, then durably records that approval before commit. Commit grammar unchanged; DD-01 storage/terminal contracts unchanged. DD-03 and consumer align in review; V0.3 remains normative until V0.4 is approved. No implementation authorization.
 
-## DD-03 V0.2 alignment (2026-12-14)
+V0.4 targeted review response 1: mandatory recovery association independent of workspace; metadata and asset_digest are optional supporting data, not substitutes for final input_digest. Approval after durable association, approval durable before invocation. Crash after approval before invocation: resume same input only with trusted no-send proof, intact bytes and current authorization, else original-key recovery. DD-01 unchanged; pending review, no executed tests.
 
-Independent freeze and final input binding are implemented here only as a conditional design dependency on DD-02 V0.4 PR #8. No new local recovery architecture; no implementation. Re-pin to the approved merged DD-02 baseline before freezing DD-03.
+## DD-02 V0.4 freeze (2026-12-14)
 
-DD-03 V0.2 targeted alignment response 1: independent caller recovery association before final approval, durable approval before commit invocation; approved-before-invocation crash oracle and detached recovery aligned to DD-02 #8 `6231166ab6943d5d58236afc08fcfca69f7da3aa`. Await approved upstream baseline.
+Owner confirmed PR #8 re-review passed and authorized freezing DD-02 V0.4 at `6231166ab6943d5d58236afc08fcfca69f7da3aa`. Both V0.4 P1/P2 closed at design level. V0.4 supersedes V0.3, with no further change to reviewed technical sections. Earlier pending notes historical. DD-03 and consumer design require re-pinning and separate review. DD-01 unchanged; G-DD OPEN. No implementation or executed acceptance.
+
+## DD-03 V0.2 re-pinning (2026-12-14)
+
+DD-03 PR #7 V0.2 preserves the existing local workspace design and aligns with the approved DD-02 V0.4 merged at `eadcd7c5ae99c2fa0d4570ac28dfc7e1d462b3e7`. Upstream dependency satisfied; DD-03 independent review remains open. No implementation or executed acceptance.
