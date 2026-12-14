@@ -1,8 +1,8 @@
 # Bead · System Requirements Specification
 
-Version: V0.7 — Targeted contract revision candidate
-Status: Requirements candidate, not approved or implemented.
-Definition source: [Definition V1.0 review candidate](../../DEFINITION.md) and [Roadmap V0.10 review candidate](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Revised together with the SRS, not yet frozen.
+Version: V0.7 — Approved requirements baseline
+Status: G-SRS PASSED — approved design requirements, not implemented (2026-12-14).
+Definition source: [Definition V1.0 approved baseline](../../DEFINITION.md) and [Roadmap V0.10](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Frozen by the owner decision in §8; earlier deliberation sections are historical.
 
 ## 1. Purpose and boundaries
 
@@ -14,7 +14,7 @@ Bead 是面向 AI 的版本化资产管理系统（TVCS）。本 SRS 将产品�
 
 ## 2. Requirements conventions
 
-Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁决的范围，不可视为已支持；Retired = 已移出范围的历史编号，不作为验收需求，不得复用。需求编号稳定；修改语义须留记录，删除不得复用编号。下表每条均具备来源（Definition 章节）、候选优先级、约束与可验证验收断言。正式证据使用 `AT-<需求ID去掉BR->`；验收断言是 oracle 目标而非已执行测试。具体测试矩阵、环境及数字指标在后续规格中冻结。
+Must = 首期强制需求，已获 G-SRS 批准；Review = 需 G-SRS 裁决的范围，不可视为已支持；Retired = 已移出范围的历史编号，不作为验收需求，不得复用。需求编号稳定；修改语义须留记录，删除不得复用编号。下表每条均具备来源（Definition 章节）、候选优先级、约束与可验证验收断言。正式证据使用 `AT-<需求ID去掉BR->`；验收断言是 oracle 目标而非已执行测试。具体测试矩阵、环境及数字指标在后续规格中冻结。
 
 ### Common semantics
 
@@ -174,3 +174,9 @@ Review input: SRS V0.6 at `71c9a6cdfc022aebadddfe5842cbddb499cb317f`. The suppli
 - F2: T08/A01/A03 distinguish read-only result disclosure from authorized active terminal resolution. An unauthorized attempt is not an authoritative non-acceptance decision for the original request. Existing scoped administrative capability may express resolution authority. No new permission system. Preserve the R1 terminal-race guarantee and R2 recovery boundaries.
 
 Both findings require targeted independent re-review. All 40 Must IDs and architecture-first scope retained. No numerical gate, implementation, merge or HLD authorization.
+
+## 8. Owner approval and freeze (2026-12-14)
+
+The owner explicitly approved the selected final decision: Definition V1.0 and SRS V0.7 as the formal requirements baseline, the current recommended semantic Q decisions, G-SRS, merge of the two reviewed PRs, and entry into Bead HLD. Reviewed content: `edc1f87e217601b49d3f3f3efe6e0fad76fb4937`. This approval supersedes historical pending/gate language in §§1–7 without changing any of the 40 normative requirement rows or AT assertions. R1–R6 and F1/F2 review disposition accepted by owner; no separate independent F1/F2 sign-off or executed test claimed.
+
+Q01-A/B/C/D: single Strand, whole-Strand baseline conflict, valid no-change terminal zero acceptance, metadata-only no version advance. Q02: application owns domain constraints and external effects. Q03: ordinary versioned assets, asset-level increments, complete trusted workspace for inferred deletions, partial selection explicit, logical deletion/history; no fixed numerical envelope. Q04: fixed read scope and continuing authorization; disclosure and state-changing resolution permissions separated. Q05: independent reusable architecture, not quantitative gate. Q06: durable acceptance and safe resolution/recovery semantics, not numerical timing. Q07: this owner decision freezes the reviewed baseline. R1–F2 safety and pre-commit exact frozen candidate diff/binding preserved. No HLD technology decision is pre-approved; no formal implementation, M0, paid experiment or production deployment authorized. Companion product deferred.
