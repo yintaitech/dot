@@ -68,7 +68,7 @@ func (a Authority) Result(ctx context.Context, s history.Scope, owner, request h
 			if e != nil {
 				return e
 			}
-			if !ok || actual.Status != "ACCEPTED" || *actual.Accepted != *original.Accepted || *actual.Digest != *original.Digest || *actual.BaseSequence != *original.BaseSequence {
+			if !ok || actual.Status != "ACCEPTED" || *actual.Accepted != *original.Accepted || *actual.Digest != *original.Digest || *actual.BaseSequence != *original.BaseSequence || *actual.Transaction != *original.Transaction {
 				return corrupt("terminal changed after pin")
 			}
 			out, e = verifyAccepted(ctx, tx, s, actual)
