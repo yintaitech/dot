@@ -8,7 +8,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
-| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.2 joint commit review candidate |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.3 targeted joint review candidate |
 | DD-03 | Complete workspace: paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | Planned |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
@@ -36,3 +36,7 @@ DD-01 V0.3 frozen and merged at `d6ab95fe87d5221dae855bb0238ff2d0069fa32c`. DD-0
 ## DD-02 V0.2 commit interface review
 
 One public commit grammar: human-readable -m, optional format-neutral --context, optional --expect exact input digest for review-required callers. Review-bound diff finalizes metadata, freezes complete input internally and returns full original key and validated candidate view. No exposed candidate ID, --freeze or --metadata FILE. DD-01 remains frozen, G-DD OPEN. Downstream DD-03 specifies local protection, publication and pending recovery; DD-05 verifies the contract. No implementation or integration approval.
+
+## DD-02 V0.3 review response
+
+P1 detached recovery requires original authority binding, explicit owner and verified activation succession; DD-04 owns non-restored activation/host key provisioning and continuity proof/fencing. P2 exact Asset Version diff and explicit REQUEST_BINDING_MISMATCH (exit 9, UNKNOWN, no terminal rewrite) added. Commit grammar and DD-01 unchanged. Targeted re-review required; no engineering validation.
