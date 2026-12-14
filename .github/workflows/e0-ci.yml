@@ -1,0 +1,50 @@
+name: E0 foundation
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: dot-e0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  foundation:
+    # Existing isolated Linux self-hosted CI runner; never use a production host.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Go toolchain and golden vectors
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/src:ro" -w /src -e GOTOOLCHAIN=local golang:1.26.0-bookworm sh -ec 'go version; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+      - name: Independent Python oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim sh -ec 'python --version; python tests/oracle/golden.py; python -m unittest discover -s tests/oracle -v'
+      - name: Disposable PostgreSQL 17 schema and grants
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="dot-e0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17
+          for i in $(seq 1 60); do
+            if docker exec "$name" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$name" pg_isready -U postgres
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version; SHOW fsync; SHOW synchronous_commit;'
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/setup.sql
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/privileges.sql
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/constraints.sql
+          docker inspect --format '{{.Image}}' "$name"

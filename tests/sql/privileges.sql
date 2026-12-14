@@ -16,6 +16,11 @@ RESET ROLE;
 SET ROLE dot_runtime;
 BEGIN;
 SELECT repository_id FROM dot.repositories FOR SHARE;
+COMMIT;
+BEGIN;
+SELECT repository_id FROM dot.repositories FOR UPDATE;
+COMMIT;
+BEGIN;
 SELECT repository_id FROM dot.repositories FOR UPDATE;
 INSERT INTO dot.strands(repository_id,strand_id,name,head_seq)
  VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','fixture',0);
@@ -23,6 +28,10 @@ INSERT INTO dot.revisions(repository_id,strand_id,seq,revision_id,change_count,c
  VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',0,'00000000-0000-4000-8000-000000000005',0,decode('600eec6d85ba38cbbc420997f2f22f2e9f8330c5f06021dd36b74c7321360578','hex'));
 COMMIT;
 BEGIN;
+SELECT strand_id FROM dot.strands FOR SHARE;
+COMMIT;
+BEGIN;
+SELECT repository_id FROM dot.repositories FOR SHARE;
 SELECT strand_id FROM dot.strands FOR UPDATE;
 UPDATE dot.strands SET head_seq=0;
 INSERT INTO dot.strand_grants VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',1);
