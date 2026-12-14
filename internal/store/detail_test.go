@@ -53,6 +53,18 @@ func TestPostgresDetails(t *testing.T) {
   if _,e=r.ReadTransaction(ctx,other,fixtureID(7));!errors.Is(e,ErrUnavailable){t.Fatal("cross transaction",e)}
   if _,e=r.ResolveRevision(ctx,other,fixtureID(6));!errors.Is(e,ErrUnavailable){t.Fatal("cross revision",e)}
  }
+ snapshot,e:=r.ReadSnapshotBytes(ctx,s,p7);if e!=nil||len(snapshot)!=4||!bytes.Equal(snapshot["binary.dat"].Bytes,[]byte{0,255,1})||snapshot["keep.json"].Entry!=detail.Manifest["keep.json"]{t.Fatal("full byte snapshot",snapshot,e)}
+ // Actual returned byte damage must block complete snapshot and scoped reuse.
+ hash:=binding.Hash([]byte("hello\n"))
+ if _,e=admin.Exec(ctx,"UPDATE dot.contents SET bytes=$1 WHERE repository_id=$2 AND strand_id=$3 AND digest=$4",[]byte("wrong\n"),sqlID(s.Repository),sqlID(s.Strand),hash[:]);e!=nil{t.Fatal(e)}
+ if partial,e:=r.ReadSnapshotBytes(ctx,s,p7);!errors.Is(e,history.ErrIntegrity)||partial!=nil{t.Fatal("partial byte snapshot",partial,e)}
+ tx,e:=conn.Begin(ctx);if e!=nil{t.Fatal(e)}
+ reuse:=ReuseContent(ctx,tx,s,history.Content{Digest:hash,Length:6},nil)
+ if e=tx.Rollback(ctx);e!=nil{t.Fatal(e)}
+ if !errors.Is(reuse,history.ErrIntegrity){t.Fatal("corrupt reuse",reuse)}
+ sibling:=history.Scope{Repository:s.Repository,Strand:fixtureID(81)}
+ if _,b,e:=r.ReadPath(ctx,sibling,Pin{fixtureID(83),1},"facts.md");e!=nil||string(b)!="hello\n"{t.Fatal("cross-strand content leak",b,e)}
+ if _,e=admin.Exec(ctx,"UPDATE dot.contents SET bytes=$1 WHERE repository_id=$2 AND strand_id=$3 AND digest=$4",[]byte("hello\n"),sqlID(s.Repository),sqlID(s.Strand),hash[:]);e!=nil{t.Fatal(e)}
  // A same-length historical change cannot be hidden behind a small log limit.
  if _,e=admin.Exec(ctx,"UPDATE dot.assets SET path='replaced.md' WHERE repository_id=$1 AND strand_id=$2 AND asset_id=$3",sqlID(s.Repository),sqlID(s.Strand),sqlID(fixtureID(8)));e!=nil{t.Fatal(e)}
  if _,e=r.Log(ctx,s,p7,&two);!errors.Is(e,history.ErrIntegrity){t.Fatal("short log bypassed prefix",e)}
