@@ -1,19 +1,19 @@
-# Bead · Reference Scenarios
+# Dot · Reference Scenarios
 
 Version: V0.9 — Approved initial CLI scope (unexecuted)
-All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
+All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Dot query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
 
-Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A trusted application decides domain legitimacy, manages external state and any shared business constraints, and submits candidates. Bead only checks its own access permission, baseline revision and storage integrity. A read-only subject has access only to S-A.
+Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A trusted application decides domain legitimacy, manages external state and any shared business constraints, and submits candidates. Dot only checks its own access permission, baseline revision and storage integrity. A read-only subject has access only to S-A.
 
 | Step | Operation | Expected authoritative result |
 |---|---|---|
 | S1.1 | Initialize both strands | independent R1 states; stable identities |
 | S1.2 | edit S-A state.json and add attachment.bin in one commit | S-A R2 only; exact asset bytes and metadata; S-B unchanged |
-| S1.3 | S-B commits an asset containing the same application identifier as an S-A asset | S-B advances independently if Bead checks pass; Bead does not enforce domain uniqueness; application is responsible for that rule |
+| S1.3 | S-B commits an asset containing the same application identifier as an S-A asset | S-B advances independently if Dot checks pass; Dot does not enforce domain uniqueness; application is responsible for that rule |
 | S1.4 | two valid independent edits in different Strands | both accepted; no global version conflict |
-| S1.5 | revoke Bead write permission before acceptance; separately test revocation after acceptance | acceptance follows reviewed Bead authorization ordering; no unauthorized acceptance; no retroactive rewriting |
+| S1.5 | revoke Dot write permission before acceptance; separately test revocation after acceptance | acceptance follows reviewed Dot authorization ordering; no unauthorized acceptance; no retroactive rewriting |
 | S1.6 | lost response after acceptance and repeat original identity | original result recovered; no new revision or duplicate transaction |
 | S1.7 | unauthorized list/read/reference/result lookup | no protected bytes, metadata or existence disclosed |
 
@@ -32,7 +32,7 @@ Initial: repository M, strands memory and research; memory contains facts.md V1 
 | S2.3 | correct facts using an exact old reference; preserve open-items | R3; facts V3; previous versions reproducible; independent research unchanged |
 | S2.4 | concurrent stale update based on R1 | conflict; never overwrite R3 silently; local candidate retained |
 | S2.5 | logical deletion of facts; read previous snapshot with authorization | current view excludes active facts; R1–R3 retain exact historical bytes |
-| S2.6 | independent evaluator reads history and metadata | reproducible state; absence of reasons remains absent; no inference by Bead |
+| S2.6 | independent evaluator reads history and metadata | reproducible state; absence of reasons remains absent; no inference by Dot |
 
 Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, unsupported storage archive/physical purge, logical deletion and exact historical read. R3 (earlier requirement review): incomplete checkout or failed scan cannot infer deletion; only complete Strand workspaces supported, partial projection/selection explicitly rejected. Delete then recreate same path with new identity; unsupported rename explicitly rejected, ordinary path changes not inferred as rename. W5 reviews whether applications can reuse the same history infrastructure across refactors without bespoke version mechanisms.
 
@@ -50,7 +50,7 @@ Initial: repository K, strands manuals and datasets; 200 text/structured/binary 
 | S3.6 | interrupt ordinary-file upload, corrupt or remove historical fixture in test copy | no partial accepted revision; corruption detected; no substitution of current content |
 | S3.7 | backup, then revoke access, accept X and establish terminal non-acceptance for Y; restore old point | R2: no revoked access reactivated, no X/Y replay, no missing history presented as continuous; resume only after trustworthy reconciliation of current permissions, terminal results and history; otherwise isolate affected scope and report gap/unknown. Test offline restore separately from reopening; historical reference returns original bytes or explicit unavailable, never new bytes. |
 
-Negative variations: stale cache, unknown outcome, unauthorized digest, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Bead; generic retrieval must provide machine-readable distinctions without leaks.
+Negative variations: stale cache, unknown outcome, unauthorized digest, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Dot; generic retrieval must provide machine-readable distinctions without leaks.
 
 ## Cross-cutting test protocol
 
@@ -77,7 +77,7 @@ H07/AT-H07 deferred in V0.9 candidate; original fixtures retained at approved V0
 
 ## Whole-workspace ignore oracle (candidate)
 
-W01/H06/W04: start complete base with tracked A, B and .beadignore (or add the optional rule file); modify A, delete B, create C and ignored temporary T. Diff/commit includes every effective change (A/B/C and any changed rule file) without add/rm or selection, omits T. A tracked file matched by a new rule remains tracked; a tracked descendant under ignored directory is still scanned. Invalid rule or tracked scan failure rejects, no false deletion. Only ignored untracked files do not dirty workspace; update must refuse rather than overwrite an ignored local file colliding with a target asset. Freeze rule bytes and candidate; post-freeze effective edits remain local and cannot enter accepted input through old binding. Test initial empty workspace and missing/incomplete manifest separately. Proposed rule-file versioning/untracked-only semantics await review.
+W01/H06/W04: start complete base with tracked A, B and .dotignore (or add the optional rule file); modify A, delete B, create C and ignored temporary T. Diff/commit includes every effective change (A/B/C and any changed rule file) without add/rm or selection, omits T. A tracked file matched by a new rule remains tracked; a tracked descendant under ignored directory is still scanned. Invalid rule or tracked scan failure rejects, no false deletion. Only ignored untracked files do not dirty workspace; update must refuse rather than overwrite an ignored local file colliding with a target asset. Freeze rule bytes and candidate; post-freeze effective edits remain local and cannot enter accepted input through old binding. Test initial empty workspace and missing/incomplete manifest separately. Proposed rule-file versioning/untracked-only semantics await review.
 
 ## Fourth-round targeted oracles (HLD V0.3)
 
@@ -98,6 +98,6 @@ All cases use two users A/B with distinct server-bound Principal IDs, two Strand
 
 F3-01: crash after durable full pending key but before any accepting send. Query absent returns UNKNOWN; owner Write or scoped Admin resolve creates a durable unbound NOT_ACCEPTED barrier for exactly that key. Verify no fabricated candidate binding, no history advance, delayed original commit never accepts (including restart/verified restore); preserve old base/candidate, clear pending only on trusted matching terminal key. Existing bound terminal result retains binding, mismatch keeps pending. If accepted first, exact original input and revision required; race yields one terminal outcome. A different SSH identity cannot reinterpret pending; no authorized result or recovery evidence leaves pending. No prepare/registration needed. F3-02 design disposition: Write includes historical Read; scope Admin handles revoked writer; no independent history role.
 
-Ignore expansion (P2): baseline .beadignore excludes an existing untracked T; remove/relax matching rule or delete rule file. status/diff and commit pre-send diagnostics name newly included paths and expose them machine-readably, include T in full effective candidate, and bind exact rule bytes; no extra mandatory prompt, add or selective commit. Compare still-ignored paths, tracked files matching new rule and a post-freeze change. Warn before sending even without prior diff; failure to verify rules/scan is not a valid candidate. All are unexecuted design oracles.
+Ignore expansion (P2): baseline .dotignore excludes an existing untracked T; remove/relax matching rule or delete rule file. status/diff and commit pre-send diagnostics name newly included paths and expose them machine-readably, include T in full effective candidate, and bind exact rule bytes; no extra mandatory prompt, add or selective commit. Compare still-ignored paths, tracked files matching new rule and a post-freeze change. Warn before sending even without prior diff; failure to verify rules/scan is not a valid candidate. All are unexecuted design oracles.
 
 Approval note (2026-12-14): owner approved PR #3 and V0.9 scope; these oracles remain unexecuted. Earlier candidate language records review history.

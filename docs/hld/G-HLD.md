@@ -27,7 +27,7 @@ Approved design: Definition V1.1 / SRS V0.9 / HLD V0.3. Reviewed SHA `a6f4b1cfbc
 | BR-T06 / AT-T06 | §5 — Strand-local serialization |
 | BR-T07 / AT-T07 | §5–6 — principal-bound full key and canonical input/barrier |
 | BR-T08 / AT-T08 | §6, §8 — result/resolve, never-arrived unbound terminal barrier and unknown |
-| BR-T09 / AT-T09 | §1, §5, §9 — domain and external effects outside Bead |
+| BR-T09 / AT-T09 | §1, §5, §9 — domain and external effects outside Dot |
 | BR-T10 / AT-T10 | §1, §5 — single-Strand only |
 | BR-W01 / AT-W01 | §4 — complete Strand workspace and verified scan |
 | BR-W02 / AT-W02 | §2–4, §9 — asset-level incremental transfer |
@@ -50,7 +50,7 @@ Approved design: Definition V1.1 / SRS V0.9 / HLD V0.3. Reviewed SHA `a6f4b1cfbc
 
 ## G-HLD second-round review (historical)
 
-Review input: V0.1 `47b03af36654b2892d394e8fec49c90f02f2f27a`, supplied second-round report and annotation. HD-01–04 review accepted; HD-07 owner confirmed SSH only; HD-05/06/08 revised pending review. R1 durable local pending/terminal reconciliation §6; R2 update and local finalization §4; owner clarification: automatic whole-workspace changes with .beadignore and no user-visible stage/add/rm/selective commit (§4), proposed ignore semantics await review; R3 fresh authorization per bounded output batch §7. See SRS V0.8 and scope-change record. Need targeted independent review and owner approval of scope delta and HLD; consumer backend deferrals explicitly tracked; no whole-architecture re-review, no numeric cost/performance gate. DD and implementation not authorized by this candidate.
+Review input: V0.1 `47b03af36654b2892d394e8fec49c90f02f2f27a`, supplied second-round report and annotation. HD-01–04 review accepted; HD-07 owner confirmed SSH only; HD-05/06/08 revised pending review. R1 durable local pending/terminal reconciliation §6; R2 update and local finalization §4; owner clarification: automatic whole-workspace changes with .dotignore and no user-visible stage/add/rm/selective commit (§4), proposed ignore semantics await review; R3 fresh authorization per bounded output batch §7. See SRS V0.8 and scope-change record. Need targeted independent review and owner approval of scope delta and HLD; consumer backend deferrals explicitly tracked; no whole-architecture re-review, no numeric cost/performance gate. DD and implementation not authorized by this candidate.
 
 ## Fourth-round targeted review (current)
 
@@ -63,3 +63,5 @@ Input: HLD V0.2 `e6920d45b8d239d5f35eb8cca8153d9fb4f079bc`. HD-01–07 accepted;
 ## Final owner decision (2026-12-14)
 
 Owner explicitly approved PR #3 review and merge at `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`. This closes G-HLD, including the recorded scope delta, HD-01–08, F3-01/F3-02, three roles and ignore expansion. Prior pending language is historical. No separate independent review report beyond supplied reviews fabricated; no engineering tests executed. Definition V1.1, SRS V0.9, HLD V0.3 and Roadmap V0.11 frozen. DD may be planned from this baseline; no coding/M0/paid experiment/production or consumer storage DD authorization. Rename in separate PR, not part of the approved technical delta.
+
+Naming note (2026-12-14): the project formerly named Bead is now Dot. Historical gate approvals and their exact reviewed SHAs remain unchanged; nomenclature in this current copy follows the new name. Original review text remains in the pinned historical commits.

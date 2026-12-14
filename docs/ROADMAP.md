@@ -1,12 +1,12 @@
-# Bead · Development Roadmap
+# Dot · Development Roadmap
 
 Version: V0.11 — Approved initial CLI direction
 
-Bead is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
+Dot is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
 
 ## 0. Project governance: private first, open-source ready
 
-Bead remains private. Its product definition, interfaces, architecture, tests and documentation are developed independently of any consuming application's domain model. This is a technical design standard, not a commitment to open-source publication.
+Dot remains private. Its product definition, interfaces, architecture, tests and documentation are developed independently of any consuming application's domain model. This is a technical design standard, not a commitment to open-source publication.
 
 - Do not add an open-source license or publish source code without a separate explicit decision. Apache-2.0 may be evaluated later; it is not selected.
 - Keep consumer-specific source materials, requirements mappings, internal approvals and joint review records in the corresponding private project repository or approved private tracker. Preserve the G-SRS consumer-review gate; separation does not waive any agreed consumer-specific acceptance requirement.
@@ -25,7 +25,7 @@ Bead remains private. Its product definition, interfaces, architecture, tests an
 | DD | CLI, remote protocol, persistence, concurrency, recovery and test specifications | Detailed design and independent review completed |
 | PoC | Deterministic core prototype | Core positive and negative tests passed |
 | Verification | Reproducible engineering evidence | History, atomicity, concurrency, authorization, recovery, backup and scale tested |
-| Release | Stable contract, implementation, documentation and known limitations | G-BEAD: release criteria and independent verification satisfied |
+| Release | Stable contract, implementation, documentation and known limitations | G-DOT: release criteria and independent verification satisfied |
 | Integration | Reference integration and compatibility evidence | G-INTEGRATION: integration requirements and regression tests satisfied |
 
 Milestones are evidence-based. A design review is not proof of implementation correctness. A failed gate returns the work to the appropriate earlier stage.
@@ -38,7 +38,7 @@ Requirements are derived from real use cases and independently constructed refer
 
 The product focus is versioned asset management for AI; the primary reference audience is developers of AI agents, agent harnesses and continual-learning systems. The core primitives remain general-purpose. Prioritize a natural local-file workflow, complete history of accepted changes, minimal changes to current-state domain models, a simple trusted commit path, and efficient extraction and reconstruction of historical states. These priorities do not introduce application-specific primitives or weaken transaction and authorization guarantees.
 
-The SRS must preserve the six-concept product model (Repository, Strand, Asset, Asset Version, Revision and Transaction) as the user-facing baseline. Specify content access, change tracking, snapshots, precise references, single-Strand atomic acceptance with automatic baseline, access and integrity checks, durable transaction-result queries and integrity verification as capabilities with testable guarantees. Evaluate whether additional internal concepts or structures are necessary without presupposing separate Content, Change, Snapshot, Reference, Control State, Receipt or Proof objects. Keep external state coordination, cross-Strand business dependencies and shared business constraints with applications. Do not introduce a general-purpose condition engine or cross-Strand asset write transactions. The SRS must distinguish accepted transactions from intermediate edits, and define how application-supplied provenance, reasons, evidence and outcomes can be preserved and retrieved. Learning itself remains outside Bead. Review reusable versioned-asset infrastructure and low-coupling application boundaries across reference scenarios. Quantitative performance and integration-cost comparisons are optional later work, not G-SRS conditions. Prioritize many small versioned assets, ordinary files and asset-level incremental transfer; defer huge-file chunking, byte-level deltas, dedicated immutable/non-versioned asset storage, offline multi-master collaboration and automatic branch merge. Joint consumer design may simplify legacy mechanisms; require traceable disposition, not automatic inheritance of old implementation contracts.
+The SRS must preserve the six-concept product model (Repository, Strand, Asset, Asset Version, Revision and Transaction) as the user-facing baseline. Specify content access, change tracking, snapshots, precise references, single-Strand atomic acceptance with automatic baseline, access and integrity checks, durable transaction-result queries and integrity verification as capabilities with testable guarantees. Evaluate whether additional internal concepts or structures are necessary without presupposing separate Content, Change, Snapshot, Reference, Control State, Receipt or Proof objects. Keep external state coordination, cross-Strand business dependencies and shared business constraints with applications. Do not introduce a general-purpose condition engine or cross-Strand asset write transactions. The SRS must distinguish accepted transactions from intermediate edits, and define how application-supplied provenance, reasons, evidence and outcomes can be preserved and retrieved. Learning itself remains outside Dot. Review reusable versioned-asset infrastructure and low-coupling application boundaries across reference scenarios. Quantitative performance and integration-cost comparisons are optional later work, not G-SRS conditions. Prioritize many small versioned assets, ordinary files and asset-level incremental transfer; defer huge-file chunking, byte-level deltas, dedicated immutable/non-versioned asset storage, offline multi-master collaboration and automatic branch merge. Joint consumer design may simplify legacy mechanisms; require traceable disposition, not automatic inheritance of old implementation contracts.
 
 Deliverables:
 - `docs/requirements/SRS.md`: normative requirements and non-goals.
@@ -48,9 +48,9 @@ Deliverables:
 
 Reference application-specific coordination and private source materials are maintained outside the public documentation set. Public-facing examples and evidence use non-sensitive synthetic data.
 
-## 3. Companion product: BeadHub (deferred)
+## 3. Companion product: DotHub (deferred)
 
-BeadHub remains an independent planned product for general-purpose asset browsing and potential future hosted use. Its existing definition and requirements brief may inform future work but are not part of Bead's initial G-SRS, release, or reference integration gates. The primary reference application uses its own business backend and privately deployed Bead. Generic authorized discovery, exact historical reads, snapshots, diff and bounded streaming CLI output remain; backend pagination/continuation is deferred in the V0.9 candidate and must be assessed at later consumer integration; no BeadHub-specific preview service, Web/API, collaboration or hosted platform requirements. Future BeadHub work requires separate approval and must respect effective authorization and the supported CLI without a second storage authority.
+DotHub remains an independent planned product for general-purpose asset browsing and potential future hosted use. Its existing definition and requirements brief may inform future work but are not part of Dot's initial G-SRS, release, or reference integration gates. The primary reference application uses its own business backend and privately deployed Dot. Generic authorized discovery, exact historical reads, snapshots, diff and bounded streaming CLI output remain; backend pagination/continuation is deferred in the V0.9 candidate and must be assessed at later consumer integration; no DotHub-specific preview service, Web/API, collaboration or hosted platform requirements. Future DotHub work requires separate approval and must respect effective authorization and the supported CLI without a second storage authority.
 
 ## 4. Engineering evidence
 
@@ -68,4 +68,6 @@ Definition V1.0 and SRS V0.7 approved; enter HLD design only. No implementation,
 
 ## HLD V0.3 scope-change candidate
 
-HD-07 confirmed restricted SSH on-demand serve; PostgreSQL sole initial engine recommended and accepted in review. Complete Strand workspaces, automatic all-effective-change commit with .beadignore, no user-visible staging/add/rm or selective commit, asset-level incremental bytes, inheriting Strand Read/Write/Admin and CLI current/history reads. Request identity includes trusted principal; result read-only and resolve can establish a never-arrived terminal barrier; ignore-rule expansion reported before send. No partial workspaces, asset-level ACL, backend browsing/pagination or resident Bead service. SRS V0.9 scope delta approved by owner on 2026-12-14; H07 deferred, original V0.7 preserved. Consumer integration planning must explicitly revisit deferred capabilities. G-HLD PASSED; DD planning may follow. No coding authorization.
+HD-07 confirmed restricted SSH on-demand serve; PostgreSQL sole initial engine recommended and accepted in review. Complete Strand workspaces, automatic all-effective-change commit with .dotignore, no user-visible staging/add/rm or selective commit, asset-level incremental bytes, inheriting Strand Read/Write/Admin and CLI current/history reads. Request identity includes trusted principal; result read-only and resolve can establish a never-arrived terminal barrier; ignore-rule expansion reported before send. No partial workspaces, asset-level ACL, backend browsing/pagination or resident Dot service. SRS V0.9 scope delta approved by owner on 2026-12-14; H07 deferred, original V0.7 preserved. Consumer integration planning must explicitly revisit deferred capabilities. G-HLD PASSED; DD planning may follow. No coding authorization.
+
+Naming note: G-DOT is the renamed future G-BEAD release gate; no gate criteria change. DotHub (formerly BeadHub) remains deferred. See [naming decision](NAME.md).

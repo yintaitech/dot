@@ -1,4 +1,4 @@
-# Bead · Requirements Traceability
+# Dot · Requirements Traceability
 
 Version: V0.9 — Approved initial CLI scope (unexecuted)
 
@@ -22,7 +22,7 @@ Source: approved Definition V1.1 / SRS V0.9; predecessor merged V0.11 at `4cd902
 | BR-H07 | §5.5; §5.7 | AT-H07 | Original V0.7 S3 | Deferred — pagination/continuation, not initial acceptance |
 | BR-T01 | §3; §5.2; §5.5 | AT-T01 | S1/S2 | Approved Must / unexecuted |
 | BR-T02 | §3; §5.2 | AT-T02 | S1/S2 | Approved Must / unexecuted |
-| BR-T03 | §3; §5.2; §5.3; Q02 | AT-T03 | S1/S2 | Approved Must / unexecuted; automatic Bead checks only |
+| BR-T03 | §3; §5.2; §5.3; Q02 | AT-T03 | S1/S2 | Approved Must / unexecuted; automatic Dot checks only |
 | BR-T06 | §5.3 | AT-T06 | S1/S2 | Approved Must / unexecuted |
 | BR-T07 | §5.2; §5.4 | AT-T07 | S1/S2 | Approved Must / unexecuted |
 | BR-T08 | §5.4; §5.5 | AT-T08 | S1/S2 | Approved Must / unexecuted |
@@ -67,7 +67,7 @@ Source: approved Definition V1.1 / SRS V0.9; predecessor merged V0.11 at `4cd902
 | BR-T04 | AT-T04 | Retired: shared business uniqueness/claims are application responsibility |
 | BR-T05 | AT-T05 | Retired: independent control state and general related-state atomicity are application responsibility |
 
-These identifiers remain reserved and are excluded from active coverage counts. Application control information represented as an ordinary asset remains subject to standard asset versioning. No consumer's original safety assertion is declared satisfied merely by retiring a Bead requirement.
+These identifiers remain reserved and are excluded from active coverage counts. Application control information represented as an ordinary asset remains subject to standard asset versioning. No consumer's original safety assertion is declared satisfied merely by retiring a Dot requirement.
 
 ## Joint-review revision coverage (unexecuted)
 
