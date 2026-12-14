@@ -104,7 +104,9 @@ func TestRegistryRegistration(t *testing.T) {
 func TestRegistryOverlapAndReservation(t *testing.T) {
 	_, d := registryFixture(t)
 	_, live := fixtureRoot(t)
-	e := registration{Workspace: testUUID(1), RootPath: live.path, Root: rootRecord(live.id)}
+	initial, _ := readyFixture(live.path, live.id)
+	initial.Workspace, initial.Phase, initial.Base = testUUID(1), "INITIALIZING", nil
+	e := registration{Workspace: initial.Workspace, RootPath: live.path, Root: initial.Root, Initial: &initial}
 	s := registryState{Version: 1, Entries: []registration{e}}
 	raw, err := encodeRegistry(s)
 	if err != nil {
@@ -117,9 +119,76 @@ func TestRegistryOverlapAndReservation(t *testing.T) {
 		slots.Close()
 		t.Fatal("incomplete reservation adopted")
 	}
-	child := registration{Workspace: testUUID(2), RootPath: live.path + "/nested", Root: diskRoot{"1", "2", "3"}}
+	childState := initial
+	childState.Workspace, childState.RootPath, childState.Root = testUUID(2), live.path + "/nested", diskRoot{"1", "2", "3"}
+	child := registration{Workspace: childState.Workspace, RootPath: childState.RootPath, Root: childState.Root, Initial: &childState}
 	s.Entries = append(s.Entries, child)
 	if _, err := encodeRegistry(s); err == nil {
 		t.Fatal("nested workspace accepted")
+	}
+}
+
+func TestRegistrationResumeExactReservation(t *testing.T) {
+	for _, cut := range []int{0, 1, 2, 3, 4} {
+		t.Run(decimalText(uint64(cut)), func(t *testing.T) {
+			root, d := registryFixture(t)
+			_, live := fixtureRoot(t)
+			initial, _ := readyFixture(live.path, live.id)
+			initial.Phase, initial.Base = "INITIALIZING", nil
+			s := registryState{Version: 1, Entries: []registration{
+				{Workspace: initial.Workspace, RootPath: live.path, Root: initial.Root, Initial: &initial},
+			}}
+			raw, err := encodeRegistry(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.ReplaceRecord(raw); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root.path, "workspaces", initial.Workspace)
+			if cut >= 1 {
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if cut >= 2 {
+				if err := os.WriteFile(filepath.Join(path, "lock"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if cut >= 3 {
+				payload, err := encodeState(initial)
+				if err != nil {
+					t.Fatal(err)
+				}
+				envelope, err := encodeRecord(payload)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(path, "state"), envelope, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if cut >= 4 {
+				if err := os.Mkdir(filepath.Join(path, "generations"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wrong := initial
+			wrong.Principal = testUUID(99)
+			if _, err := finishRegistration(d, live, wrong); err == nil {
+				t.Fatal("changed association accepted")
+			}
+			if got, err := finishRegistration(d, live, initial); err != nil || got != initial.Workspace {
+				t.Fatal(got, err)
+			}
+			next, _, err := loadRegistry(d)
+			if err != nil || next.Entries[0].Initial != nil || next.Entries[0].Slot == nil {
+				t.Fatal(next, err)
+			}
+			if _, err := live.List(".", 0); err != nil {
+				t.Fatal("registration touched live bytes", err)
+			}
+		})
 	}
 }

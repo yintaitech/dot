@@ -19,10 +19,11 @@ import (
 // Its state and lock are never reconstructed from a missing registry.
 // This initial registration slice supports existing empty roots only.
 type registration struct {
-	Workspace string    `json:"workspace_uuid"`
-	RootPath  string    `json:"root_path"`
-	Root      diskRoot  `json:"root"`
-	Slot      *diskRoot `json:"slot"`
+	Workspace string       `json:"workspace_uuid"`
+	RootPath  string       `json:"root_path"`
+	Root      diskRoot     `json:"root"`
+	Slot      *diskRoot    `json:"slot"`
+	Initial   *stateRecord `json:"initial"`
 }
 
 type registryState struct {
@@ -41,6 +42,14 @@ func encodeRegistry(s registryState) ([]byte, error) {
 		if !validUUID(e.Workspace) || !validAbsolute(e.RootPath) || !e.Root.valid() ||
 			(e.Slot != nil && !e.Slot.valid()) || ids[e.Workspace] ||
 			(i > 0 && s.Entries[i-1].RootPath >= e.RootPath) {
+			return nil, ErrUnsafe
+		}
+		if e.Slot == nil {
+			if e.Initial == nil || !e.Initial.valid() || e.Initial.Phase != "INITIALIZING" ||
+				e.Initial.Workspace != e.Workspace || e.Initial.RootPath != e.RootPath || e.Initial.Root != e.Root {
+				return nil, ErrUnsafe
+			}
+		} else if e.Initial != nil {
 			return nil, ErrUnsafe
 		}
 		ids[e.Workspace] = true
@@ -178,8 +187,8 @@ func createProtectedFile(r *Root, name string, data []byte) error {
 }
 
 // registerExistingEmpty persists reservation BEFORE slot creation. A failure
-// retains all evidence and blocks subsequent registration; recovery of a
-// partial reservation is deliberately not implemented in this slice.
+// retains all evidence. Only the exact protected INITIALIZING reservation
+// can be resumed; any unexpected artifact blocks recovery.
 // The host must already have isolated and quiesced the live root, and must
 // have durably provisioned the registry directory and its ancestors.
 func registerExistingEmpty(d *RecordDir, live *Root, repository, strand, principal, authority, profile string) (string, error) {
@@ -209,15 +218,10 @@ func registerExistingEmpty(d *RecordDir, live *Root, repository, strand, princip
 		Repository: repository, Strand: strand, Principal: principal, Authority: authority,
 		Profile: profile, Phase: "INITIALIZING", Carry: []string{},
 	}
-	payload, err := encodeState(initial)
-	if err != nil {
+	if _, err := encodeState(initial); err != nil {
 		return "", err
 	}
-	envelope, err := encodeRecord(payload)
-	if err != nil {
-		return "", err
-	}
-	s.Entries = append(s.Entries, registration{Workspace: name, RootPath: live.path, Root: initial.Root})
+	s.Entries = append(s.Entries, registration{Workspace: name, RootPath: live.path, Root: initial.Root, Initial: &initial})
 	sort.Slice(s.Entries, func(i, j int) bool { return s.Entries[i].RootPath < s.Entries[j].RootPath })
 	reserved, err := encodeRegistry(s)
 	if err != nil {
@@ -235,64 +239,8 @@ func registerExistingEmpty(d *RecordDir, live *Root, repository, strand, princip
 	if err := d.ReplaceRecord(reserved); err != nil {
 		return "", err
 	}
-	if err := unix.Mkdirat(slots.fd, name, 0700); err != nil {
-		return "", err
-	}
-	slot, err := openChild(slots, name)
-	if err != nil {
-		return "", err
-	}
-	defer slot.Close()
-	if err := createProtectedFile(slot, "lock", nil); err != nil {
-		return "", err
-	}
-	if err := createProtectedFile(slot, "state", envelope); err != nil {
-		return "", err
-	}
-	if err := unix.Mkdirat(slot.fd, "generations", 0700); err != nil {
-		return "", err
-	}
-	g, err := openChild(slot, "generations")
-	if err != nil {
-		return "", err
-	}
-	err = syncDir(g)
-	g.Close()
-	if err != nil {
-		return "", err
-	}
-	if err := syncDir(slot); err != nil {
-		return "", err
-	}
-	if err := syncDir(slots); err != nil {
-		return "", err
-	}
-	// Registry lock remains held; acquire the workspace lock second.
-	w, err := LockRecords(slot.path, slot.id, true)
-	if err != nil {
-		return "", err
-	}
-	defer w.Close()
-	if err := w.syncSelectedRecord(payload); err != nil {
-		return "", err
-	}
-	if _, err := live.List(".", 0); err != nil {
-		return "", err
-	}
-	for i := range s.Entries {
-		if s.Entries[i].Workspace == name {
-			identity := rootRecord(slot.id)
-			s.Entries[i].Slot = &identity
-		}
-	}
-	complete, err := encodeRegistry(s)
-	if err != nil {
-		return "", err
-	}
-	if err := d.ReplaceRecord(complete); err != nil {
-		return "", err
-	}
-	return name, nil
+	return finishRegistration(d, live, initial)
+
 }
 
 // registeredScan ties READY observation to the actual protected registry.

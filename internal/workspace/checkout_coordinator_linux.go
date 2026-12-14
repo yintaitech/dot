@@ -81,6 +81,9 @@ func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, f
 		return zero, err
 	}
 	defer reg.Close()
+	if _, err := resumeRegistration(reg, live, q, h.Profile.PrincipalID, binding, h.ProfileName); err != nil {
+		return zero, err
+	}
 	r, _, err := loadRegistry(reg)
 	if err != nil {
 		return zero, err
@@ -122,6 +125,21 @@ func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, f
 	}
 	switch s.Phase {
 	case "INITIALIZING":
+		recovered, err := recoverStagedCheckout(d, live, s)
+		if err != nil {
+			return zero, err
+		}
+		if recovered {
+			_, stage, target, _, err := loadCheckout(ctx, d, live)
+			if err != nil {
+				return zero, err
+			}
+			stage.Close()
+			if q.Revision != "" && q.Revision != target.Revision {
+				return zero, ErrUnsafe
+			}
+			break
+		}
 		if _, err := live.List(".", 0); err != nil {
 			return zero, err
 		}
