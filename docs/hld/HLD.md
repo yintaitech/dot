@@ -1,41 +1,40 @@
 # Bead · High-Level Design
 
-Version: V0.1 — Review candidate
-Status: HLD design started; no implementation authorization.
-Baseline: [Definition V1.0](../../DEFINITION.md), [SRS V0.7](../requirements/SRS.md), [G-SRS approved](../reviews/G-SRS.md), frozen at `e9922c02058adfc086f304a45b44e24c2a65e9f2`.
-Scope: generic versioned assets; no consumer-specific domain model. The HLD does not modify approved requirements. Decisions below are recommendations for G-HLD review, not finalized technology selections.
+Version: V0.2 — Targeted review candidate
+Status: G-HLD OPEN; HD-07 confirmed by owner; scope change and R1–R3 targeted review pending. No implementation authorization.
+Baseline: approved Definition V1.0 / SRS V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. This PR contains [SRS V0.8 scope-change candidate](../requirements/SRS.md) and [change record](scope-change.md); the former frozen baseline remains authoritative until explicit approval. HD-07 is confirmed; other review dispositions and revised scope await final G-HLD approval.
 
 ## 1. Goal and minimal architecture
 
-Bead lets a trusted caller manage versioned assets like ordinary files without building its own version, history, atomic acceptance and recovery system. Reuse mature transactional storage; implement only the versioned-asset semantics it does not provide. Prefer one CLI, one authority, one durable database, and no required independently deployed object store, cache, queue, scheduler or second authority.
+One executable, one PostgreSQL database, one authoritative transaction mechanism. The same bead binary runs the client CLI and remote on-demand authority. No permanent Bead daemon; SSH daemon and PostgreSQL are existing infrastructure. A command can use one SSH session with a versioned bidirectional internal protocol on stdin/stdout, including asset streams; stderr is diagnostic. Authority process exits after request/session completes.
 
 ```text
-Application / Agent (ordinary workspace files)
-  trusted caller: freeze candidate / domain validation
-          |
-  bead CLI: checkout, local diff, commit, read/history, result/resolve
-          |
-  authenticated restricted transport (candidate: SSH)
-          |
-  bead authority: scope, authorization, version and integrity checks
-          |
-  single transactional database (candidate: PostgreSQL)
+Application / Agent / Human
+         |
+      bead CLI
+      /      \
+whole local   SSH restricted remote command
+workspace             |
+ordinary files     bead serve (same binary, on demand)
+base + candidate      |
+                   PostgreSQL
+          assets / history / grants / outcomes
 ```
 
-Local workspace and cache are reconstructible, not accepted history. Authority owns accepted versions, results, and Bead authorization. Application owns business semantics, evidence/approval, external state and its runtime logs. No general conditional transaction engine, cross-Strand atomic writes, auto merge, public SDK/API/MCP, hosted platform, large-file engine or companion-product dependency.
+The workspace represents a complete Strand at one fixed Revision, not a sparse projection. Transfer only needed asset bytes. Agent edits ordinary files; trusted caller controls protected metadata, freezing and domain review. Strand is the smallest asset visibility and transaction scope. No partial workspaces, selective commits, asset-level grants, application backend browsing API, paging/cursors, auto-merge, stash, external object store, independent cache, HA cluster or companion product. Exact CLI history and authorized discovery remain. A local file working copy is not an authority. No external business rules or effects are managed by Bead.
 
 ## 2. HLD decisions
 
-| Decision | Recommendation | Why / alternative |
+| Decision | V0.2 disposition | Design |
 |---|---|---|
-| HD-01 | Single logical authority, modular executable; CLI and restricted authority mode | Avoid microservices; local deployment and remote execution can share core logic. Multiple invocations are not multiple acceptance authorities. |
-| HD-02 | PostgreSQL initial candidate, store ordinary asset bytes and metadata in the same DB transaction | Consistent atomic commit, locks, indexes, mature backup; avoid filesystem/DB dual write. SQLite single-host alternative if deployment/concurrency rationale changes; no mandatory second engine. |
-| HD-03 | Per-Strand monotone revision sequence, immutable version/transition records, derived current head | Logical snapshots by version validity / indexed history, not full snapshot copies or global Git tree. |
-| HD-04 | Asset-level content reuse, opaque bytes, scoped digest and byte verification | Content identity distinct from Asset identity. No file-type engine, chunking or separate object store initially. |
-| HD-05 | Local workspace manifest + exact immutable candidate package/binding | Bead computes diff before submit; trusted caller freezes and validates; authority recomputes/checks exact accepted change set. No remote prepare or extra product object. |
-| HD-06 | One database transaction for acceptance and result, scope-local serialization | Stale baseline conflict, independent Strand histories; authorization and terminal resolution checked at effective boundary. |
-| HD-07 | Restricted authenticated SSH command/subsystem as initial remote candidate, machine-readable versioned messages | No arbitrary shell, DB credentials or public API for clients. Compare a small private RPC service only if required by deployment/security; not both by default. |
-| HD-08 | Read-only result query and authorized resolution; fail-closed restoration | Durable request terminal facts; restore cannot reopen stale authority based on backup alone. |
+| HD-01 | Review accepted | Single logical authority, one modular executable; on-demand invocations share the database. |
+| HD-02 | Review accepted | PostgreSQL only; all ordinary asset bytes and metadata in the same database transaction. |
+| HD-03 | Review accepted | Per-Strand revision sequence, immutable version transitions, derived current state. |
+| HD-04 | Review accepted | Asset-level reuse, opaque bytes and verified digest/length, scoped to Strand; no chunks/object store. |
+| HD-05 | Revised; targeted review | Complete workspace, protected baseline manifest, frozen candidate binding and safe local state transitions (§4). |
+| HD-06 | Revised; targeted review | Single database acceptance, durable request outcomes and workspace reconciliation (§5–6). |
+| HD-07 | Owner confirmed | SSH only; same executable, remote restricted bead serve on demand, versioned stdin/stdout internal protocol; no daemon/HTTP/RPC alternative. |
+| HD-08 | Revised; targeted review | Read-only result, authorized resolve, bounded local recovery and fail-closed disaster recovery (§6, §8). |
 
 ## 3. Logical model and storage projection
 
@@ -52,11 +51,26 @@ The approved six concepts remain the only public product concepts.
 
 Internal tables/records are not additional public concepts: content bytes keyed within authorized reuse scope, path/current projection if justified, durable request outcome, grants, and schema/migration metadata. Prefer append-only accepted records; current projection may be rebuilt. One unique live path per Strand is a storage invariant, not a domain uniqueness engine. New asset identity is allocated for new creation; delete then recreate same path uses different identity. Initial rename is unsupported. A versioned asset change is represented once; unchanged assets retain their prior version. A tombstone or deletion transition preserves historical identity; no automatic purge. No full-copy revision tree. Initial historical view can use latest applicable transition per asset at requested revision with indexes; if optimization needed, add derived indexes/projections without changing semantics. Precise references include enough scope/identity to avoid rebinding old references. IDs independent of hashes and path, not reused after restore. Physical keys and SQL in DD.
 
-## 4. Workspace and candidate lifecycle (F1)
+## 4. Complete workspace, candidate and update (F1 / review R2)
 
-The workspace contains ordinary user files and protected Bead metadata for selected scope, fixed baseline, materialized coverage, identity/version mapping and completeness. Metadata under trusted control, outside Agent write scope; no credentials exposed to the Agent. The trusted caller freezes candidate bytes and selection before review. CLI computes machine-readable actual additions/modifications/deletions, stable existing identities and old versions, exact new content or binding, fixed baseline, coverage, selected scope and completeness. Complete trusted workspace can infer deletion; partial view only explicit selected changes, missing files outside confirmed scope never mean deletion. Ambiguous scan, path escapes, invalid special files or incomplete baseline fail safely. No history created by checkout/diff.
+Protected metadata is controlled by Bead/trusted host outside Agent write scope: Repository/Strand, fixed base Revision, complete baseline manifest (normalized path, stable Asset ID, Asset Version, digest/length), completion marker, and necessary pending request/candidate record. No partial projection or selection field. Reject path escape, collisions, unsupported special files, incomplete checkout, corrupt metadata, inaccessible file or ambiguous scan. An incomplete scan cannot infer deletion. An explicit complete empty Strand differs from an interrupted checkout. Agent sees ordinary files, not authority credentials.
 
-Proposed binding: canonical candidate descriptor including repository/strand, baseline, coverage/selection, ordered change records, expected old identities/versions, normalized supported paths, exact new bytes via verified content digests, transaction metadata/evidence and stable request identity association. Encoding and hash algorithm in DD; hashes are content bindings, not access tokens or acceptance proof. A local immutable package or protected equivalent binds these exact inputs. Trusted host approves descriptor AND relevant bytes; metadata provided during review is frozen before final binding. Submission uses the approved package, never rescans mutable files silently. Authority checks scope, baseline, content integrity and recomputes actual candidate effect, comparing it to bound reviewed input. Changed input requires fresh diff and review; old binding rejects it. A successful commit yields accepted transaction and revision; new IDs/versions are formal only on acceptance. No remote prepare, reservation or second commit. The CLI may manage staging internally, but it does not create accepted versions.
+The trusted caller freezes the complete candidate; bead diff computes actual added/modified/deleted assets against the baseline, with exact old identities/versions and content binding, no history advancement. Canonical frozen descriptor binds scope, base, complete manifest identity, ordered changes, paths, exact candidate bytes via verified digests, metadata/evidence and stable request association. Candidate metadata must be finalized before approval; commit submits the frozen package, not a fresh scan of mutable files. No selective commit, remote prepare or seventh core object. Authority checks actual changes against the authoritative base and bound candidate; mismatch, stale base or invalid input fails atomically. Exact encoding, hash and local durable write primitives in DD.
+
+### Workspace state and update
+
+Serialize Bead mutating commands for the same workspace; trusted caller must quiesce editors during operations that change files or base metadata. No global workspace mutex across independent clients.
+
+| State | update / checkout into existing workspace |
+|---|---|
+| Ready, clean complete workspace | Pin target Revision, fetch only needed asset bytes, verify complete result, publish new local baseline and files coherently. |
+| Dirty or incomplete scan | Refuse update; preserve local changes and old baseline. |
+| Pending commit or accepted-but-not-finalized | Refuse update/new commit; recover original request first. |
+| Updating, interrupted or local finalization interrupted | Recover local journal/staged generation before allowing another mutating command. No silently mixed baseline. |
+
+Use a protected local recovery record and staging/backup of touched files (or atomic workspace generation switch where supported); durable intent before mutations, verified target completion before baseline publication, and recovery to verified old state or completion of verified new state. Metadata is never advanced on an incomplete update. Preserve user data; if recovery cannot prove integrity, block mutations and report recovery required, retain available data. DD chooses minimal crash-safe filesystem primitive and tests interruption at each boundary. No stash/auto merge. Commands do not claim full success on partial publication.
+
+When a commit is accepted, update the local base to the **exact accepted Revision and authoritative manifest**, not a later head or the current live directory. Existing unchanged candidate files already equal accepted bytes; do not overwrite live user files. Edits made after freeze (including new/deleted files) remain as dirty changes relative to the new accepted base. If a live file changed during local finalization, preserve it; do not mark it clean unless it actually matches. If the manifest cannot be reconstructed from verified accepted result and frozen input, retrieve exact authoritative data with current authorization; otherwise keep pending. A result accepted remotely but local publication failed is still accepted: report local recovery required, never resubmit as a fresh request. If another writer advanced the Strand meanwhile, the recovered base remains the original accepted Revision; subsequent update requires clean workspace and new current authorization.
 
 ## 5. Atomic acceptance and authorization
 
@@ -64,36 +78,52 @@ Proposed authoritative processing (single DB transaction for all durable effects
 1. authenticate transport, bind trusted principal and scope; parse a bounded request, verify candidate structure and payload before durable acceptance.
 2. Serialize relevant Strand and authorization checks at the authoritative boundary. Lock order and granularity in DD; authorization revocation and terminal resolution must use compatible serialization so a revoked permission cannot pass a stale check. Independent Strands must not share a logical conflict baseline.
 3. Check request identity/outcome first (after scope/disclosure authorization); same identity and exact input reuses original terminal result even after head advances. Mismatch does not modify original result. New request checks current grant, current baseline, actual candidate and content integrity. If new request invalid, distinguish terminal rejection vs retryable/unknown; no partial history. Terminal non-acceptance persists only through authorized decision.
-4. Valid no net change: durable terminal no-acceptance/no new revision. Metadata-only no version advance; metadata accompanies real accepted change. Keep rejected results distinct from accepted transactions.
+4. Valid no net change: durable terminal NO_CHANGES/no new revision. Nonempty metadata without a real asset change has a distinct terminal non-acceptance (illustrative METADATA_ONLY); metadata accompanies real accepted change. Keep rejected results distinct from accepted transactions.
 5. Write necessary content, asset versions/transitions, revision, transaction metadata, head and durable accepted outcome atomically. Commit DB before reporting success. Rollback means no partial formal history.
 6. On loss of response, caller queries original stable request identity. Result disclosure checks current rights; a new request cannot bypass unresolved state in a way that violates the authority's isolation guarantees.
 
-Content can be prepared before database transaction to avoid long locks; no staged bytes grant access or imply acceptance. Initially ordinary file bytes can reside inside DB; do not introduce filesystem publication/DB reconciliation. Store content digest and length; exact digest match checked on upload/read and verification. Deduplication within authorized scope only; never expose presence of inaccessible content. Use storage transaction constraints rather than manual distributed compensation. Independent Strand concurrency does not mean no shared resource contention. Exact row locking, request retention and transaction isolation levels belong in DD and tests.
+Content can be prepared before database transaction to avoid long locks; no staged bytes grant access or imply acceptance. All supported asset bytes reside inside PostgreSQL; do not introduce filesystem publication/DB reconciliation. Store content digest and length; exact digest match checked on upload/read and verification. Deduplication within a Strand only; never expose presence of inaccessible content. Use storage transaction constraints rather than manual distributed compensation. Independent Strand concurrency does not mean no shared resource contention. Exact row locking, request retention and transaction isolation levels belong in DD and tests.
 
-## 6. Request terminal protocol (R1/F2)
+## 6. Request terminal protocol and workspace recovery (review R1 / F2)
 
-Stable scoped request ID generated and retained before sending; bind canonical input. Outcome records distinguish ACCEPTED (original transaction/revision/base/input binding), terminal NOT_ACCEPTED (old ID cannot later accept), and UNKNOWN (not a terminal claim). These names illustrative. Query is read-only even for administrators. Active resolution requires separate explicit scoped permission, which can reuse an existing management grant; disclosure permission remains independent. Serialization ensures active resolution and late commit race to exactly one terminal state. If active resolution wins before arrival, durable barrier prevents later acceptance. If acceptance wins, resolution cannot undo it. Denied resolution does not change original request or imply rejection. Expiry or missing record never alone establishes terminal non-acceptance; initially keep durable accepted and rejected/barrier identities rather than premature compaction. Healthy authority can close never-arrived request with authorized resolution; unavailable or unproven authority stays unknown, affected unsafe progression blocked. HLD does not assume request IDs are authorization credentials. DD must define scope binding, idempotency input mismatch, reconciliation of revoked original submitters, and non-disclosing errors.
+Stable scoped request ID generated before transport. Before sending any possibly accepting request, durably save ID, base, exact frozen candidate or recoverable bytes, input binding and pending marker in protected workspace state. Persist by crash-safe local publication; failed persistence means no send. Restart recognizes pending even if no response, timeout, or local process died. No new request ID to bypass unknown. Normal reads/status/history remain available subject to authorization; pending frozen package cannot be overwritten or discarded. Live user files may be inspected/edited but do not alter protected candidate; update/new commit blocked for this workspace until terminal reconciliation.
 
-## 7. Read and authorization model
+```text
+READY (clean or dirty)
+  -> durable pending intent -> SEND / PENDING
+  -> accepted original outcome -> LOCAL FINALIZE -> READY at accepted base
+  -> terminal not accepted -> preserve old base + candidate -> READY
+  -> unknown / lost reply / restart -> PENDING -> result / authorized resolve
+```
 
-Keep simple scoped grants for current read, historical read, submit, manage and explicitly authorized active resolution (may be expressed by scoped manage grant). Effective authorization verified for list, read, history/diff, output continuation, result disclosure and writes. A current-only reader loses permission to pinned R1 once it is historical; stop rather than silently moving to R2. Stable pagination is bound to a pinned view, identity and scope; recheck permission every page/output boundary. Use bounded output and machine-readable incomplete/error distinction. Already released or unavoidable in-flight bytes cannot be recalled. Old references resolve original bytes or explicit unavailable, never replacement content. Caller-side caches are not authorization or storage authority; Bead-controlled cache delivery remains subject to effective checks. Revocation, submit and active resolution order enforced at effective authority boundary. No domain RBAC engine or external system credentials. SSH candidate must bind identity from trusted server configuration (not self-reported payload); forced command/subsystem, no shell/forwarding, bounded input, restricted service credentials, server identity verification. Local trusted admin uses equivalent scope checks or explicit audited operational role. DD specifies threat model and exact transport framing.
+The authoritative durable outcomes are ACCEPTED (original Transaction, Revision, base, input association), terminal NOT_ACCEPTED (old ID never accepts), and UNKNOWN (not a terminal claim); no-change and metadata-only are distinct non-acceptance reasons. Result is read-only even for admin. Resolve requires explicit scoped permission, can reuse a manage grant, and serializes with late commit. If resolve wins before arrival, durable barrier prevents later acceptance; if commit wins, no undo. Query absent, denied, timeout or expired ID alone is not terminal. Retain accepted and non-accepted barriers initially, no TTL replay. An optional exact same-ID, same-input retransmission may only be designed if it preserves single terminal semantics; normal recovery uses result/resolve, never a new commit. No remote prepare.
 
-## 8. Backup, integrity and service reopening (R2)
+Local result/resolve with current disclosure authorization confirms original outcome and input binding, then reconciles local state under workspace lock. An unauthorized or unavailable result cannot clear pending. Accepted result advances base to exact accepted revision (§4), not current head; local finalization journal persists until complete. Terminal non-acceptance leaves old base and user bytes intact, preserves frozen candidate for inspection/re-review, then clears pending atomically. If original submitter lost rights, independently authorized resolver/reconciler must obtain necessary result disclosure; otherwise retain pending. A remote query's read-only guarantee concerns authority; explicitly requested local reconciliation may update protected local metadata, not remote terminal state.
 
-One authoritative DB means content, history, outcomes and grants can be backed up consistently together. Ordinary process restart recovers committed state through mature DB durability. Distinguish offline restore verification from permission to reopen. For a controlled restore of known latest state, operator establishes old authority is stopped/fenced, accepted history/results and current grants correspond to the recovered authority, exact references remain stable, and integrity checks pass. For an older backup, recover missing durable history/outcomes/grant changes using verified recovery material (e.g., complete retained recovery logs) and independently trusted evidence of the required recovery boundary. A restored DB cannot prove by itself there were no newer accepts or revocations. If evidence is incomplete, do not reopen the affected scope; no guessing terminal outcomes, reissuing old IDs, granting stale permissions or rebinding references. No unconditional availability guarantee after unrecoverable loss. Operational recovery procedure and trust assumptions are HLD/DD decision points; initial conservative isolation may cover the whole authority. Do not add an external proof service merely to promise recovery from missing data. Integrity verification checks content bytes, reference relations, revision/change chain, head and accepted result consistency. Ordinary immutability is not arbitrary privileged-admin tamper resistance. Quantitative backup/restore time and capacity deferred.
+Isolation is local to affected workspace/request, not a remote lock that stalls all independent submitters. Each independent workspace/Strand may submit normally; same-Strand requests still race under authoritative baseline check; no accepted stale overwrite. Application owns any stricter customer/run serialization. If pending storage is lost/corrupt and original identity cannot be verified, fail closed for that workspace, do not invent a fresh outcome. DD defines local journal, outcome handling, CLI exits and restart tests.
 
-## 9. Interface and deployment boundaries
+## 7. Strand authorization and streaming output (review R3)
 
-Conceptual CLI families (names not frozen): init/manage; checkout/update; diff candidate; commit; list/read/history/diff revision; result; resolve; verify; admin recovery. Non-interactive, versioned machine output and exit status, diagnostics separate. Batch reads and change descriptors; no per-asset remote CLI loop required. Local diff may be offline for verified complete local inputs. Remote operations authenticate and perform effective authority checks, never arbitrary DB access. Support a single authority deployment initially; separate service mode or SSH on-demand processes are alternative execution hosts, not additional authorities. Credentials, grants and DB are managed on authority side. Implementation language and deployment package remain design decisions. Do not introduce public licensing or publication.
+Smallest data grant scope is entire Strand (Repository administration/discovery is a parent scope). No per-asset ACL or hidden-path collision. Five capability families: Read (current state), History (historical state), Commit (asset changes), Manage (repository/Strand and grants), Resolve (explicitly scoped active resolution, may be granted via Manage). No automatic implication of one capability by another; effective result disclosure checked separately (own result or explicitly authorized scope per DD), not conferred by Resolve. Read needed for complete checkout; Commit alone does not disclose asset bytes. Discovery lists only authorized repositories/Strands; no asset-level partial listing. Cross-scope denial must not reveal protected existence.
 
-## 10. Feasibility and review scope
+Every remote command binds authenticated identity from server-side SSH configuration, not client-supplied identity. Forced command bead serve, no arbitrary shell, forwarding, PTY or untrusted command interpolation. Database credentials accessible to trusted server process only. Host identity verification and restricted keys/accounts; exact mapping in DD. Same executable, one authority, on-demand process exits on completion.
 
-This candidate is not implementation evidence. Targeted design review should decide HD-01–08, specifically:
-- Is single transactional DB sufficient for initial ordinary files and history? Is PostgreSQL the simplest fit under intended deployment?
-- Can workspace identity/coverage and immutable candidate binding implement F1 without an extra remote acceptance stage?
-- Do locks and request outcomes provide R1/F2 terminal uniqueness and current authorization ordering?
-- Are offline recovery, fencing and verified reopening sufficiently explicit without duplicating infrastructure or assuming impossible recovery?
-- Is restricted SSH an appropriate first transport, or is a minimal private service simpler for the deployment? Select one after review.
-- Does historical query, identity, logical deletion and incremental storage preserve the complete approved contract?
+For checkout, show, log, diff and all potentially long data results, pin one authorized Revision or history upper bound at command start. Check effective grant before start and before **each bounded output batch**; HLD proposes a single maximum of 64 KiB encoded payload per batch (not performance target; author-selected safety bound, DD details framing). Split large file/record into chunks for transport only; no file-internal versioning. Check current/head eligibility and revocation from fresh committed authority state, not a stale long-lived snapshot; authorization check and admission of each batch ordered against revocation via compatible short-lived synchronization. Release synchronization before blocking network I/O; bound not-yet-admitted output and do not preauthorize an unbounded queue. No new batch admitted after effective revocation; previously admitted/in-flight/already delivered bytes cannot be recalled. If current-only permission and pinned Revision becomes historical, stop unless independently authorized History; do not switch head. Completion signal follows final authorization/consistency check; nonzero/incomplete outcome on interruption or revocation, no success marker. CLI stages checkout until complete and verified; stdout history/show may contain a partial prefix, never label complete. No pagination, cursor, continuation token or cross-request query session; restart a command under fresh authorization. Limit option is a bounded result, not a pagination promise. Commit/resolve authorization rechecked at effective acceptance/terminal boundary. Exact protocol, errors, batch framing and lock order in DD.
 
-Map all 40 SRS IDs to HLD sections in the review matrix; DD then defines exact schema, locking, CLI/transport, security, recovery and deterministic test fixtures. No numerical cost/performance threshold required at this gate. Correctness and safety remain test obligations. G-HLD is OPEN; no code, M0, paid experiments or consumer implementation authorized. The consumer storage detailed design and independent companion product remain deferred.
+## 8. Minimal backup and recovery
+
+| Case | Required behavior |
+|---|---|
+| Process or system restart | PostgreSQL transaction/WAL recovery; local pending journal reconciles original outcome; no partial accepted history. |
+| Complete trustworthy recovery material | Fence old authority, restore consistent DB (content/history/grants/outcomes), reconcile all accepted results and current permissions to verified required recovery point, validate exact references and integrity, then authorize reopening. |
+| Only old backup without proof of continuity | Offline inspection by authorized operator only; no normal service, no replay, no stale permissions or false continuity. |
+
+Old DB alone cannot establish absence of newer accepts/revocations; use verified complete recovery logs and independently trusted recovery-boundary information when available. If absent, isolate whole authority initially, retain unknown/gap. No HA, auto failover, independent proof service, multi-region DR or numeric RPO/RTO mandate. Integrity verify content bytes/digest, version relationships, head/history and outcome coherence; ordinary immutable history does not promise arbitrary privileged-admin tamper resistance. DD defines practical fencing, backup/restore procedure and verification evidence.
+
+## 9. CLI and deployment
+
+13 illustrative public command families: init, strand, checkout, update, status, diff, commit, log, show, result, resolve, verify, admin. Internal restricted serve is not a public application command. No HTTP/RPC/MCP/SDK or daemon; no backend search/preview, cursors or partial checkout. log --limit N, show revision [path], diff revision-a revision-b and local diff are conceptual examples. CLI outputs versioned machine-readable results and exit status; stderr diagnostics separate. Support batch full-workspace operations, exact historical retrieval and file/stdout outputs. Same binary client/server; remote SSH starts restricted bead serve with versioned stdin/stdout exchange, then exits; remote DB credentials only. Local diff offline with protected complete baseline; all remote operations authenticated. Language, packaging, concrete command names, flags and internal protocol remain DD decisions.
+
+## 10. Targeted review
+
+HD-07 is confirmed, no alternative transport evaluation. Review HD-05/06/08 and R1–R3: durable pending state, exact accepted base/local edits preservation, interruption-safe update, bounded streaming authorization. Review SRS V0.8 scope-change candidate and deferred consumer implications; no backend integration readiness claim. The scope change does not override G-SRS V0.7 until approved. No need to reopen HD-01–04 or product model. See [G-HLD](G-HLD.md) and [scope change](scope-change.md). DD specifies exact persistence schema, locks, command protocol, local crash-safe publication, recovery procedure and deterministic tests. G-HLD OPEN, no coding, M0, paid experiment or deployment. Companion product and consumer detailed design deferred.
