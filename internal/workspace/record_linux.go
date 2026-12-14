@@ -4,7 +4,9 @@ package workspace
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/binary"
 	"io"
 	"os"
@@ -16,8 +18,10 @@ import (
 // authorization boundary. The host must isolate this directory from editors.
 // Callers must verify registration and all referenced artifacts separately.
 type RecordDir struct {
-	root *Root
-	lock int
+	root      *Root
+	lock      int
+	exclusive bool
+	uncertain bool
 }
 
 const maxRecord = 32 * 1024 * 1024
@@ -53,7 +57,7 @@ func LockRecords(path string, expected RootIdentity, exclusive bool) (*RecordDir
 	if err := r.checkPath("lock", st); err != nil {
 		return fail(err)
 	}
-	return &RecordDir{root: r, lock: fd}, nil
+	return &RecordDir{root: r, lock: fd, exclusive: exclusive}, nil
 }
 
 func (d *RecordDir) Close() {
@@ -110,4 +114,62 @@ func (d *RecordDir) ReadRecord() ([]byte, error) {
 		return nil, err
 	}
 	return decodeRecord(raw)
+}
+
+// ReplaceRecord publishes an envelope over an existing state. The caller
+// must first verify the schema, registration, references and restart barrier.
+// An uncertain publication poisons this handle; reopen and recover under lock.
+func (d *RecordDir) ReplaceRecord(payload []byte) error {
+	if d.lock < 0 || !d.exclusive || d.uncertain {
+		return ErrUnsafe
+	}
+	raw, err := encodeRecord(payload)
+	if err != nil {
+		return err
+	}
+	if _, err = d.ReadRecord(); err != nil {
+		return err
+	}
+	dir, err := d.root.open(".", unix.O_RDONLY|unix.O_DIRECTORY)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(dir)
+	var nonce [16]byte
+	if _, err = rand.Read(nonce[:]); err != nil {
+		return err
+	}
+	name := "state-tmp-" + hex.EncodeToString(nonce[:])
+	fd, err := unix.Openat(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), "protected-state-temp")
+	defer f.Close()
+	n, err := f.Write(raw)
+	if err != nil {
+		return err
+	}
+	if n != len(raw) {
+		return io.ErrShortWrite
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = d.root.Check(); err != nil {
+		return err
+	}
+	d.uncertain = true
+	if err = unix.Renameat(dir, name, dir, "state"); err != nil {
+		return err
+	}
+	if err = unix.Fsync(dir); err != nil {
+		return err
+	}
+	got, err := d.ReadRecord()
+	if err != nil || !bytes.Equal(got, payload) {
+		return ErrUnsafe
+	}
+	d.uncertain = false
+	return nil
 }
