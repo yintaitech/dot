@@ -1,7 +1,7 @@
 # DD-02 · CLI and restricted SSH protocol
 
-Version: V0.4 — Limited revision candidate (independent freeze; targeted review revision 1)
-Revision baseline: DD-02 V0.3 frozen at `ba1c8033d72632cab5814c4e010103550835d7ca`; V0.3 remains normative until this limited revision is approved.
+Version: V0.4 — Frozen (2026-12-14)
+Revision baseline: DD-02 V0.3 frozen at `ba1c8033d72632cab5814c4e010103550835d7ca`; V0.4 supersedes V0.3 following owner approval; prior versions retained in history.
 Baseline: `d6ab95fe87d5221dae855bb0238ff2d0069fa32c` — DD-01 V0.3 frozen; Definition V1.1 / SRS V0.9 / HLD V0.3 approved. G-DD OPEN.
 Scope: external CLI, machine-readable outputs, trusted identity, canonical frozen input, internal wire framing, transfer and outcome handling. Local filesystem mechanics (DD-03), authority deployment/recovery (DD-04), engineering limits and fixtures (DD-05) remain downstream. No change to DD-01 storage schema, locks or V2 revision commitment.
 
@@ -244,3 +244,7 @@ Owner requested independent `dot freeze` equivalent to explicit diff --freeze, n
 ## 13. V0.4 targeted review response 1
 
 Review at `50d3bffa3b066f2fd588c4dbfc1360bd47dc8f9a`: P1 requires original authority_binding, complete request key, base Revision ID/sequence and final full input_digest together in independent trusted caller storage; metadata alone never substitutes. P2 fixes order: durable association before final approval, durable approval before commit invocation, and adds the approved-before-invocation crash oracle. No change to command grammar, digest encoding, DD-01, authority fencing, or result semantics. Pending targeted re-review; no executed engineering tests.
+
+## 14. V0.4 freeze (2026-12-14)
+
+Owner confirmed PR #8 targeted re-review passed and authorized freezing DD-02 V0.4 at `6231166ab6943d5d58236afc08fcfca69f7da3aa`. P1/P2 of V0.4 closed at design-review level. D02-01–07 frozen in this version: independent freeze, exact full-input binding, mandatory original recovery association durable before final approval and approval durable before commit invocation. Earlier pending-review language is historical; no technical changes to reviewed §§1–13. DD-01 V0.3 remains frozen. DD-03 and consumer revisions must use this approved merged baseline; their separate reviews are not approved here. DD-04 activation/succession/fencing and DD-05 executed acceptance remain downstream. G-DD OPEN; no implementation, engineering tests, paid experiments, deployment or consumer integration authorized.
