@@ -1,8 +1,8 @@
 # DD-03 · Complete workspace and local recovery
 
-Version: V0.3 — Targeted joint review candidate
+Version: V0.3 — Frozen (2026-12-14)
 Baseline: `eadcd7c5ae99c2fa0d4570ac28dfc7e1d462b3e7` — DD-01 V0.3 and DD-02 V0.4 Frozen; Definition V1.1 / SRS V0.9 / HLD V0.3 approved. G-DD OPEN.
-Approved interface dependency: [DD-02 V0.4 PR #8](https://github.com/yintaitech/dot/pull/8), frozen and merged at `eadcd7c5ae99c2fa0d4570ac28dfc7e1d462b3e7`; reviewed technical baseline `6231166ab6943d5d58236afc08fcfca69f7da3aa`. DD-03 remains a separate review candidate.
+Approved interface dependency: [DD-02 V0.4 PR #8](https://github.com/yintaitech/dot/pull/8), frozen and merged at `eadcd7c5ae99c2fa0d4570ac28dfc7e1d462b3e7`; reviewed technical baseline `6231166ab6943d5d58236afc08fcfca69f7da3aa`. DD-03 V0.3 frozen following joint targeted re-review.
 Scope: complete ordinary-file workspace, canonical paths and .dotignore, protected local state, complete scan, frozen byte views, crash-safe checkout/update, pending and exact accepted-base publication. No change to frozen database, request-key, SSH or result contracts. CLI/descriptor changes are exclusively the frozen DD-02 V0.4 dependency; this volume only specifies its local realization. D02-03/07 authority continuity and fencing provisioning remain DD-04; concrete resource limits, supported runtime/filesystems, tests and implementation plan remain DD-05.
 
 ## 1. Decisions
@@ -199,3 +199,7 @@ PR #8 passed owner targeted re-review and DD-02 V0.4 was frozen and merged at `e
 ## 12. V0.3 targeted joint review response (2026-12-14)
 
 Review baseline `40c8ddaff114f4eeb12bd0fabfe4f7e392fb8ed8`. P1-01: durable local E/Q and exact frozen W retain applicable ignore-expansion paths across base advances, restart and subsequent commit; no authority storage/descriptor changes. P2-01: restart durability barrier under exclusive lock and re-sync of relevant live action dependencies before dependent actions; consecutive fault oracle. P2-02: reserved root .dotignore only absent or regular valid rule file; forbidden descendant validation on authority/scanner/history/materialization. D03-02/03/05/06/07 affected only as described. DD-01/DD-02 remain frozen, no new public commands/flags, no application authorization change. Pending joint targeted re-review, G-DD OPEN; no implementation or executed tests.
+
+## 13. DD-03 V0.3 freeze (2026-12-14)
+
+Owner confirmed joint targeted re-review passed and authorized freezing both Dot PR #7 at `0ae56ca5bb33c34e06be53dcdf03bb4f4510f779` and Business PR #23 at `df5d9a4febf0092791d8e0bc817459754183774a`. P1-01/P2-01/P2-02 closed at design-review level; D03-01–07 frozen. Earlier candidate/pending language is historical. No technical change to reviewed §§1–12. DD-01 V0.3 and DD-02 V0.4 remain frozen. Preserve J-FREEZE-IGNORE-01 and DD-03 design acceptance oracles for DD-05 and consumer engineering acceptance, not executed test evidence. DD-04 next design dependency; authority provisioning/fencing and executed acceptance remain downstream. G-DD OPEN. No coding, engineering tests, paid experiments, deployment or consumer DD/implementation authorized.
