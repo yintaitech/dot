@@ -88,3 +88,47 @@ func TestRecordReplacement(t *testing.T) {
 		t.Fatal("corrupt evidence not preserved", got, err)
 	}
 }
+
+func TestSyncSelectedRecord(t *testing.T) {
+	dir, root := fixtureRoot(t)
+	payload := []byte("selected")
+	raw, err := encodeRecord(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"lock": nil, "state": raw} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shared, err := LockRecords(dir, root.id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := shared.syncSelectedRecord(payload); err == nil {
+		t.Fatal("shared lock authorized sync")
+	}
+	shared.Close()
+	exclusive, err := LockRecords(dir, root.id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exclusive.syncSelectedRecord(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := exclusive.syncSelectedRecord([]byte("wrong")); err == nil {
+		t.Fatal("wrong selected state accepted")
+	}
+	if err := exclusive.ReplaceRecord(payload); err == nil {
+		t.Fatal("failed barrier did not poison handle")
+	}
+	exclusive.Close()
+	reopened, err := LockRecords(dir, root.id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.syncSelectedRecord(payload); err != nil {
+		t.Fatal(err)
+	}
+}

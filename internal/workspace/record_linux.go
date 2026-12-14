@@ -173,3 +173,55 @@ func (d *RecordDir) ReplaceRecord(payload []byte) error {
 	d.uncertain = false
 	return nil
 }
+
+// syncSelectedRecord re-establishes durability of the selected state file
+// and its immediate parent only. It is NOT the complete restart barrier:
+// registration, referenced artifacts and ancestor anchors must also be
+// verified and synced by the eventual recovery coordinator.
+func (d *RecordDir) syncSelectedRecord(expected []byte) error {
+	if d.lock < 0 || !d.exclusive || d.uncertain {
+		return ErrUnsafe
+	}
+	d.uncertain = true
+	dir, err := d.root.open(".", unix.O_RDONLY|unix.O_DIRECTORY)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(dir)
+	fd, err := d.root.open("state", unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW)
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), "protected-state-sync")
+	defer f.Close()
+	st, err := stat(fd)
+	if err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Mode&0077 != 0 {
+		return ErrUnsafe
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxRecord+41))
+	if err != nil {
+		return err
+	}
+	got, err := decodeRecord(raw)
+	if err != nil || !bytes.Equal(got, expected) {
+		return ErrUnsafe
+	}
+	if err = d.root.checkPath("state", st); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = unix.Fsync(dir); err != nil {
+		return err
+	}
+	if err = d.root.checkPath("state", st); err != nil {
+		return err
+	}
+	got, err = d.ReadRecord()
+	if err != nil || !bytes.Equal(got, expected) {
+		return ErrUnsafe
+	}
+	d.uncertain = false
+	return nil
+}
