@@ -8,7 +8,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
-| DD-02 | CLI and SSH wire contract: command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | Next |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.1 review candidate |
 | DD-03 | Complete workspace: paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | Planned |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
@@ -28,3 +28,7 @@ Review of `9898f38`: P1-01 and P1-02 closed by the supplied isolated PostgreSQL 
 ## DD-01 freeze (2026-12-14)
 
 Owner confirmed final review passed and authorized freezing DD-01 V0.3 at `57153cbb1764b31609a9ddece25bbacea62db636`. All three P1 findings are closed at design level; prior pending language is historical. DD-02 is the next design volume. No implementation or engineering acceptance authorized; G-DD remains OPEN.
+
+## DD-02 started (2026-12-14)
+
+DD-01 V0.3 frozen and merged at `d6ab95fe87d5221dae855bb0238ff2d0069fa32c`. DD-02 V0.1 is the next review candidate, with D02-01–07; DD-03 follows after DD-02 review. No changes to the frozen DD-01 technical contract or SRS/HLD; no implementation authorization.
