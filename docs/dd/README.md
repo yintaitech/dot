@@ -10,7 +10,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
 | DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.4 frozen — targeted re-review passed |
 | DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.3 frozen — joint targeted re-review passed |
-| DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
+| DD-04 | [Integrity, backup/reopen and Alibaba Cloud RDS deployment](DD-04-integrity-recovery-and-deployment.md): RDS profile, SSH isolation, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | V0.1 review candidate |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
 
 These are five reviewable design volumes, not five components/services. One executable, PostgreSQL and SSH only. No standalone backend, pagination, partial workspaces, per-asset ACL, remote prepare, new domain objects, object store, HA or DotHub. Concrete language/driver and numeric supported resource limits are not yet selected; DD-05 must record the choices before implementation planning is accepted. Safety and correctness are not deferred.
@@ -66,3 +66,7 @@ P1-01 durable ignore-expansion carryover across base publication; P2-01 exclusiv
 ## DD-03 V0.3 freeze (2026-12-14)
 
 Owner confirmed joint targeted re-review passed, authorized freeze at `0ae56ca5bb33c34e06be53dcdf03bb4f4510f779` and Business #23. All three DD-03 review findings closed at design level. DD-04 is next, based on frozen DD-01/02/03. Joint acceptance J-FREEZE-IGNORE-01 and fault-injection oracles remain unexecuted engineering requirements. No technical change to reviewed DD-03; DD-01/02 unchanged; G-DD OPEN. No implementation authorization.
+
+## DD-04 started (2026-12-14)
+
+Owner selected Alibaba Cloud RDS for PostgreSQL. DD-04 V0.1 proposes PostgreSQL 17 HA ESSD, strict durability and verified primary incarnation, restricted SSH, explicit activation/fencing, RDS isolated backup/PITR restore and independent full required recovery boundary. Provider-managed node switching does not imply Dot automatic failover; fail closed if actual RDS profile/continuity proof is unavailable. DD-01/02/03 frozen; DD-05 downstream. No cloud provisioning, costs, implementation or executed acceptance authorized.
