@@ -50,7 +50,7 @@ Approved requirement baseline: `e9922c02058adfc086f304a45b44e24c2a65e9f2` · Def
 
 ## G-HLD targeted review
 
-Review input: V0.1 `47b03af36654b2892d394e8fec49c90f02f2f27a`, supplied second-round report and annotation. HD-01–04 review accepted; HD-07 owner confirmed SSH only; HD-05/06/08 revised pending review. R1 durable local pending/terminal reconciliation §6; R2 update and local finalization §4; R3 fresh authorization per bounded output batch §7. See SRS V0.8 and scope-change record. Need targeted independent review and owner approval of scope delta and HLD; consumer backend deferrals explicitly tracked; no whole-architecture re-review, no numeric cost/performance gate. DD and implementation not authorized by this candidate.
+Review input: V0.1 `47b03af36654b2892d394e8fec49c90f02f2f27a`, supplied second-round report and annotation. HD-01–04 review accepted; HD-07 owner confirmed SSH only; HD-05/06/08 revised pending review. R1 durable local pending/terminal reconciliation §6; R2 update and local finalization §4; owner clarification: automatic whole-workspace changes with .beadignore and no user-visible stage/add/rm/selective commit (§4), proposed ignore semantics await review; R3 fresh authorization per bounded output batch §7. See SRS V0.8 and scope-change record. Need targeted independent review and owner approval of scope delta and HLD; consumer backend deferrals explicitly tracked; no whole-architecture re-review, no numeric cost/performance gate. DD and implementation not authorized by this candidate.
 
 ## Evidence
 
