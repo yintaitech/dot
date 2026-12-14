@@ -1,7 +1,7 @@
 # G-SRS · Requirements Gate Status
 
-Version: V0.8 — Open (targeted F1/F2 review)
-Decision: NOT PASSED. Requirements drafting only.
+Version: V1.0 — Approved
+Decision: PASSED by owner on 2026-12-14. HLD design authorized; no implementation authorization.
 
 ## Inputs and current state
 
@@ -46,3 +46,7 @@ The supplied independent round-2 review of Bead `71c9a6c` recognizes independent
 5. Only then permit HLD planning under the applicable authorization. No consumer implementation is required to pass G-SRS.
 
 No actual implementation, paid test, production access, technology freeze or gate approval is authorized by this record.
+
+## Final owner decision (2026-12-14) — authoritative current status
+
+Owner approved the selected final decision, including the reviewed Definition V1.0, SRS V0.7, remaining semantic Q recommendations, both PR merges and Bead HLD entry. Reviewed Bead SHA: `edc1f87e217601b49d3f3f3efe6e0fad76fb4937`. The earlier pending statements above are historical. Owner accepts the F1/F2 targeted revisions; design-author static recheck is not a separate independent review, and this record does not fabricate one. All 40 Must/AT remain unchanged; test scenarios remain unexecuted. Architecture-first scope, six core concepts, two retired IDs and one authoritative single-Strand commit unchanged. No quantitative gate, formal code, M0, paid experiment, deployment or production authorization. Companion product deferred. HLD must be separately reviewed before implementation.
