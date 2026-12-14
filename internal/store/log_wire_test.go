@@ -144,6 +144,38 @@ func TestPostgresLogWire(t *testing.T) {
 	if err = u.ServeLog(ctx, bad, &out, trusted, dir); !errors.Is(err, wire.ErrProtocol) || out.Len() != 0 {
 		t.Fatal("trailing request", err)
 	}
+	// Exercise the actual PG-backed session adapter, including the HELLO
+	// boundary, not just the operation handler.
+	var hello bytes.Buffer
+	if err = wire.WriteHello(&hello); err != nil {
+		t.Fatal(err)
+	}
+	hello.Write(request(q).Bytes())
+	var reply bytes.Buffer
+	if err = u.ServeLogSession(ctx, bytes.NewReader(hello.Bytes()), &reply, trusted, dir); err != nil {
+		t.Fatal(err)
+	}
+	if ack, err := wire.ReadHelloAck(&reply, trusted.AuthorityID, trusted.ActivationID); err != nil || ack != trusted {
+		t.Fatal(ack, err)
+	}
+	var stage bytes.Buffer
+	spec, err := wire.ReceiveStream(&reply, &stage, "log_items", wire.MaxSpool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, err := wire.DecodeLogItems(&stage, q, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = wire.ReadLogEnd(&reply, q, end); err != nil {
+		t.Fatal(err)
+	}
+	wrong := trusted
+	wrong.PrincipalID = wireUUID(fixtureID(3))
+	reply.Reset()
+	if err = u.ServeLogSession(ctx, bytes.NewReader(hello.Bytes()), &reply, wrong, dir); !errors.Is(err, wire.ErrProtocol) || reply.Len() != 0 {
+		t.Fatal("mismatched trusted actor", err)
+	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 0 {
 		t.Fatal("spool leak", err, files)
