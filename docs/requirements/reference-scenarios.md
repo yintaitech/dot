@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.7 — Targeted contract revision candidate
+Version: V0.7 — Approved contract scenarios (unexecuted)
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
