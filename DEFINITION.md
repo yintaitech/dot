@@ -1,6 +1,6 @@
 # Dot · System Definition
 
-Version: V1.1 — Approved initial CLI baseline
+Version: V1.2 — Limited disaster-recovery amendment candidate
 Status: V1.1 首期范围变更已获负责人批准（2026-12-14）；与 SRS V0.9、HLD V0.3 为正式设计基线。未实施。
 
 ## 1. Mission
@@ -80,7 +80,7 @@ Repository、Strand、Asset 与 Transaction 分别定义统一管理边界、独
 
 ### 5.4 Integrity, idempotency and recovery
 
-Dot 应支持内容复用，并能验证资产内容、已接受事务及历史记录的完整性与一致性，识别内容损坏、历史缺失以及不符合契约的修改；具体验证机制、信任边界及所需验证材料由后续需求和设计确定，普通不可变历史不等于防特权管理员篡改。事务结果应持久、可查询，并可关联实际接受的变化与版本；稳定请求身份与实际输入绑定，同一请求最多一次正式接受。响应丢失后查询原请求身份，未知不得当未提交；查询结果须明确区分已接受、明确未接受及未知状态。明确未接受是安全终局，迟到的原请求不得再接受；查无记录不是终局。提供权威安全解析途径，无法确定则保持未知及相关写入隔离。原请求键由 Repository、Strand、可信 SSH 主体和 Request ID 组成；result 只读，resolve 才可建立不可接受终局。Write 仅可查询/解析自己的请求，Admin 可在授权范围明确指定原始主体。未送达请求可建立无候选输入绑定的永久终局屏障，迟到同键永不能接受；已有输入绑定不得被覆盖。备份及恢复覆盖完整权威状态、历史、事务结果及必要的完整性验证信息。旧备份恢复不得复活撤销权限、重复接受旧请求或掩盖历史缺口；无法证明安全时隔离相关作用域，禁止不安全读取及新接受。不得因结果查询或完整性验证能力而预设独立 Receipt 或 Proof 对象。
+Dot 应支持内容复用，并能验证资产内容、已接受事务及历史记录的完整性与一致性，识别内容损坏、历史缺失以及不符合契约的修改；具体验证机制、信任边界及所需验证材料由后续需求和设计确定，普通不可变历史不等于防特权管理员篡改。事务结果应持久、可查询，并可关联实际接受的变化与版本；稳定请求身份与实际输入绑定，同一请求最多一次正式接受。响应丢失后查询原请求身份，未知不得当未提交；查询结果须明确区分已接受、明确未接受及未知状态。明确未接受是安全终局，迟到的原请求不得再接受；查无记录不是终局。提供权威安全解析途径，无法确定则保持未知及相关写入隔离。原请求键由 Repository、Strand、可信 SSH 主体和 Request ID 组成；result 只读，resolve 才可建立不可接受终局。Write 仅可查询/解析自己的请求，Admin 可在授权范围明确指定原始主体。未送达请求可建立无候选输入绑定的永久终局屏障，迟到同键永不能接受；已有输入绑定不得被覆盖。备份及恢复覆盖完整权威状态、历史、事务结果及必要的完整性验证信息。旧备份恢复不得复活撤销权限、重复接受旧请求或掩盖历史缺口；正常运行及可信连续恢复保持原请求终局、引用与连续历史。灾难时无法证明完整连续性，可由负责人明确批准受控损失恢复：隔离旧权威、验证可用一致数据、重验现行授权、建立独立的新权威历史命名空间与基线。旧结果未知仍未知，旧请求/引用不可自动改绑，新经营不重放旧动作。无法满足隔离、完整性或当前授权时仍禁止不安全访问。不得因结果查询或完整性验证能力而预设独立 Receipt 或 Proof 对象。
 
 ### 5.5 Incremental transfer and workspace
 
@@ -124,3 +124,7 @@ Dot 不承担应用领域建模、规则校验、业务审批、任务调度、�
 ## Initial CLI scope-change note
 
 V1.1 approved baseline preserves six concepts and core guarantees; SRS V0.9 has 39 Must + H07 Deferred. Original V1.0/V0.7 at e9922c0 is retained for historical traceability. The owner approved PR #3 on 2026-12-14. No implementation or backend readiness claimed.
+
+## Limited recovery-policy amendment (V1.2 candidate, 2026-12-14)
+
+This proposal changes only the disaster exception to continuous history, idempotence and pending isolation: routine managed database operation trusts the provider; normal ACID and original-key recovery remain unchanged. A loss/uncertain continuity restart requires explicit approved independent authority lineage and preserved gap/unknown facts; it is never a continuous successor or a fabricated original terminal. Exact references are qualified by logical authority namespace plus existing scoped identities. Historical promises apply within intact lineage; lost original references return unavailable, never substitute new bytes. Six concepts unchanged, no extra proof service. V1.1 remains approved until targeted joint approval.

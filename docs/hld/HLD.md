@@ -1,6 +1,6 @@
 # Dot · High-Level Design
 
-Version: V0.3 — Approved HLD baseline
+Version: V0.4 — Limited disaster-recovery amendment candidate
 Status: G-HLD PASSED by owner on 2026-12-14; HD-01–08 and initial CLI scope approved. No implementation authorization.
 Baseline: Definition V1.1 / [SRS V0.9](../requirements/SRS.md) / [approved scope change](scope-change.md); predecessor Definition V1.0 / SRS V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. Reviewed HLD SHA `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`; owner approved PR #3.
 
@@ -34,7 +34,7 @@ The workspace represents a complete Strand at one fixed Revision, not a sparse p
 | HD-05 | Review accepted | Complete workspace, protected baseline manifest, frozen candidate binding and safe local state transitions (§4). |
 | HD-06 | Review accepted | Single database acceptance, durable request outcomes and workspace reconciliation (§5–6). |
 | HD-07 | Owner confirmed | SSH only; same executable, remote restricted dot serve on demand, versioned stdin/stdout internal protocol; no daemon/HTTP/RPC alternative. |
-| HD-08 | Approved | Read-only result, authorized resolve, bounded local recovery and fail-closed disaster recovery (§6, §8). |
+| HD-08 | Approved | Read-only result, authorized resolve, bounded local recovery and explicit continuous/controlled-loss recovery (§6, §8; limited revision candidate). |
 
 ## 3. Logical model and storage projection
 
@@ -128,9 +128,9 @@ For checkout, show, log, diff and long data results, pin a Revision or history u
 |---|---|
 | Process or system restart | PostgreSQL transaction/WAL recovery; local pending journal reconciles original outcome; no partial accepted history. |
 | Complete trustworthy recovery material | Fence old authority, restore consistent DB (content/history/grants/outcomes), reconcile all accepted results and current permissions to verified required recovery point, validate exact references and integrity, then authorize reopening. |
-| Only old backup without proof of continuity | Offline inspection by authorized operator only; no normal service, no replay, no stale permissions or false continuity. |
+| Only old backup without proof of continuity | No service as original authority. Explicitly approved controlled-loss restart after effective old-lineage fencing, consistent restore/verify, current authorization rebuild and durable gap decision; fresh logical authority UUID/activation/host key, new workspace and references; original unknown/pending retained, no old replay or false continuity. |
 
-Old DB alone cannot establish absence of newer accepts/revocations; use verified complete recovery logs and independently trusted recovery-boundary information when available. If absent, isolate whole authority initially, retain unknown/gap. No HA, auto failover, independent proof service, multi-region DR or numeric RPO/RTO mandate. Integrity verify content bytes/digest, version relationships, head/history and outcome coherence; ordinary immutable history does not promise arbitrary privileged-admin tamper resistance. DD defines practical fencing, backup/restore procedure and verification evidence.
+Old DB alone cannot establish absence of newer accepts/revocations. For planned same-lineage recovery use credible fenced source/backup evidence and existing complete verify/comparison; no custom independent proof service. If insufficient, isolate old authority, retain unknown/gap and allow only approved new lineage as above. Alibaba Cloud RDS ordinary managed primary/standby failover/restart is trusted at logical instance level; no Dot HA coordinator or physical-node pin, no requirement for synchronous standby or numeric RPO/RTO. Known/suspected rollback requires controlled recovery; no zero-loss guarantee for undetected provider disaster. Integrity verify content bytes/digest, version relationships, head/history and outcome coherence; ordinary immutable history does not promise arbitrary privileged-admin tamper resistance. DD defines practical fencing, backup/restore procedure and verification evidence.
 
 ## 9. CLI and deployment
 
@@ -143,3 +143,7 @@ The executable name is `dot`; remote forced command is the explicitly configured
 HD-01–07 accepted by fourth-round review (HD-07 owner-confirmed). Final targeted review only: HD-08/F3-01 never-arrived terminal barrier and principal-bound keys, three-role synchronization, and non-blocking ignore-rule expansion warning. F3-02 closed by Read including history; 64 KiB streaming accepted. Preserve R1–R3 guarantees; no renewed architecture/transport review. Review SRS V0.9 scope-change candidate and deferred consumer implications; no backend integration readiness claim. The scope change does not override G-SRS V0.7 until approved. No need to reopen accepted HD-01–07 or product model. See [G-HLD](G-HLD.md) and [scope change](scope-change.md). DD specifies exact persistence schema, locks, command protocol, local crash-safe publication, recovery procedure and deterministic tests. G-HLD PASSED by owner; no coding, M0, paid experiment or deployment. Companion product and consumer detailed design deferred.
 
 Owner approval on 2026-12-14 supersedes all earlier review-pending statements. HD-01–08, three roles, F3-01/F3-02, ignore expansion and 64 KiB stream boundary accepted as design. DD details remain open, no engineering validation. Product/CLI rename is a separate subsequent change.
+
+## Limited recovery-policy amendment (V0.4 candidate)
+
+Same four-part request key within each logical authority namespace. Original binding remains immutable; different authority UUID is not succession and cannot reinterpret old key, workspace or reference; surviving restored UUIDs/rows are data within new lineage, not old terminal evidence. New work requires fresh trusted selection/new workspace/new request. Business may retire its old baseline gate by explicit recovery decision without setting original terminal, after current auth and external effects reconciliation. Normal pending gate, exact accepted Revision and DD-01 acceptance unaffected. Prior HLD V0.3 remains frozen until joint approval; no implementation authorized.
