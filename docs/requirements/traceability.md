@@ -72,6 +72,6 @@ These identifiers remain reserved and are excluded from active coverage counts. 
 ## Open traceability work
 
 - Pin and review the complete reference application design and extract each normative clause, preserving source-specific responsibilities, safety assertions and deferred requirements in its private mapping.
-- Pin the read-only consumer brief and record each requirement's accepted/revised/deferred/out-of-scope disposition in its consumer record; generic coverage above is provisional.
+- Pin the actual reference application baseline and its own backend read requirements; record accepted/revised/deferred/out-of-scope dispositions in its private consumer record. The deferred companion brief is optional, not a gate input. Generic coverage above is provisional.
 - Resolve Q01–Q07 and turn each AT assertion into an independent reproducible test with exact workload, expected result, evidence and failure handling before claiming acceptance.
 - Confirm no omitted Definition capability, consumer requirement or negative scenario; record independent and owner review conclusions. No gate approval is implied by this matrix.
