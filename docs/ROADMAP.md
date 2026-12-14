@@ -1,6 +1,6 @@
 # Bead · Development Roadmap
 
-Version: V0.11 — Initial CLI scope-change candidate
+Version: V0.11 — Approved initial CLI direction
 
 Bead is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
 
@@ -68,4 +68,4 @@ Definition V1.0 and SRS V0.7 approved; enter HLD design only. No implementation,
 
 ## HLD V0.3 scope-change candidate
 
-HD-07 confirmed restricted SSH on-demand serve; PostgreSQL sole initial engine recommended and accepted in review. Complete Strand workspaces, automatic all-effective-change commit with .beadignore, no user-visible staging/add/rm or selective commit, asset-level incremental bytes, inheriting Strand Read/Write/Admin and CLI current/history reads. Request identity includes trusted principal; result read-only and resolve can establish a never-arrived terminal barrier; ignore-rule expansion reported before send. No partial workspaces, asset-level ACL, backend browsing/pagination or resident Bead service. SRS V0.9 scope delta awaits owner approval; H07 deferred, original V0.7 preserved. Consumer integration planning must explicitly revisit deferred capabilities. G-HLD OPEN; no coding authorization.
+HD-07 confirmed restricted SSH on-demand serve; PostgreSQL sole initial engine recommended and accepted in review. Complete Strand workspaces, automatic all-effective-change commit with .beadignore, no user-visible staging/add/rm or selective commit, asset-level incremental bytes, inheriting Strand Read/Write/Admin and CLI current/history reads. Request identity includes trusted principal; result read-only and resolve can establish a never-arrived terminal barrier; ignore-rule expansion reported before send. No partial workspaces, asset-level ACL, backend browsing/pagination or resident Bead service. SRS V0.9 scope delta approved by owner on 2026-12-14; H07 deferred, original V0.7 preserved. Consumer integration planning must explicitly revisit deferred capabilities. G-HLD PASSED; DD planning may follow. No coding authorization.
