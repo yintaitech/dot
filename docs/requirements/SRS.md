@@ -1,8 +1,8 @@
 # Bead · System Requirements Specification
 
-Version: V0.7 — Approved requirements baseline
-Status: G-SRS PASSED — approved design requirements, not implemented (2026-12-14).
-Definition source: [Definition V1.0 approved baseline](../../DEFINITION.md) and [Roadmap V0.10](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Frozen by the owner decision in §8; earlier deliberation sections are historical.
+Version: V0.9 — Approved initial CLI baseline
+Status: Approved by owner at G-HLD on 2026-12-14. V0.9 supersedes V0.7 for initial CLI scope; original V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2` remains historical. No implementation evidence.
+Definition source: approved Definition V1.0 / Roadmap V0.10 at e9922c0; this PR proposes [Definition V1.1](../../DEFINITION.md) and [Roadmap V0.11](../ROADMAP.md); previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §§9–10 record the proposed scope change, overriding the historical scope for this candidate only.
 
 ## 1. Purpose and boundaries
 
@@ -14,7 +14,7 @@ Bead 是面向 AI 的版本化资产管理系统（TVCS）。本 SRS 将产品�
 
 ## 2. Requirements conventions
 
-Must = 首期强制需求，已获 G-SRS 批准；Review = 需 G-SRS 裁决的范围，不可视为已支持；Retired = 已移出范围的历史编号，不作为验收需求，不得复用。需求编号稳定；修改语义须留记录，删除不得复用编号。下表每条均具备来源（Definition 章节）、候选优先级、约束与可验证验收断言。正式证据使用 `AT-<需求ID去掉BR->`；验收断言是 oracle 目标而非已执行测试。具体测试矩阵、环境及数字指标在后续规格中冻结。
+Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号和历史验收断言，不计首期验收；Review = 需 G-SRS 裁决的范围，不可视为已支持；Retired = 已移出范围的历史编号，不作为验收需求，不得复用。需求编号稳定；修改语义须留记录，删除不得复用编号。下表每条均具备来源（Definition 章节）、候选优先级、约束与可验证验收断言。正式证据使用 `AT-<需求ID去掉BR->`；验收断言是 oracle 目标而非已执行测试。具体测试矩阵、环境及数字指标在后续规格中冻结。
 
 ### Common semantics
 
@@ -24,7 +24,7 @@ Must = 首期强制需求，已获 G-SRS 批准；Review = 需 G-SRS 裁决的�
 - 原子接受覆盖同一 Strand 的资产变化及正式结果。Bead 自动检查自身访问权限、基准 Revision 与存储完整性；应用负责业务授权、外部状态、跨 Strand 依赖、共享唯一性/占用以及外部副作用，不由 Bead 执行通用条件。
 - 非目标：自动分支合并、离线多主正式写、公开 SDK/API/MCP、通用数据库替代、业务流程、模型训练或学习算法。首期不支持同一事务跨 Strand 原子修改资产（包括跨 Repository 写入）、通用条件表达式、独立控制状态管理、跨 Strand 依赖校验或共享业务约束。治理性删除与冲突粒度的具体规格仍需确认，不静默放宽。
 
-## 3. Normative candidate requirements
+## 3. Approved initial CLI requirements
 
 ### M · 资产与版本模型
 
@@ -42,13 +42,13 @@ Must = 首期强制需求，已获 G-SRS 批准；Review = 需 G-SRS 裁决的�
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-H01 | Must | §5.1; §5.7 | **授权发现与目录**：列举可访问 Repository/Strand、当前 Revision、指定 Revision 的资产及 Asset Version；显式当前查询解析为确定版本；返回足够稳定身份及基本元数据。 | AT-H01：不同主体分别列举，输出严格匹配可见范围；对空授权范围与不存在/拒绝按安全契约处理。 |
+| BR-H01 | Must | §5.1; §5.7 | **授权发现与目录**：CLI 列举获权 Repository/Strand、当前 Revision、固定 Revision 的完整资产目录及版本身份；Strand 内无资产级隐藏或部分可见。无需应用后台浏览接口。 | AT-H01：不同 Strand 权限主体所得目录严格符合授权；获权完整目录与 oracle 一致；未授权存在性不泄漏。 |
 | BR-H02 | Must | §5.1; §5.6 | **精确内容获取**：支持按稳定身份读取当前或指定历史版本内容、下载及可用元数据；返回实际版本身份；不可用、损坏、拒绝不得回退到当前或空内容。 | AT-H02：提交新版本后取旧版，逐字节相同；注入缺失、损坏与拒绝得到明确安全结果。 |
 | BR-H03 | Must | §4; §5.1 | **精确引用**：可精确引用并解析资产、资产版本、Revision、已接受 Transaction；引用的含义不随新提交改变；不能用引用绕过授权。 | AT-H03：旧引用在更新/删除后解析原目标；错误作用域、未授权与不存在不能泄漏受保护信息。 |
-| BR-H04 | Must | §5.1; §5.5 | **固定快照**：选定 Revision 一致视图，可按需读取；完整结果以持续有效授权为前提。仅当前读权不授权读取已成历史的 Revision；不得切换新版、伪造空结果或把部分输出当作完整。 | AT-H04：持续拥有历史读权时分页期间新提交不影响旧视图；仅当前读权在基准变历史时安全终止；缺失内容不得换版。 |
+| BR-H04 | Must | §5.1; §5.5 | **固定快照**：单命令固定 Revision 的一致逻辑视图，精确读取当前或历史路径/版本；Read 同时授权当前及历史内容，Write/Admin 继承。其他提交不改变固定视图，失权停止后续输出，不换版、不假空、不将截断当完整。 | AT-H04：Read 读取 R1 时远端推进 R2，持续 Read 则完整 R1；撤权于下个输出检查边界停止；缺失/中断不换版或报告完整。 |
 | BR-H05 | Must | §5.1 | **事务与历史查询**：查询已接受事务、Revision、受影响资产版本、实际变化与顺序关系；未接受候选不进入正式历史；应用提供的来源、理由、证据与结果元数据如实保存且可授权检索。 | AT-H05：三次提交加一次拒绝，历史只含三次接受；元数据与对应事务一致，缺失标为缺失。 |
-| BR-H06 | Must | §5.1 | **差异**：支持比较指定的授权 Revision 或资产版本，识别新增、修改、删除及未变化；二进制内容级比较不支持时明确报告，不把不支持解释成相同。 正式接受前，可信调用方可读取固定基准与冻结候选之间的实际差异，含新增、修改、删除及可解析的原资产身份/版本、候选内容或其准确绑定；返回基准、受管理覆盖范围和选定范围，并标明不完整/不可判定；不可将其冒充完整差异。候选差异不是已接受历史。 | AT-H06：A 更新、B 删除、C 新增、D 不变；对照独立预期；二进制差异及权限负例。 冻结候选 A 改、B 删、C 增，提交前取得机器可读完整选定差异及对应内容绑定；不产生正式历史；部分投影不得误删或泄漏范围外资产。 |
-| BR-H07 | Must | §5.5; §5.7 | **有界增量查询**：固定版本分页/续读须重验主体、范围和有效权限；授权持续时无重复、缺漏、漂移；失权或续读不合法安全终止，已返回的前缀不得被表示为完整结果。无需全量物化或搜索 DSL。 | AT-H07：100 项分页、并发新版本、历史授权持续/撤销、仅当前读、无效续读及截断区别；完整授权集合对照 oracle。 |
+| BR-H06 | Must | §5.1 | **差异**：支持获权 Revision 或 Asset Version 的实际新增、修改、删除、不变；不支持内容级比较时明确说明。正式接受前，Bead 提供完整工作区固定基准与冻结候选的机器可读实际差异、原身份/版本、准确新内容绑定；不完整/不可判定不得冒充完整。无部分选定范围，不产生正式历史。 | AT-H06：完整工作区 A 改 B 删 C 增 D 不变，预览准确且不推进历史；新输入须重新冻结审核；不可信扫描或不完整工作区拒绝；跨 Strand 不泄漏。 |
+| BR-H07 | Deferred | §5.5; §5.7 | **延期：有界增量查询（分页/跨请求续读）**。保留 V0.7 的固定视图分页、稳定续读和授权重验要求及编号，待应用后台实际需要再设计；首期不支持游标、跨请求会话或分页协议。CLI 单次命令固定视图、限量及流式输出检查由 H04/A03/A06 保留，不是 H07 已实现。 | AT-H07（延期，原 V0.7）：100 项分页、并发新版本、历史授权持续/撤销、仅当前读、无效续读及截断区别；完整授权集合对照 oracle。 |
 
 ### T · 原子事务、版本检查与并发
 
@@ -58,8 +58,8 @@ Must = 首期强制需求，已获 G-SRS 批准；Review = 需 G-SRS 裁决的�
 | BR-T02 | Must | §3; §5.2 | **原子接受**：同一 Strand 多资产变更、版本推进、元数据与持久接受结果具备统一原子语义；不能出现内容或结果只部分正式生效。 对提交前已识别并绑定的冻结输入，权威接受的基准、范围、资产变化及准确内容与该输入一致；元数据及证据亦绑定实际提交输入。核验不符、基准过期或授权失败整笔拒绝；不得偷偷换用实时工作区。无需远端预提交事务或第二接受权威。 | AT-T02：分别在内容准备、权限与版本核验、接受边界、响应前注入故障；恢复后权威状态为完整旧态或完整新态。 对已绑定差异和实际接受集合逐项核对（含版本前值、内容、删除/新增身份）；候选被替换、范围或元数据改变、并发基准推进及撤权均不得接受未绑定变化。 |
 | BR-T03 | Must | §3; §5.2; §5.3; Q02 | **自动基准版本检查**：工作空间保存固定基准 Revision，常规提交无需调用者手动构造版本条件或依赖集合；权威端在接受边界核验 Bead 写权限、版本及完整性。首期采用同 Strand 基准 Revision 一致性检查作为候选方案，过期基准不得静默覆盖。 | AT-T03：常规提交无显式条件参数；有效基准及授权可接受，过期基准、损坏内容及失效 Bead 权限不得产生正式版本；并发核验与接受无失效窗口。 |
 | BR-T06 | Must | §5.3 | **独立并发**：不同 Strand 独立推进，不受其他 Strand 的业务内容或版本影响；同一 Strand 的过期基准不得静默覆盖；不自动合并。首期 Strand 级冲突检测为候选方案，待 Q01-B 确认。 | AT-T06：不同 Strand 的有效提交独立成功，即使内容相同也不触发业务唯一性检查；同一基准并发修改不同资产，按候选方案仅先接受者推进，后提交者收到版本冲突并保留候选；核验全部历史。 |
-| BR-T07 | Must | §5.2; §5.4 | **事务身份与幂等**：稳定身份绑定作用域、基准、实际内容、范围、元数据及证据等实际输入；相同身份不同输入拒绝，不改原结果。先识别原号重放，再按新请求核验基准及空变化；披露仍检查当前权限。终局在重启/安全恢复后有效，保留期或身份失效不得允许旧号重放。 | AT-T07：原请求成功后当前版本推进，原号仍返回原结果；变更输入各维度拒绝；并发、迟到、重启、保留边界、恢复后重放均最多一次接受。 |
-| BR-T08 | Must | §5.4; §5.5 | **结果与不确定性**：原请求查询只读；获当前披露授权时已接受返回原 Transaction、Revision、基准及输入关联。明确未接受须保证旧号此后不能接受；查无记录、超时、失权或过保留期不是终局。权威可用时提供独立于查询的安全解析途径，与迟到接受竞争仅产生原接受或不可接受终局；不能证明则未知并隔离相关写入。独立获权主体可对账，不要求应用扫描历史或自建接受证明。 查询结果的披露权限与可能改变请求终局的安全解析操作权限分离：只读查询不得建立不可接受终局、阻断合法在途请求或改变任何权威状态。权威端对主动解析终局的操作在生效边界验证当前可信主体、作用域及明确授予的解析权限，可复用既有管理授权；无权限不得产生终局或泄漏受保护信息。合法已接受结果不可撤销；授权解析与迟到接受竞争仍保持唯一终局。 | AT-T08：查询先到、迟到接受、重启、保留边界、撤权后独立获权主体恢复；原号已接受后再推进版本、丢回执且本地日志失败仍取原结果；终局后旧号不生效。 只读者查询/尝试主动解析 K，不能取消 K；释放合法迟到 K 后仍可正常接受。获权解析与 K 竞争仅有原接受或安全未接受；解析授权在生效前撤销、越作用域或伪报身份均不改变 K 的权威状态。 |
+| BR-T07 | Must | §5.2; §5.4 | **事务身份与幂等**：完整请求键为 Repository ID、Strand ID、Principal ID、Request ID；主体由服务端可信身份映射确定，不能由提交者自报。已知请求绑定基准、内容、范围、元数据、证据等实际输入；绑定不一致拒绝且不改原结果。先识别原键终局，再检查新请求基准与空变化。未收到请求时形成的无输入绑定终局屏障永久禁止同键接受。结果按当前角色及归属检查；重启/可信恢复不允许旧键重放。 | AT-T07：不同主体同 Request ID 互不影响；原键重放在后续版本推进后返回原结果；输入各维度不符拒绝；无绑定屏障后的迟到请求永不接受；并发、重启、恢复、身份变更不重解释原键。 |
+| BR-T08 | Must | §5.4; §5.5 | **结果与不确定性**：result 始终只读；Write 仅查询/解析自己的完整请求键，Admin 可在授权范围内明确指定原始主体查询/解析，Read 不可。ACCEPTED 返回原键、Transaction、Revision、基准及准确输入绑定；NOT_ACCEPTED 保证原键永久不可接受。获权 resolve 对从未到达的原键可建立无候选输入绑定的永久屏障，不伪造内容绑定；若已有绑定则保留。接受与解析按原键串行竞争，仅一个终局，已接受不可撤销。查无记录、超时、失权、拒绝解析或保留期不是终局；未知保留 pending。现行角色、归属和作用域在有效边界核验，无权不改变终局、不泄漏。 | AT-T08：持久 pending 后发送前崩溃；result 查无返回未知；获权 resolve 建立无绑定屏障、同键迟到拒绝；接受与解析竞争、重启及恢复终局稳定。核对接受的原键和输入；本地解除无绑定屏障只需可信原键与不可接受终局；他人同号、Read、降级或越范围不可查/解析原请求，Admin 获权恢复。丢回执且本地日志失败可取原接受结果。 |
 | BR-T09 | Must | §5.2; §7 | **应用责任边界**：Bead 只执行自身访问控制、存储契约、版本检查与原子接受；业务授权、外部状态协调、跨 Strand 依赖、共享业务约束、领域合法性及外部副作用由应用承担。应用可把控制信息作为普通 Asset 管理，Bead 不解释其语义。 | AT-T09：以普通资产保存不同领域的控制信息；Bead 不执行其中的业务规则或跨 Strand 唯一性；应用自行拦截业务非法候选，外部执行不被声称与 Bead 提交原子生效。 |
 | BR-T10 | Must | §4; §5.2; Q01-A | **单 Strand 资产写入边界**：首期一个事务只能原子修改一个 Strand 的资产，不支持跨 Strand 或跨 Repository 资产写入。超出边界须明确拒绝，不得拆分为多次提交。跨 Strand 业务依赖与共享业务约束由应用负责（T09）；不限制按授权读取其他 Strand 或保存历史引用。 | AT-T10：同 Strand 多资产提交成功；尝试在一个事务中修改两个 Strand 的资产（同 Repository 及跨 Repository），均明确拒绝，无资产、Revision 或接受结果的部分生效。 |
 
@@ -67,18 +67,18 @@ Must = 首期强制需求，已获 G-SRS 批准；Review = 需 G-SRS 裁决的�
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-W01 | Must | §3; §5.5 | **普通文件工作方式**：Bead 管理固定基准及实际覆盖范围。仅可信完整基准工作区可自动推导删除；部分投影只允许明确选定的变更（无隐式删除），未物化、被过滤、读取失败或范围外资产不能推导删除；无法验证则整笔拒绝。应用不维护全量清单/Diff。 支持可信调用方在正式接受前识别冻结候选的实际差异（H06），并获得可绑定同一冻结输入的标识或等价材料；无需应用实现扫描、资产身份映射或差异计算。 | AT-W01：完整工作区编辑、删除、新建；部分取 A、B 未下载、C 无读权，明确更新 A 后 B/C 不变或安全拒绝且不泄漏 C；失败扫描无误删；空 Strand 两个首次写竞争仅一笔接受。 预览后改变选定范围或候选内容，旧绑定不得接受新输入。 |
-| BR-W02 | Must | §5.5 | **增量获取与提交**：支持首次必要完整物化和后续按需、增量传输；首期以资产为粒度，优先只传缺少或改变的资产内容，授权范围内复用；不强制文件内增量或分块级去重；增量不得牺牲完整历史和原子性。 | AT-W02：大量未变资产中只更新一项；核对传输量不随未变内容线性重复，重建状态与全量基准相同。 |
+| BR-W01 | Must | §3; §5.5 | **完整普通文件工作区**：一个工作区对应完整 Strand 及固定 Revision，Bead 管理保护的完整基准清单和身份/版本/摘要。仅完整可信扫描可推导删除；未完成 checkout、读错、清单损坏或扫描不确定时安全拒绝；默认自动识别并提交完整受管理工作区全部有效新增、修改和删除；不支持部分工作区、选择性提交、用户可见暂存区、add/rm。支持 .beadignore 忽略未纳管文件；候选语义为根目录规则文件自身版本化、已纳管资产不因规则匹配而忽略或删除，规则无效/扫描不可信安全拒绝。规则变更或删除使原忽略的未纳管文件进入候选时，status/diff 与 commit 发送前提供机器可读路径提示，仍按全部有效变化冻结和审核，无强制交互或选择性提交。Bead 提供冻结候选实际差异和准确输入绑定，应用不自建扫描、映射或 Diff。 | AT-W01：完整 A 改 B 删 C 增；未完成 checkout 或扫描错误不能产生删除；明确空 Strand 与不完整工作区区分；双首次写竞争仅一接受；旧绑定不能接受改变的内容；忽略新文件不纳入变化，已纳管匹配规则的修改/删除仍识别，规则文件变化可追溯；移除/放宽规则使已有忽略文件重新纳入时提示具体路径，冻结后变化不进入旧绑定；无显式 add/rm，全部有效变化原子接受。 |
+| BR-W02 | Must | §5.5 | **资产级增量**：首次物化完整 Strand；后续完整工作区更新及提交仅传所需变化或缺少的资产字节，保持完整逻辑视图及历史；授权隔离范围内复用，不要求文件内部增量或分块。 | AT-W02：只修改一项，核对无未变内容的重复传输（协议元数据除外），重建完整工作区与 oracle 相同。 |
 | BR-W03 | Must | §5.5; §5.6 | **传输中断与普通文件**：支持范围内的文件可流式传输；内容传输可以分阶段；上传完成不等于接受；中断、资源超限、缺失内容或校验失败不得留下可见半提交；未接受内容按授权隔离。 | AT-W03：文本与普通二进制文件混合提交，分别中断上传及接受；验证历史、候选及授权隔离。 |
-| BR-W04 | Must | §5.5 | **候选保护与刷新**：拒绝后保留候选；刷新、部分物化及失败重试不得静默覆盖候选、改变固定基准或覆盖范围；未知先安全解析，不允许不安全新接受；交互留设计。 可信调用方负责冻结候选供业务校验；Bead 提供候选输入绑定能力，正式提交必须与此前选择用于提交的冻结输入一致；对绑定不符或不可验证的输入明确拒绝，不静默重新扫描并接受未审输入。 | AT-W04：拒绝、刷新、部分物化失败后比较候选字节、基准及范围；未知时阻断不安全新接受，终局后可重新准备。 预览后修改文件、路径、选择范围、元数据或证据，旧绑定提交拒绝；重新冻结/获取差异并由调用方重新审核后可提交。 |
+| BR-W04 | Must | §5.5 | **候选保护与本地恢复**：可信调用方冻结候选，Bead 提供准确绑定；提交不能以旧绑定接受新输入。发送前持久化可信主体完整请求键及冻结候选；未决状态跨重启保留，禁止同工作区 update 或不安全新提交，允许查看；终局后方可推进（未送达请求的可信无输入绑定屏障可解除 pending；接受必须核对原键及输入绑定）。脏工作区拒绝更新（仅忽略的未纳管文件不算脏）；更新不得覆盖冲突的忽略文件；更新中断可恢复到完整旧态或完整新态；远端接受而本地失败按原结果恢复，基准推进到实际接受版本且保留冻结后本地修改。拒绝保留候选，未知不视为拒绝。 | AT-W04：脏/未决更新拒绝；断电、丢回执、CLI 重启、终局后本地写失败；原请求恢复不重复接受；接受 R2 后 live file 又修改且远端 R3，基准仍 R2，后续修改保持 dirty；旧绑定拒绝新内容/路径/元数据/证据；失败更新不留下混合基准；忽略文件与远端目标路径冲突则拒绝并保留；冻结规则或有效候选变化不得冒用旧绑定；发送前崩溃后无绑定屏障可恢复，未知或主体不匹配仍 pending。 |
 
 ### A · 权限与接口
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-A01 | Must | §3; §5.7 | **真实主体与作用域**：访问与接受基于可信身份及有效授权，而不是自报模式；区分普通读、历史读、提交及管理能力；默认拒绝越权。 结果披露与主动安全解析的授权分离；主动解析可能使旧请求永久不可接受，必须有明确授予的作用域内权限，允许使用现有管理授权表达，不要求新增角色或独立权限系统。 | AT-A01：至少三种分离角色及两个隔离范围；自报身份、扩大作用域、越权管理均失败。 仅查询权的主体无解析权；具解析权不自动获得不相关的结果披露权；跨作用域及撤权解析拒绝。 |
-| BR-A02 | Must | §5.7; §5.1 | **读取不泄漏**：发现、列表、元数据、引用、历史、差异、内容下载及结果查询均检查有效授权；不通过存在性、错误、摘要、缓存或续读泄漏未授权信息。 | AT-A02：对相同存在/不存在的未授权目标比较外部可观察结果；跨范围引用和摘要不得绕过权限。 |
-| BR-A03 | Must | §5.2; §5.7 | **授权变更与接受顺序**：权威以当前有效授权检查每次读取、续页、下载请求/续传及结果披露，缓存命中无豁免；正在传输的读取在下一个受控输出边界重验，撤权后不再授权新输出，已交付或已不可撤回的在途字节无法收回。输出边界和最大批次由 HLD 固定且验收；写权限在接受边界核验。 主动安全解析的权限在其可能建立终局的权威生效边界重验，与提交接受及撤权顺序一致。 | AT-A03：撤权与接受、分页、当前转历史、缓存、下载/续传、原请求披露竞争；持续授权才完整，不安全继续被阻断，已发字节边界记录。 对主动解析与撤权/迟到接受做竞争，未获权解析不改变终局。 |
+| BR-A01 | Must | §3; §5.7 | **真实主体与作用域**：仅 Read、Write、Admin 三级继承式角色，Strand 为最小数据授权边界，无资产 ACL。Read 列举、checkout/update、读取当前及历史（含逻辑删除前）、log/show/diff；Write 继承 Read，可 commit 及 result/resolve 自己请求；Admin 继承 Write，可在范围内管理授权并 result/resolve 他人请求。Repository 管理由对应 Repository Admin 执行，Strand Admin 不得越权至 Repository 或其他 Strand。无独立 History、Commit、Resolve、结果披露配置；默认拒绝。 | AT-A01：P01–P05/P08–P10，验证三级继承、自/他人请求、可信 SSH 主体、同号隔离、降级、Repository/Strand 管理隔离及跨范围拒绝。 |
+| BR-A02 | Must | §5.7; §5.1 | **读取不泄漏**：按当前有效角色、作用域及请求归属检查发现、完整目录、历史、Diff、引用、下载、结果及缓存输出。Read 不得读取未接受请求结果；获权历史事务元数据仍可读。越权不得经存在性、摘要、错误或缓存泄漏。 | AT-A02：存在/不存在的未获权 Strand/引用/请求不可区分受保护存在性；Write 查他人请求拒绝，Admin 仅获权范围；跨范围摘要及缓存不绕过。 |
+| BR-A03 | Must | §5.2; §5.7 | **授权变更、接受及流式顺序**：命令开始及每个有界输出批次前检查现行有效 Read（请求结果还须角色/归属）；HLD 最大 64 KiB 编码负载批次。固定 Revision 不因新提交切换权限或版本。撤权后禁止放行新批次，已放行/在途字节不可召回；中断无完整成功。提交、解析及授权管理在权威生效边界重验角色和范围。 | AT-A03：P06/P07/P09，固定读取中新提交不影响原视图；撤权停止新批次，降级阻断提交/解析及请求结果但可继续获权普通读取；测试竞争、缓存、终止标记和已放行字节边界。 |
 | BR-A04 | Must | §2; §5.7 | **CLI 唯一外部接口**：外部集成通过版本化 CLI；机器可读结果、明确退出状态、非交互能力、标准输入/文件/流；诊断与正式结果分开；无外部 SDK/API/MCP 依赖。 | AT-A04：两个不同语言调用方及普通 shell 完成读写和结果查询；未知/拒绝/错误可程序化区分。 |
 | BR-A05 | Must | §5.7; §6 | **远端可信边界**：支持受控远端权威访问；调用方无需底层数据库凭据或任意命令执行权限；可信提交和普通读取分离；协议、身份绑定及部署方式留待 HLD。 | AT-A05：读取者及提交者仅凭受支持权限操作；尝试越权写入和任意执行均被拒绝。 |
 | BR-A06 | Must | §5.7; §8 | **可诊断与兼容**：授权范围内区分空结果、有效结果、不可访问/不可用、冲突、无效输入、可重试失败、完整性问题及未知结果；兼容版本和限制可发现，不泄漏秘密。 | AT-A06：契约测试覆盖每类结果与版本不兼容；机器结果可解析，诊断不混入数据或受保护信息。 |
@@ -109,20 +109,20 @@ G-SRS 审查架构合理性、独立复用价值、职责边界与安全契约�
 |---|---|
 | W1 | 多资产原子接受、精确字节及历史，禁止部分、未授权及重复接受 |
 | W2 | 普通文件混合提交、增量传输、中断和声明边界外安全失败 |
-| W3 | 固定历史分页、按需读取及单资产变化不要求全量传输 |
+| W3 | CLI 固定历史读取、流式撤权及单资产变化不要求全量内容传输 |
 | W4 | 不同 Strand 独立、同 Strand 冲突、丢响应、重启与旧备份安全恢复 |
 | W5 | 同一通用契约适用于持续应用状态、长期记忆、知识库；应用重构不必重建版本系统，保持普通文件工作方式 |
 
 性能和成本可在 HLD、实现及真实接入后按需要制定和测量；无需为证明架构方向先构建等价替代产品。未实测不宣称具体收益。
 
-## 5. Open decisions and G-SRS gate
+## 5. Historical G-SRS decisions and gate deliberation (V0.7; superseded in candidate by §§9–10)
 
 | ID | Decision required | Required input |
 |---|---|---|
 | Q01 | Q01-A：首期跨 Strand 资产原子写入暂不支持（已确认）；Q01-B：Strand 级冲突检测为候选，待确认；Q01-C/D：no-op 与纯元数据提交语义待裁决。独立控制状态已移出范围，不再需要单独版本语义 | Consumer scenarios and precise positive/negative oracle; validate compatibility of the confirmed scope at G-SRS |
 | Q02 | 已裁决：外部状态、跨 Strand 依赖和共享业务约束由应用负责；首期不提供通用条件事务或独立控制状态。 | G-SRS 核对消费者兼容性及应用保留责任；不得把未满足的业务断言视为已由 Bead 保证 |
 | Q03 | Small/ordinary files, asset-level increment, logical deletion and historical access; numerical limits and storage layout deferred | Scope and semantic review |
-| Q04 | Exact read, pagination/continuation, in-flight revocation and result disclosure semantics | Reference application backend reads and security review |
+| Q04 | Exact CLI read and in-flight revocation, result disclosure; V0.8 defers pagination/continuation | CLI security review; consumer backend requirements tracked separately |
 | Q05 | Architecture suitability, low coupling and reuse; numerical performance/cost evaluation deferred | Review responsibility boundaries and reference scenarios |
 | Q06 | Acceptance proof/trust scope, recovery-point semantics, idempotency retention and unknown-resolution contract | Failure and threat scenarios; no mandatory standalone objects |
 | Q07 | Definition baseline version marker and full consumer traceability/dispositions | Owner confirmation, frozen source baselines, independent review |
@@ -141,7 +141,7 @@ Initial joint review is with the reference application and independent reviewers
 
 G-SRS requires fixed source and candidate SHAs, review of all candidate requirements, closure of blocking Q decisions and coverage gaps, independent review, explicit consumer conclusions and owner approval. No HLD advance while open. A consumer implementation is not a gate prerequisite. See [reference scenarios](reference-scenarios.md), [traceability](traceability.md) and [gate status](../reviews/G-SRS.md).
 
-## 6. Decision and acceptance proposal (not approved)
+## 6. Historical V0.5 decision and acceptance proposal
 
 Historical predecessor V0.4: `11ddc7889c1096d81be0ec444d6ca39d7e272023`. Q01-A/Q02 previously approved, unchanged. All remaining semantic decisions below are candidates; no engineering evidence or authorization. If prior candidate language is less precise, this section supplies the proposed interpretation.
 
@@ -166,7 +166,7 @@ Use H04/H07/A01–A03 and A06 as revised: fixed view conditional on continuing a
 ### Q07
 Freeze only after independent re-review of revised R1–R6, owner approval of the semantic scope and exact baseline, and recorded consumer conclusion. Verify 40 unique Must/AT, two retired IDs, consumer traceability and negative fixtures. No HLD, M0, implementation or paid experiment authorized by candidate.
 
-## 7. Targeted second-round review response (2026-12-14)
+## 7. Historical G-SRS targeted second-round review response (2026-12-14)
 
 Review input: SRS V0.6 at `71c9a6cdfc022aebadddfe5842cbddb499cb317f`. The supplied second-round review recognizes the independent architecture, six concepts, single-Strand scope and consumer direction; R1–R5 closed at design level and R6 satisfied under architecture-first scope. F1/F2 are the only new findings in that review. This revision is a design-author response, not a new independent approval.
 
@@ -180,3 +180,17 @@ Both findings require targeted independent re-review. All 40 Must IDs and archit
 The owner explicitly approved the selected final decision: Definition V1.0 and SRS V0.7 as the formal requirements baseline, the current recommended semantic Q decisions, G-SRS, merge of the two reviewed PRs, and entry into Bead HLD. Reviewed content: `edc1f87e217601b49d3f3f3efe6e0fad76fb4937`. This approval supersedes historical pending/gate language in §§1–7 without changing any of the 40 normative requirement rows or AT assertions. R1–R6 and F1/F2 review disposition accepted by owner; no separate independent F1/F2 sign-off or executed test claimed.
 
 Q01-A/B/C/D: single Strand, whole-Strand baseline conflict, valid no-change terminal zero acceptance, metadata-only no version advance. Q02: application owns domain constraints and external effects. Q03: ordinary versioned assets, asset-level increments, complete trusted workspace for inferred deletions, partial selection explicit, logical deletion/history; no fixed numerical envelope. Q04: fixed read scope and continuing authorization; disclosure and state-changing resolution permissions separated. Q05: independent reusable architecture, not quantitative gate. Q06: durable acceptance and safe resolution/recovery semantics, not numerical timing. Q07: this owner decision freezes the reviewed baseline. R1–F2 safety and pre-commit exact frozen candidate diff/binding preserved. No HLD technology decision is pre-approved; no formal implementation, M0, paid experiment or production deployment authorized. Companion product deferred.
+
+## 9. Historical V0.8 scope-change proposal (superseded where changed by §10)
+
+Proposed against approved V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. Scope proposal is **not a new approved G-SRS baseline**. HD-07 SSH on-demand execution confirmed by owner. The review requests complete Strand workspaces, asset-level incremental bytes, Strand data authorization, CLI-only history, no application backend/paging/partial projection/asset ACL. PostgreSQL sole candidate architecture in HLD. All original requirement IDs preserved; 39 Must candidates, H07 Deferred (original AT retained), T04/T05 Retired. H01/H04/H06/W01/W02/W04/A01–A03 scoped revisions, W04 additionally durable local pending and update recovery; all other Must rows unchanged. F1 exact reviewed candidate and F2 independent resolve authorization remain. No numerical capacity/ROI targets. Review and approve scope delta before G-HLD closes; consumers must record any deferred backend requirements and cannot claim integration readiness. Prior approval and original assertions remain accessible at the frozen SHA. See [scope-change record](../hld/scope-change.md). No implementation authorization.
+
+Owner scope clarification (2026-12-14): complete managed workspace, automatic additions/modifications/deletions, all effective changes by default, ignore rules, no user-visible staging/add/rm/selective commit. Root .beadignore versioned and untracked-only semantics are design-author recommendations for review, not separately owner-approved details. Exact grammar left to DD. This supplements the V0.8 scope candidate without adding a requirement ID.
+
+## 10. Fourth-round targeted revision (V0.9 candidate)
+
+Review input: HLD V0.2 `e6920d45b8d239d5f35eb8cca8153d9fb4f079bc`. Three inheriting scoped roles Read/Write/Admin replace the five independently configurable capabilities in the V0.8 candidate and historical V0.7 decisions for this proposed scope. Distinct result/resolve operations and effective authorization checks remain, not separate grants. F3-01: trusted full request key and terminal unbound barrier for a never-arrived request; only ACCEPTED requires verified exact original input association, NOT_ACCEPTED verifies irreversible terminal key and any existing binding. F3-02 closed by the supplied review (Write includes historical Read). P2: newly included untracked paths due to changed ignore rules are reported before send; no staging or selection. HD-01–07 accepted; HD-08 targeted revision awaits re-review. H07 remains deferred; 39 Must, 1 Deferred, 2 Retired. §3 and this section override earlier candidate/historical role wording; no new requirement IDs. Owner scope approval and G-HLD still pending, no implementation.
+
+## 11. G-HLD owner approval (2026-12-14)
+
+Owner explicitly stated PR #3 review passed and approved merging it. Approved reviewed SHA: `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`. Definition V1.1 / SRS V0.9 / HLD V0.3 / Roadmap V0.11 and the recorded scope delta form the formal design baseline. §3 and §10 are the approved requirements and interpretation; prior pending language in §§5–10 is historical, superseded by this decision. 39 Must, H07 Deferred, T04/T05 Retired; no requirement row or acceptance assertion changed by approval. All tests unexecuted; consumer deferred obligations remain. No formal implementation, paid experiments, production or consumer storage DD authorized. Naming change will be a separate PR after merge.

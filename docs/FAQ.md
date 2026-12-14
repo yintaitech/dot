@@ -22,12 +22,16 @@ A CLI lets humans, scripts and applications interact through a single versioned 
 
 ## Does CLI-only mean there is no server?
 
-No. A CLI can communicate with a trusted remote authority. SSH and on-demand remote execution are architecture candidates, not finalized implementation decisions.
+No. A CLI can communicate with a trusted remote authority. HD-07 is confirmed: restricted SSH launches the same bead executable in internal serve mode on demand; no permanent Bead daemon or HTTP/RPC service.
 
 ## Which storage engine is used?
 
-PostgreSQL is the preferred initial candidate for evaluation. The concrete storage engine, transaction design and remote protocol are decided through architecture review and engineering verification.
+PostgreSQL is the sole initial engine in HLD V0.2, with asset bytes and metadata in the same transactional database. Review accepts the direction; concrete schema and implementation verification remain later work.
 
 ## Is Bead available for production use?
 
 Not yet. Bead is in design; there is no released implementation or verified production guarantee.
+
+## How does the initial CLI recognize changes?
+
+The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible staging area, add/rm commands or selective commit. Optional .beadignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
