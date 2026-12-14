@@ -1,6 +1,6 @@
 # Bead · Requirements Traceability
 
-Version: V0.6 — Architecture and contract candidate
+Version: V0.7 — Targeted contract revision candidate
 
 Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. The candidate is not frozen. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
 
@@ -88,3 +88,12 @@ No additional core object or requirement ID; independent review and owner decisi
 - Pin the actual reference application baseline and its own backend read requirements; record accepted/revised/deferred/out-of-scope dispositions in its private consumer record. The deferred companion brief is optional, not a gate input. Generic coverage above is provisional.
 - Resolve Q01–Q07 and turn each AT assertion into an independent reproducible test with exact workload, expected result, evidence and failure handling before claiming acceptance.
 - Confirm no omitted Definition capability, consumer requirement or negative scenario; record independent and owner review conclusions. No gate approval is implied by this matrix.
+
+## Second-round targeted findings
+
+| Finding | Existing requirements | Verification |
+|---|---|---|
+| F1 frozen candidate diff / acceptance equivalence | BR-H06/W01/W04/T02 | Reference scenarios: second-round F1 oracle |
+| F2 result disclosure vs active resolution authorization | BR-T08/A01/A03 | Reference scenarios: second-round F2 oracle |
+
+R1–R5 design closure and R6 satisfaction under architecture-first scope recorded by supplied round-2 review; F1/F2 revisions await targeted independent review. No new active ID, core concept, or quantitative gate.
