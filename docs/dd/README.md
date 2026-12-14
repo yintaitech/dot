@@ -7,7 +7,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
-| DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.2 candidate — P1-01/P1-02 revised; targeted re-review |
+| DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 candidate — P1-01/P1-02 closed; P1-03 revised, final targeted review |
 | DD-02 | CLI and SSH wire contract: command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | Next |
 | DD-03 | Complete workspace: paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | Planned |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
@@ -17,8 +17,10 @@ These are five reviewable design volumes, not five components/services. One exec
 
 ## Review process
 
-Review DD-01 V0.2 first because the database authority is the source of all accepted history and terminal results. Close concrete issues before downstream contracts rely on them. Each volume pins the approved predecessors and traces applicable requirement IDs; DD-05 consolidates coverage of all 39 Must and keeps deferred IDs visible. G-DD requires fixed complete DD baseline, resolved blocking issues, independent review and explicit owner approval. No quantitative ROI/performance gate. Design review is not executed acceptance. No formal coding, paid experiment, production or consumer storage integration authorized here. DotHub remains deferred.
+Review DD-01 V0.3 first because the database authority is the source of all accepted history and terminal results. Close concrete issues before downstream contracts rely on them. Each volume pins the approved predecessors and traces applicable requirement IDs; DD-05 consolidates coverage of all 39 Must and keeps deferred IDs visible. G-DD requires fixed complete DD baseline, resolved blocking issues, independent review and explicit owner approval. No quantitative ROI/performance gate. Design review is not executed acceptance. No formal coding, paid experiment, production or consumer storage integration authorized here. DotHub remains deferred.
 
 ## DD-01 review response (2026-12-14)
 
 Review of `cc803d7` identified P1-01 PostgreSQL locking privilege mismatch and P1-02 missing historical transition detection. V0.2 adds a constant repository lock_guard column with narrow UPDATE privilege and immutable revision change_count/change_digest commitments, independent expected-list generation, mandatory pinned-prefix validation, and fail-closed verification/reopen. No new table or public concept. Existing review-positive decisions remain unchanged; both P1 items require targeted review. DD-02 is not started. Engineering acceptance oracles remain unexecuted.
+
+Review of `9898f38`: P1-01 and P1-02 closed by the supplied isolated PostgreSQL test and eight model cases. P1-03 identified a transaction-identity swap not detected by V1. V0.3 extends the existing change_digest to V2 with explicit genesis absence, Transaction ID, trusted request owner and ID, base sequence, accepted input binding and metadata presence/length/digest. Accepted reference/result paths validate the association before disclosure. No new table/column, no reopened HLD. P1-03 remains subject to final targeted review; DD-02 not started. No implementation or new PostgreSQL experiment.
