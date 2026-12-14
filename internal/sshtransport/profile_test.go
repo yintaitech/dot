@@ -23,10 +23,14 @@ func profileFixture() Profile {
 		b[i] = byte(i)
 	}
 	return Profile{
-		Host: "example.invalid", Port: 22, User: "dot", IdentityFile: "/protected/id_ed25519",
-		HostKey: base64.StdEncoding.EncodeToString(b),
-		AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222",
-		PrincipalID: "33333333-3333-4333-8333-333333333333",
+		Host:         "example.invalid",
+		Port:         22,
+		User:         "dot",
+		IdentityFile: "/protected/id_ed25519",
+		HostKey:      base64.StdEncoding.EncodeToString(b),
+		AuthorityID:  "11111111-1111-4111-8111-111111111111",
+		ActivationID: "22222222-2222-4222-8222-222222222222",
+		PrincipalID:  "33333333-3333-4333-8333-333333333333",
 	}
 }
 
@@ -69,13 +73,20 @@ type closeBuffer struct {
 	closed bool
 }
 
-func (b *closeBuffer) Close() error { b.closed = true; return nil }
+func (b *closeBuffer) Close() error {
+	b.closed = true
+	return nil
+}
 
 func TestExchangeLog(t *testing.T) {
 	p := profileFixture()
-	q := wire.LogRequest{AuthorityID: p.AuthorityID, ActivationID: p.ActivationID,
-		RepositoryID: "44444444-4444-4444-8444-444444444444", StrandID: "55555555-5555-4555-8555-555555555555",
-		RevisionID: "66666666-6666-4666-8666-666666666666"}
+	q := wire.LogRequest{
+		AuthorityID:  p.AuthorityID,
+		ActivationID: p.ActivationID,
+		RepositoryID: "44444444-4444-4444-8444-444444444444",
+		StrandID:     "55555555-5555-4555-8555-555555555555",
+		RevisionID:   "66666666-6666-4666-8666-666666666666",
+	}
 	id := wire.Identity{AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, PrincipalID: p.PrincipalID}
 	pin, err := wire.EncodeLogPin(q.RevisionID, 0)
 	if err != nil {
