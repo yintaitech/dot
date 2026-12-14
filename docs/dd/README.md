@@ -8,10 +8,10 @@ Approved current baseline: joint PR #9 limited recovery-policy approval (reviewe
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.4 frozen — limited recovery amendment |
-| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.5 frozen — limited recovery amendment |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.5 frozen; V0.6 limited log amendment under review |
 | DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.4 frozen — limited recovery amendment |
 | DD-04 | [Integrity, backup/reopen and Alibaba Cloud RDS deployment](DD-04-integrity-recovery-and-deployment.md): managed RDS normal recovery, planned continuity and controlled-loss new lineage | DD-01/02/03 | V0.2 frozen — joint review passed |
-| DD-05 | [Deterministic acceptance and PoC plan](DD-05-acceptance-and-poc.md): 39 Must oracles, golden vectors, S1–S4, concurrency/fault injection, support envelope, build and core-first implementation; 100/1,000/10,000 Revision measurements | DD-01–04 | V0.2 targeted re-review candidate |
+| DD-05 | [Deterministic acceptance and PoC plan](DD-05-acceptance-and-poc.md): 39 Must oracles, golden vectors, S1–S4, concurrency/fault injection, support envelope, build and core-first implementation; 100/1,000/10,000 Revision measurements | DD-01–04 | V0.3 limited log selector alignment candidate |
 
 These are five reviewable design volumes, not five components/services. One executable, PostgreSQL and SSH only. No standalone backend, pagination, partial workspaces, per-asset ACL, remote prepare, new domain objects, object store, HA or DotHub. Concrete language/driver and numeric supported resource limits are not yet selected; DD-05 must record the choices before implementation planning is accepted. Safety and correctness are not deferred.
 
@@ -91,3 +91,7 @@ Based on frozen Dot main `c00d37d459d5f2ee031671411427b1f8c75c2a70` and Business
 ## DD-05 V0.2 targeted review response (2026-12-14)
 
 Review baseline `a173cff6f688692af13b5debf69d936d9c0be555`. P1-01: final manifest files + distinct non-root implied ancestor directories ≤100,000, cumulative authority and local checks plus separate physical scan bound. P2-01: complete compact JSONL log discovery for all 100,000 accepted transactions; exact metadata via existing show, human log Message retained. P2-02: split structural prefix, actually returned/reused bytes and unused historical bytes/full verify oracles; frozen DD-01 verification cost unchanged. 39 Must and encoding fixtures unchanged; H07 deferred, T04/T05 retired. Prior Go/PG17/Linux and core-first plan retained. G-DD OPEN; no engineering tests, cloud use or implementation authorized.
+
+## Limited log selector alignment (2026-12-14)
+
+Owner requested simple fixed historical start for log. PR #10 additionally proposes DD-02 V0.6 / DD-05 V0.3: reuse --revision REVISION_ID, inclusive descending and existing --limit; compact machine log, exact detail via show. Prior DD-02 V0.5 remains normative until approved. No SRS/HLD changes, H07 still deferred, no cursor/session or new public command. 39 Must retained. No implementation or executed tests, G-DD OPEN.
