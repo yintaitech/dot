@@ -93,10 +93,14 @@ jobs:
             sleep 1
           done
           docker exec "${name}-ssh" psql -X -U postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/setup.sql
+          docker exec "${name}-ssh" psql -X -U postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/privileges.sql
+          docker exec "${name}-ssh" psql -X -U postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/constraints.sql
           docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python tests/oracle/e1_sql.py | docker exec -i "${name}-ssh" psql -X -U postgres -v ON_ERROR_STOP=1
           docker exec "${name}-ssh" mkdir -m 700 /fixture
           docker cp "$e1_dir/dot" "${name}-ssh:/fixture/dot"
           docker cp "$e1_dir/ssh.test" "${name}-ssh:/fixture/ssh.test"
+          docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl
+          docker inspect --format '{{.Image}}' "${name}-ssh"
           docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh
           docker inspect --format '{{.Image}}' "$name"
       - name: Record resolved image identities
