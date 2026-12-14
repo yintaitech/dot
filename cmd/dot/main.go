@@ -1,4 +1,4 @@
-// E3 private serve candidate; public CLI remains a scaffold.
+// E3 candidate: initial Checkout uses a trusted-editor host configuration.
 package main
 
 import (
@@ -15,9 +15,14 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E3 engineering candidate (public operations not enabled)")
+		fmt.Println("Dot E3 engineering candidate: checkout (trusted-editor initial checkout only)")
 		return
 	}
-	fmt.Fprintln(os.Stderr, "UNSUPPORTED: public operations not enabled")
+	for _, arg := range os.Args[1:] {
+		if arg == "checkout" {
+			os.Exit(runCheckout(os.Args[1:]))
+		}
+	}
+	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	os.Exit(2)
 }

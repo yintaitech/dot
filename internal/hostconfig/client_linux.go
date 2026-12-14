@@ -1,0 +1,242 @@
+//go:build linux
+
+package hostconfig
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/yintaitech/dot/internal/sshtransport"
+	"github.com/yintaitech/dot/internal/workspace"
+	"golang.org/x/sys/unix"
+)
+
+const ClientConfigPath = "/etc/dot/client.json"
+
+type clientConfig struct {
+	UID             uint32
+	Registry        string
+	RegistryID      workspace.RootIdentity
+	Stage           string
+	WorkspaceParent string
+	DefaultProfile  string
+}
+
+// parseClientObject requires exact flat fields, rejecting duplicate keys,
+// missing/unknown keys and any trailing object. All values are strings.
+func parseClientObject(raw []byte, keys ...string) (map[string]string, error) {
+	if len(raw) == 0 || len(raw) > 16384 || !utf8.Valid(raw) {
+		return nil, ErrConfig
+	}
+	allowed := map[string]bool{}
+	for _, key := range keys {
+		allowed[key] = true
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	token, err := dec.Token()
+	if err != nil || token != json.Delim('{') {
+		return nil, ErrConfig
+	}
+	out := map[string]string{}
+	for dec.More() {
+		token, err := dec.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || !allowed[key] {
+			return nil, ErrConfig
+		}
+		if _, exists := out[key]; exists {
+			return nil, ErrConfig
+		}
+		var v json.RawMessage
+		var s string
+		if dec.Decode(&v) != nil || len(v) == 0 || v[0] != '"' || json.Unmarshal(v, &s) != nil ||
+			strings.ContainsRune(s, 0) || strings.ContainsRune(s, '\uFFFD') {
+			return nil, ErrConfig
+		}
+		out[key] = s
+	}
+	token, err = dec.Token()
+	if err != nil || token != json.Delim('}') || len(out) != len(keys) {
+		return nil, ErrConfig
+	}
+	if _, err = dec.Token(); err != io.EOF {
+		return nil, ErrConfig
+	}
+	return out, nil
+}
+
+func configDecimal(s string, bits int) (uint64, error) {
+	n, err := strconv.ParseUint(s, 10, bits)
+	if err != nil || strconv.FormatUint(n, 10) != s {
+		return 0, ErrConfig
+	}
+	return n, nil
+}
+
+func clientPath(s string) bool {
+	return filepath.IsAbs(s) && filepath.Clean(s) == s && s != "/" && !strings.ContainsRune(s, 0)
+}
+
+func separateClientPaths(a, b string) bool {
+	return a != b && !strings.HasPrefix(a, b+"/") && !strings.HasPrefix(b, a+"/")
+}
+
+func profileName(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	for i := range s {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func parseClient(raw []byte) (clientConfig, error) {
+	m, err := parseClientObject(raw, "version", "mode", "uid", "registry", "device", "inode", "mount", "stage", "workspace_parent", "default_profile")
+	if err != nil || m["version"] != "1" || m["mode"] != "trusted-editor" {
+		return clientConfig{}, ErrConfig
+	}
+	uid, uerr := configDecimal(m["uid"], 32)
+	dev, derr := configDecimal(m["device"], 64)
+	ino, ierr := configDecimal(m["inode"], 64)
+	mount, merr := configDecimal(m["mount"], 64)
+	if uerr != nil || derr != nil || ierr != nil || merr != nil || uid == 0 || uid == 4294967295 || ino == 0 || mount == 0 {
+		return clientConfig{}, ErrConfig
+	}
+	c := clientConfig{
+		UID: uint32(uid), Registry: m["registry"], Stage: m["stage"], WorkspaceParent: m["workspace_parent"],
+		RegistryID: workspace.RootIdentity{Device: dev, Inode: ino, Mount: mount}, DefaultProfile: m["default_profile"],
+	}
+	if !clientPath(c.Registry) || !clientPath(c.Stage) || !clientPath(c.WorkspaceParent) || !profileName(c.DefaultProfile) ||
+		!separateClientPaths(c.Registry, c.Stage) || !separateClientPaths(c.Registry, c.WorkspaceParent) ||
+		!separateClientPaths(c.Stage, c.WorkspaceParent) {
+		return clientConfig{}, ErrConfig
+	}
+	return c, nil
+}
+
+func parseClientProfile(raw []byte) (sshtransport.Profile, error) {
+	m, err := parseClientObject(raw, "host", "port", "user", "identity_file", "host_key", "authority_id", "activation_id", "principal_id")
+	if err != nil {
+		return sshtransport.Profile{}, err
+	}
+	port, err := configDecimal(m["port"], 16)
+	if err != nil {
+		return sshtransport.Profile{}, err
+	}
+	p := sshtransport.Profile{
+		Host: m["host"], Port: uint16(port), User: m["user"], IdentityFile: m["identity_file"],
+		HostKey: m["host_key"], AuthorityID: m["authority_id"], ActivationID: m["activation_id"], PrincipalID: m["principal_id"],
+	}
+	if _, err := p.Binding(); err != nil {
+		return sshtransport.Profile{}, ErrConfig
+	}
+	return p, nil
+}
+
+func readClientFile(dir, name string) ([]byte, error) {
+	fd, err := openRootDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(fd)
+	f, err := openRootFile(fd, name, 0137)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 16385))
+}
+
+// A trusted operator provisions the private directories under root-owned
+// parents. Mode checks are an additional check, not a proof of Agent
+// isolation. The client mode deliberately permits only a trusted editor.
+func checkPrivateClientPath(path string, uid uint32, directory bool) error {
+	if !clientPath(path) {
+		return ErrConfig
+	}
+	parent, err := openRootDir(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer unix.Close(parent)
+	flags := unix.O_PATH | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	if directory {
+		flags |= unix.O_DIRECTORY
+	}
+	fd, err := unix.Openat(parent, filepath.Base(path), flags, 0)
+	if err != nil {
+		return ErrConfig
+	}
+	defer unix.Close(fd)
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Uid != uid {
+		return ErrConfig
+	}
+	if directory {
+		if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Mode&0777 != 0700 {
+			return ErrConfig
+		}
+	} else if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0600 || st.Nlink != 1 {
+		return ErrConfig
+	}
+	return nil
+}
+
+// LoadCheckoutClient loads fixed root-owned configuration. CLI selects
+// only a profile alias and an existing direct child of the trusted work
+// parent; no option/environment can override protected state or key paths.
+// Nonexistent-root provisioning and Agent mount isolation are not enabled
+// in this initial trusted-editor adapter.
+func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
+	var zero workspace.CheckoutHost
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return zero, ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) {
+		return zero, ErrConfig
+	}
+	if alias == "" {
+		alias = c.DefaultProfile
+	}
+	if !profileName(alias) || !clientPath(root) || filepath.Dir(root) != c.WorkspaceParent {
+		return zero, ErrConfig
+	}
+	parent, err := openRootDir(c.WorkspaceParent)
+	if err != nil {
+		return zero, err
+	}
+	unix.Close(parent)
+	for _, path := range []string{c.Registry, c.Stage, root} {
+		if err := checkPrivateClientPath(path, c.UID, true); err != nil {
+			return zero, err
+		}
+	}
+	id, err := workspace.ObserveRoot(c.Registry)
+	if err != nil || id != c.RegistryID {
+		return zero, ErrConfig
+	}
+	raw, err = readClientFile("/etc/dot/profiles", alias+".json")
+	if err != nil {
+		return zero, ErrConfig
+	}
+	p, err := parseClientProfile(raw)
+	if err != nil || checkPrivateClientPath(p.IdentityFile, c.UID, false) != nil ||
+		!separateClientPaths(p.IdentityFile, c.WorkspaceParent) {
+		return zero, ErrConfig
+	}
+	return workspace.CheckoutHost{
+		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage, ProfileName: alias, Profile: p,
+	}, nil
+}
