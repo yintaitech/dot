@@ -82,16 +82,27 @@ func lookupTerminal(ctx context.Context, tx pgx.Tx, s history.Scope, owner, requ
 	}
 	var rid, tid pgtype.UUID
 	var linkedSeq int64
-	e = tx.QueryRow(ctx, "SELECT revision_id,transaction_id,seq FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND owner_principal_id=$3 AND request_id=$4", append(scopeArgs(s),sqlID(owner),sqlID(request))...).Scan(&rid,&tid,&linkedSeq)
-	if out.Status=="ACCEPTED" {
-		if errors.Is(e,pgx.ErrNoRows){return Outcome{},false,corrupt("missing linked revision")}
-		if e!=nil{return Outcome{},false,e}
-		if !rid.Valid||!tid.Valid||linkedSeq!=int64(out.Accepted.Sequence){return Outcome{},false,corrupt("linked revision identity")}
-		out.Accepted.ID=uuid(rid)
-		id:=uuid(tid);out.Transaction=&id
-	}else{
-		if e==nil{return Outcome{},false,corrupt("rejected terminal linked to revision")}
-		if !errors.Is(e,pgx.ErrNoRows){return Outcome{},false,e}
+	e = tx.QueryRow(ctx, "SELECT revision_id,transaction_id,seq FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND owner_principal_id=$3 AND request_id=$4", append(scopeArgs(s), sqlID(owner), sqlID(request))...).Scan(&rid, &tid, &linkedSeq)
+	if out.Status == "ACCEPTED" {
+		if errors.Is(e, pgx.ErrNoRows) {
+			return Outcome{}, false, corrupt("missing linked revision")
+		}
+		if e != nil {
+			return Outcome{}, false, e
+		}
+		if !rid.Valid || !tid.Valid || linkedSeq != int64(out.Accepted.Sequence) {
+			return Outcome{}, false, corrupt("linked revision identity")
+		}
+		out.Accepted.ID = uuid(rid)
+		id := uuid(tid)
+		out.Transaction = &id
+	} else {
+		if e == nil {
+			return Outcome{}, false, corrupt("rejected terminal linked to revision")
+		}
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return Outcome{}, false, e
+		}
 	}
 	return out, true, nil
 }
