@@ -52,3 +52,5 @@ DD-02 V0.3 frozen and merged at `ba1c8033d72632cab5814c4e010103550835d7ca`. DD-0
 ## DD-03 V0.2 alignment (2026-12-14)
 
 Independent freeze and final input binding are implemented here only as a conditional design dependency on DD-02 V0.4 PR #8. No new local recovery architecture; no implementation. Re-pin to the approved merged DD-02 baseline before freezing DD-03.
+
+DD-03 V0.2 targeted alignment response 1: independent caller recovery association before final approval, durable approval before commit invocation; approved-before-invocation crash oracle and detached recovery aligned to DD-02 #8 `6231166ab6943d5d58236afc08fcfca69f7da3aa`. Await approved upstream baseline.
