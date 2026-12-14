@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.2 — Draft
+Version: V0.3 — Draft
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
@@ -36,7 +36,7 @@ Negative variations: invalid historical reference, denied historical read, candi
 
 ## S3 · Knowledge collections and authorized asset browsing
 
-Initial: repository K, strands manuals and datasets; 200 text/structured/binary fixtures (seed fixed), two subjects with different read scopes. Include a large binary fixture from W2.
+Initial: repository K, strands manuals and datasets; 200 text/structured/binary fixtures (seed fixed), two subjects with different read scopes. Include an ordinary binary fixture from W2; no GB-scale mandate.
 
 | Step | Operation | Expected authoritative result |
 |---|---|---|
@@ -45,7 +45,7 @@ Initial: repository K, strands manuals and datasets; 200 text/structured/binary 
 | S3.3 | download old binary, compare R1/R2 | exact bytes; truthful added/modified/deleted diff; unsupported content-level diff identified |
 | S3.4 | update one asset, incremental get/commit | unchanged content not unnecessarily retransmitted; full logical state matches oracle |
 | S3.5 | revoke access during pagination/download; attempt cross-scope reference | no new unauthorized access per reviewed revocation contract; already delivered bytes not recalled |
-| S3.6 | interrupt large-file upload, corrupt or remove historical fixture in test copy | no partial accepted revision; corruption detected; no substitution of current content |
+| S3.6 | interrupt ordinary-file upload, corrupt or remove historical fixture in test copy | no partial accepted revision; corruption detected; no substitution of current content |
 | S3.7 | backup and restore a declared point | exact historical states, transaction results and Bead permissions restored; no incompatible point mixture |
 
 Negative variations: stale cache, unknown outcome, unauthorized digest, invalid continuation, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Bead; generic retrieval must provide machine-readable distinctions without leaks.
