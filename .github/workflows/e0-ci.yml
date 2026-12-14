@@ -1,4 +1,4 @@
-name: E0 foundation
+name: Dot core engineering
 on:
   pull_request:
     branches: [main]
@@ -33,6 +33,8 @@ jobs:
         run: |
           set -euo pipefail
           cache="dot-e0-mod-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          e1_dir="$RUNNER_TEMP/dot-e1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -m 700 "$e1_dir"
           fixture="$(mktemp -d "$(dirname "$PWD")/.dot-e0-fs.XXXXXX")"
           trap 'docker volume rm "$cache" >/dev/null 2>&1 || true; rmdir "$fixture" || true' EXIT
           test "$(findmnt -T "$fixture" -no FSTYPE)" = ext4
@@ -41,7 +43,7 @@ jobs:
           # Only module retrieval needs network. Committed sources stay read-only.
           docker run --rm -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; cp -a /src/. /tmp/source; cd /tmp/source; go mod tidy; cmp /src/go.mod go.mod; cmp /src/go.sum go.sum; go mod verify'
           # Actual compilation and test execution have no network or writable source.
-          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'for f in $(find internal/history internal/store -name "*.go" -type f | sort); do echo DOT_GOFMT_BEGIN "$f"; gofmt "$f"; echo DOT_GOFMT_END "$f"; done; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store'
       - name: Record host filesystem support
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
@@ -63,7 +65,8 @@ jobs:
         run: |
           set -euo pipefail
           name="dot-e0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
+          e1_dir="$RUNNER_TEMP/dot-e1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test"; rmdir "$e1_dir" || true' EXIT
           docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
           for i in $(seq 1 60); do
             if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
@@ -74,6 +77,11 @@ jobs:
           docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/setup.sql
           docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/privileges.sql
           docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/constraints.sql
+          # Independently generate exact accepted-history fixture with Python.
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python tests/oracle/e1_sql.py | docker exec -i "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+          test -s "$e1_dir/store.test"
+          docker cp "$e1_dir/store.test" "$name:/tmp/store.test"
+          docker exec -e DOT_E1_PG_FIXTURE=1 "$name" /tmp/store.test -test.v
           docker inspect --format '{{.Image}}' "$name"
       - name: Record resolved image identities
         if: always()

@@ -138,6 +138,13 @@ class Strand:
             self.results[key] = ("NOT_ACCEPTED", digest, None)
             return self.results[key]
 
+        if len(changes) > 1000:
+            raise ValueError("fixture change count limit exceeded")
+        if sum(len(v.data) for v in changes.values() if isinstance(v, Version) and isinstance(v.data, bytes)) > 64 * 1024 * 1024:
+            raise ValueError("fixture changed bytes limit exceeded")
+        if base >= 100_000 or len(self.history) + len(changes) > 1_000_000:
+            raise ValueError("fixture history limit exceeded")
+
         # Stage all candidate effects privately. Frozen Version/Deleted and bytes
         # are immutable, so copying mappings suffices for fixture snapshots.
         current = dict(self.snapshots[-1])
@@ -157,6 +164,8 @@ class Strand:
                 continue
             if not isinstance(value, Version) or not isinstance(value.data, bytes):
                 raise ValueError("fixture requires immutable Version or Deleted")
+            if path == ".dotignore" and len(value.data) > 65536:
+                raise ValueError("fixture rule bytes limit exceeded")
             if len(value.data) > 16 * 1024 * 1024:
                 raise ValueError("fixture asset bytes limit exceeded")
             if value.version in versions:
