@@ -30,7 +30,10 @@ func fields(p []byte, required, optional []string) (map[string]json.RawMessage, 
 	for _, n := range required {
 		allowed[n] = true
 	}
-	out := make(map[string]json.RawMessage, len(names))
+	for _, n := range optional {
+		allowed[n] = true
+	}
+	out := make(map[string]json.RawMessage, len(required)+len(optional))
 	for d.More() {
 		t, err = d.Token()
 		k, ok := t.(string)
@@ -47,7 +50,7 @@ func fields(p []byte, required, optional []string) (map[string]json.RawMessage, 
 		out[k] = v
 	}
 	t, err = d.Token()
-	if err != nil || t != json.Delim('}') || len(out) != len(names) {
+	if err != nil || t != json.Delim('}') {
 		return nil, ErrProtocol
 	}
 	for _, n := range required {
