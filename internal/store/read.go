@@ -90,7 +90,9 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 		if e = rows.Scan(&seq, &rid, &base, &tid, &owner, &req, &metadata, &metadataLength, &count, &commitment, &outcome, &qbase, &qseq, &input, &actor, &principal); e != nil {
 			return nil, e
 		}
-		if metadataLength.Valid && (metadataLength.Int32>36928 || int(metadataLength.Int32)!=len(metadata) || metadata==nil) {return nil,corrupt("metadata length")}
+		if metadataLength.Valid && (metadataLength.Int32 > 36928 || int(metadataLength.Int32) != len(metadata) || metadata == nil) {
+			return nil, corrupt("metadata length")
+		}
 		if seq < 0 || count < 0 || count > history.MaxChanges || !rid.Valid {
 			return nil, corrupt("revision shape")
 		}
@@ -234,10 +236,15 @@ func load(ctx context.Context, tx pgx.Tx, s history.Scope, p Pin, earlier *Pin) 
 	if assets != int64(v.AssetCount()) || versions != int64(v.TransitionCount()) || accepted != int64(p.Sequence) {
 		return nil, nil, corrupt("orphan asset/version/result")
 	}
-	if p.Sequence==current.Sequence {
+	if p.Sequence == current.Sequence {
 		var tail bool
-		e=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.assets WHERE repository_id=$1 AND strand_id=$2 AND created_seq>$3) OR EXISTS(SELECT 1 FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND outcome=1 AND accepted_seq>$3)`,args...).Scan(&tail)
-		if e!=nil{return nil,nil,e};if tail{return nil,nil,corrupt("history beyond head")}
+		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.assets WHERE repository_id=$1 AND strand_id=$2 AND created_seq>$3) OR EXISTS(SELECT 1 FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND outcome=1 AND accepted_seq>$3)`, args...).Scan(&tail)
+		if e != nil {
+			return nil, nil, e
+		}
+		if tail {
+			return nil, nil, corrupt("history beyond head")
+		}
 	}
 	return v, before, nil
 }
