@@ -1,6 +1,6 @@
 # DD-02 · CLI and restricted SSH protocol
 
-Version: V0.3 — Targeted joint review candidate
+Version: V0.3 — Frozen (2026-12-14)
 Baseline: `d6ab95fe87d5221dae855bb0238ff2d0069fa32c` — DD-01 V0.3 frozen; Definition V1.1 / SRS V0.9 / HLD V0.3 approved. G-DD OPEN.
 Scope: external CLI, machine-readable outputs, trusted identity, canonical frozen input, internal wire framing, transfer and outcome handling. Local filesystem mechanics (DD-03), authority deployment/recovery (DD-04), engineering limits and fixtures (DD-05) remain downstream. No change to DD-01 storage schema, locks or V2 revision commitment.
 
@@ -198,3 +198,7 @@ Design-only proposal following owner discussion: human-readable Message, optiona
 ## 10. V0.3 targeted review response
 
 Review baseline `48e896c286768d25eea134fa842d8212a78b7959`. P1 authority-bound detached recovery, P2 exact Asset Version diff, P2 explicit request-binding mismatch are revised in §§2–5/7/8. The consumer separately strengthens mandatory Context. D02-05 Message/Context/--expect, one commit grammar, frozen-byte submission, local edits preserved, no public candidate management, no remote prepare or business hook, DD-01 V2 unchanged. No extra database table/column or request-key change. Authority activation/continuity evidence is a DD-04 dependency, not an implemented security guarantee. All items pending targeted joint re-review; no implementation or engineering tests, G-DD OPEN.
+
+## 11. DD-02 freeze (2026-12-14)
+
+Owner confirmed PR #6 review passed and authorized freezing DD-02 V0.3 at `fd32ceae2ce99a8dcfb00a623fae6a2a0e063bfb`. D02-01–07 and the final reviewed contract are frozen; preceding review-pending notes are historical. The authority-bound recovery, exact Asset Version diff and request-binding mismatch findings are closed at design-review level. No substantive change to reviewed §§1–10. DD-01 V0.3 remains frozen. DD-03 is the next design dependency; DD-04 must establish trusted activation/succession/fencing and DD-05 must verify the acceptance oracles. This approval does not freeze or approve a consumer's separate design, authorize implementation, engineering tests, paid experiments, deployment or consumer integration, or pass G-DD. G-DD OPEN.
