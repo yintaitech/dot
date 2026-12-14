@@ -8,10 +8,11 @@ Decision: NOT PASSED. Requirements drafting only.
 | Input | Status |
 |---|---|
 | Definition | V1.0 review candidate in this PR, revised from merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`; candidate approval/freeze pending |
-| Roadmap | V0.9 review candidate in this PR; previous V0.7 at merged commit |
+| Roadmap | V0.10 review candidate in this PR; previous V0.7 at merged commit |
 | SRS, scenarios, traceability | V0.3 candidates in this PR; 40 active requirements, 2 retired IDs; no tests executed |
-| Read-only companion consumer brief | Merged consumer brief available; formal mapping and consumer disposition pending in private coordination record |
-| Long-lived reference application | Simplified architecture baseline and legacy assertion disposition pending; prior detailed designs are reference inputs, not mandatory implementation contracts. Do not substitute an open draft for approved baseline. |
+| Primary consumer backend reads | Required generic authorized listing/history/diff/exact content; formal joint review after merged simplified baseline |
+| Independent companion product | Deferred by owner; existing brief optional; no G-SRS, release or integration dependency |
+| Long-lived reference application | Stage-level simplified architecture and legacy traceability are in candidate review; pin merged reference baseline before G-SRS. Prior detailed designs are reference inputs, not mandatory implementation contracts. Do not substitute an open draft for approved baseline. |
 | Independent review and project-owner decision | Pending |
 
 ## Recorded scope decision
