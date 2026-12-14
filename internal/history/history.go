@@ -135,11 +135,12 @@ func Commitment(scope Scope,r Revision,records []Record)(binding.Digest,error){
 // Verifier incrementally consumes complete revision groups in sequence. It
 // retains only current live state, identity sets and version index; it is not
 // a persisted projection. Failed instances are poisoned, never used for reads.
+type assetIdentity struct { Path string; Created uint64 }
 type Verifier struct {
  scope Scope
  next uint64
  live map[string]Entry
- assets map[UUID]string
+ assets map[UUID]assetIdentity
  versions map[UUID]Version
  revisions map[UUID]uint64
  transactions map[UUID]struct{}
@@ -148,7 +149,7 @@ type Verifier struct {
  failed bool
 }
 func NewVerifier(scope Scope)*Verifier{
- return &Verifier{scope:scope,live:map[string]Entry{},assets:map[UUID]string{},versions:map[UUID]Version{},revisions:map[UUID]uint64{},transactions:map[UUID]struct{}{},requests:map[[2]UUID]struct{}{}}
+ return &Verifier{scope:scope,live:map[string]Entry{},assets:map[UUID]assetIdentity{},versions:map[UUID]Version{},revisions:map[UUID]uint64{},transactions:map[UUID]struct{}{},requests:map[[2]UUID]struct{}{}}
 }
 func (v *Verifier) Add(r Revision, rows []Transition)(err error){
  if v.failed{return bad("failed verifier")}
@@ -164,7 +165,7 @@ func (v *Verifier) Add(r Revision, rows []Transition)(err error){
  records:=make([]Record,0,len(rows))
  remove:=map[string]struct{}{}
  add:=map[string]Entry{}
- newAssets:=map[UUID]string{}
+ newAssets:=map[UUID]assetIdentity{}
  newVersions:=map[UUID]Version{}
  var changedBytes uint64
  for _,x:=range rows{
@@ -177,10 +178,10 @@ func (v *Verifier) Add(r Revision, rows []Transition)(err error){
   if !exists{
    if x.Created!=r.Sequence||x.Content==nil{return bad("missing creation")}
    if _,ok:=newAssets[x.Asset];ok{return bad("duplicate asset")}
-   newAssets[x.Asset]=x.Path
+   newAssets[x.Asset]=assetIdentity{x.Path,x.Created}
    rec.Operation=1
   }else{
-   if known!=x.Path||!live||old.Asset!=x.Asset||x.Created==0||x.Created>=r.Sequence{return bad("resurrection or identity mismatch")}
+   if known.Path!=x.Path||known.Created!=x.Created||!live||old.Asset!=x.Asset||x.Created==0||x.Created>=r.Sequence{return bad("resurrection or identity mismatch")}
    prior:=old.Version;rec.Prior=&prior
    remove[x.Path]=struct{}{}
    if x.Content==nil{rec.Operation=3}else{
@@ -195,7 +196,9 @@ func (v *Verifier) Add(r Revision, rows []Transition)(err error){
    if _,ok:=add[x.Path];ok{return bad("duplicate live path")}
    add[x.Path]=Entry{Asset:x.Asset,Version:x.Version,Content:*x.Content}
   }
-  newVersions[x.Version]=Version{Asset:x.Asset,Version:x.Version,Path:x.Path,Sequence:r.Sequence,Content:x.Content}
+  var saved *Content
+  if x.Content!=nil{cp:=*x.Content;saved=&cp}
+  newVersions[x.Version]=Version{Asset:x.Asset,Version:x.Version,Path:x.Path,Sequence:r.Sequence,Content:saved}
   records=append(records,rec)
  }
  sort.Slice(records,func(i,j int)bool{return bytes.Compare(records[i].Asset[:],records[j].Asset[:])<0})
@@ -228,6 +231,12 @@ func(v *Verifier) Version(id UUID)(Version,bool){
  return x,ok
 }
 func(v *Verifier) AssetCount()int{return len(v.assets)}
+func(v *Verifier) Contents()map[binding.Digest]uint64{
+ out:=map[binding.Digest]uint64{}
+ if v.failed||v.next==0{return out}
+ for _,x:=range v.versions{if x.Content!=nil{out[x.Content.Digest]=x.Content.Length}}
+ return out
+}
 func(v *Verifier) TransitionCount()uint64{return v.transitions}
 
 // Diff reports identity replacement as DELETE + ADD, not a rename.
