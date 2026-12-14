@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.9 — Fourth-round scope candidate (unexecuted; V0.7 remains approved)
+Version: V0.9 — Approved initial CLI scope (unexecuted)
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
@@ -99,3 +99,5 @@ All cases use two users A/B with distinct server-bound Principal IDs, two Strand
 F3-01: crash after durable full pending key but before any accepting send. Query absent returns UNKNOWN; owner Write or scoped Admin resolve creates a durable unbound NOT_ACCEPTED barrier for exactly that key. Verify no fabricated candidate binding, no history advance, delayed original commit never accepts (including restart/verified restore); preserve old base/candidate, clear pending only on trusted matching terminal key. Existing bound terminal result retains binding, mismatch keeps pending. If accepted first, exact original input and revision required; race yields one terminal outcome. A different SSH identity cannot reinterpret pending; no authorized result or recovery evidence leaves pending. No prepare/registration needed. F3-02 design disposition: Write includes historical Read; scope Admin handles revoked writer; no independent history role.
 
 Ignore expansion (P2): baseline .beadignore excludes an existing untracked T; remove/relax matching rule or delete rule file. status/diff and commit pre-send diagnostics name newly included paths and expose them machine-readably, include T in full effective candidate, and bind exact rule bytes; no extra mandatory prompt, add or selective commit. Compare still-ignored paths, tracked files matching new rule and a post-freeze change. Warn before sending even without prior diff; failure to verify rules/scan is not a valid candidate. All are unexecuted design oracles.
+
+Approval note (2026-12-14): owner approved PR #3 and V0.9 scope; these oracles remain unexecuted. Earlier candidate language records review history.
