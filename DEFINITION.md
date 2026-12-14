@@ -1,7 +1,7 @@
 # Bead · System Definition
 
-Version: V1.1 — Initial CLI scope-change candidate
-Status: V1.1 首期范围变更候选，待负责人批准；V1.0 / SRS V0.7 正式基线仍为 e9922c0。
+Version: V1.1 — Approved initial CLI baseline
+Status: V1.1 首期范围变更已获负责人批准（2026-12-14）；与 SRS V0.9、HLD V0.3 为正式设计基线。未实施。
 
 ## 1. Mission
 
@@ -119,4 +119,4 @@ Bead 不承担应用领域建模、规则校验、业务审批、任务调度、
 
 ## Initial CLI scope-change note
 
-V1.1 fourth-round candidate preserves six concepts and core guarantees; SRS V0.9 proposes 39 Must + H07 Deferred. Original V1.0/V0.7 approved baseline at e9922c0 remains authoritative until explicit scope-change approval. No implementation or backend readiness claimed.
+V1.1 approved baseline preserves six concepts and core guarantees; SRS V0.9 has 39 Must + H07 Deferred. Original V1.0/V0.7 at e9922c0 is retained for historical traceability. The owner approved PR #3 on 2026-12-14. No implementation or backend readiness claimed.
