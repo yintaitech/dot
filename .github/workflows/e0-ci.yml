@@ -1,0 +1,84 @@
+name: E0 foundation
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: dot-e0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  foundation:
+    # Existing isolated Linux self-hosted CI runner; never use a production host.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        id: checkout
+        with:
+          persist-credentials: false
+      - name: Record source provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          git log -1 --format='checked_out_commit=%H tree=%T'
+          printf 'github_sha=%s\n' "$GITHUB_SHA"
+      - name: Go toolchain and golden vectors
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="dot-e0-mod-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          fixture="$(mktemp -d "$(dirname "$PWD")/.dot-e0-fs.XXXXXX")"
+          trap 'docker volume rm "$cache" >/dev/null 2>&1 || true; rmdir "$fixture" || true' EXIT
+          test "$(findmnt -T "$fixture" -no FSTYPE)" = ext4
+          docker volume create "$cache" >/dev/null
+          # Resolve in scratch; generated lockfiles must match committed bytes.
+          # Only module retrieval needs network. Committed sources stay read-only.
+          docker run --rm -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; cp -a /src/. /tmp/source; cd /tmp/source; go mod tidy; cmp /src/go.mod go.mod; cmp /src/go.sum go.sum; go mod verify'
+          # Actual compilation and test execution have no network or writable source.
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+      - name: Record host filesystem support
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -smr
+          grep -E '^(ID|VERSION_ID)=' /etc/os-release
+          findmnt -T "$PWD" -no FSTYPE,OPTIONS
+          test "$(findmnt -T "$PWD" -no FSTYPE)" = ext4
+      - name: Independent Python oracle
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 sh -ec 'python --version; python tests/oracle/golden.py; python -m unittest discover -s tests/oracle -v'
+      - name: Disposable PostgreSQL 17 schema and grants
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="dot-e0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+          for i in $(seq 1 60); do
+            if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$name" pg_isready -h 127.0.0.1 -U postgres
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version; SHOW fsync; SHOW synchronous_commit;'
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/setup.sql
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/privileges.sql
+          docker exec "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/constraints.sql
+          docker inspect --format '{{.Image}}' "$name"
+      - name: Record resolved image identities
+        if: always()
+        shell: bash
+        run: |
+          for image in golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7; do
+            docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$image" || true
+          done
