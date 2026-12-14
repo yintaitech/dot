@@ -1,6 +1,6 @@
 # Bead · Requirements Traceability
 
-Version: V0.4 — Joint-review revision candidate
+Version: V0.5 — Decision and acceptance candidate
 
 Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. The candidate is not frozen. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
 
@@ -73,10 +73,12 @@ These identifiers remain reserved and are excluded from active coverage counts. 
 
 | Finding | Existing IDs | Negative oracle |
 |---|---|---|
-| R1 safe terminal result | BR-T07/T08, BR-I02, BR-W04 | S1 delayed arrival, terminal race and replay; W4 |
-| R2 old backup rollback | BR-I03, BR-A03, BR-T07/T08, BR-I02 | S3.7 revoke/accept/reject after backup; W4 |
-| R3 partial workspace deletion | BR-W01/W04, BR-M05 | S2 partial scope, failed reads, deletion; W2 |
-| Cost attribution | BR-N02/N04 | W5 A/B/C, B/C equivalent oracle, total cost ledger |
+| R1 safe terminal result | BR-T07/T08, BR-I02, BR-W04 | S1 delayed arrival, terminal race, expiry, revoked original submitter and authorized reconciliation, log failure; W4 |
+| R2 old backup rollback | BR-I03, BR-A03, BR-T07/T08, BR-I02 | S3.7 revoke/accept/reject after backup, offline restore vs reopening, immutable references; W4 |
+| R3 partial workspace deletion | BR-W01/W04, BR-M05 | S1 empty first write; S2 partial scope, unauthorized assets, failed reads, same-path recreate and unsupported rename; W2 |
+| R4 fixed view vs current-only read | BR-H04/H07/A01–A03/A06 | S3.2/S3.5 permission transition, cache/continuation/download |
+| R5 deferred archive | BR-I04/M05/H02 | S2 logical delete, exact history, unsupported archive |
+| R6 cost attribution | BR-N02/N03/N04 | W5 A/B/C, B/C equivalent oracle, two maintenance tasks, full first-consumer cost ledger |
 
 No additional core object or requirement ID; independent review and owner decisions pending.
 
