@@ -1,0 +1,94 @@
+[
+  {
+    "name": "content",
+    "expected": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"
+  },
+  {
+    "name": "base",
+    "expected": "e6ab759922f1871b4be44a71559542423977fa561255591ec64c90cd1d2996db"
+  },
+  {
+    "name": "asset",
+    "expected": "a2dfd844961cc446c0326e1c1ca195d4d1497d224d8c1fc2834495af860114ad"
+  },
+  {
+    "name": "genesis",
+    "expected": "600eec6d85ba38cbbc420997f2f22f2e9f8330c5f06021dd36b74c7321360578"
+  },
+  {
+    "name": "revision",
+    "expected": "4ca9aa684cbebaf90d87bc45fed1b59457d669ce66f6311e7bfb01bf69ae0889"
+  },
+  {
+    "name": "meta0",
+    "expected": "d24e4bad0b7273e5ccf8fa909077b7fe0f654bf9250684d1a161a55af69a622c"
+  },
+  {
+    "name": "input0",
+    "expected": "65c0f50209a88fbf5e6dd54eae8dcbbd04113a1aafb41c52f432e7f025aa7cf5"
+  },
+  {
+    "name": "descriptor0",
+    "expected": "21f6e2029482ed11db47320cdcb867215734c86d4ad690ffe993943abac457ea"
+  },
+  {
+    "name": "meta1",
+    "expected": "0a25cb71baeaa3935037bc277aaa5e5a392e5ebf34de0c62900aed507467599c"
+  },
+  {
+    "name": "input1",
+    "expected": "d1b45f641c3f504d14328c56f298d2746c2fd702f5afbdbc82e8924aece9ebe4"
+  },
+  {
+    "name": "descriptor1",
+    "expected": "b299133c9b6234b83533df578f46626d41d8316b20b85af396e638f39532044d"
+  },
+  {
+    "name": "meta2",
+    "expected": "0236b2f8a79bd6aa7113a171546f292ca588f24c859d1953872fdb207701d667"
+  },
+  {
+    "name": "input2",
+    "expected": "46d50e4b9ab44e866d7859d963b56847130c27640e2c19c54725d8befdac34f0"
+  },
+  {
+    "name": "descriptor2",
+    "expected": "e8f96e514029724841f600f45e514dec2b73e7f5e1d5fc2bd7e891a40fd87890"
+  },
+  {
+    "name": "meta3",
+    "expected": "a0034e222dd1a10441b43340a15e1eefa46da288fbda70a1067af22ed5a27468"
+  },
+  {
+    "name": "input3",
+    "expected": "bef2f025967a5143c13c3581f386932f1df85e8523522752521e7bf96ff1f662"
+  },
+  {
+    "name": "descriptor3",
+    "expected": "51adad81f3ddd0f6e88448b0c8576e5fba254ccb6f76ad0d6e606e1d8ae73fc5"
+  },
+  {
+    "name": "meta4",
+    "expected": "16ed12dd571e94b4877a1c5e8554859e24d809248b6ce6d50d36d942b3ce89be"
+  },
+  {
+    "name": "input4",
+    "expected": "53787ae719b1921991af754d7af86aed8da78bd66e6d9694095f0a9d82a143d6"
+  },
+  {
+    "name": "descriptor4",
+    "expected": "f88e78fe8b9e1511379ff529c9effde23ed94b0c3a1aaaa5fba0014574b8c316"
+  },
+  {
+    "name": "zero_asset",
+    "expected": "294181061e52a29ed00e29c9ccd55ad48a5501be4986ad14fb2b080f5e7b92cb"
+  },
+  {
+    "name": "zero_absent",
+    "expected": "5ca3da869e83fb7af666211579772262474c25010ab8130d7fa1bfaa5fc61732"
+  },
+  {
+    "name": "zero_message",
+    "expected": "23d29ec801906fb495bfa8b3f2ceb9e9c5c3c7c2db3d108527945076ef158e18"
+  }
+]
