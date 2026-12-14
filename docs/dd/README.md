@@ -1,0 +1,20 @@
+# Dot · Detailed design
+
+Version: V0.1 — DD started; G-DD OPEN.
+Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a62bc2e11feb271cf003b96f63a6248c1d80e) (PR #4 rename; PR #3 G-HLD PASSED). [Definition V1.1](../../DEFINITION.md), [SRS V0.9](../requirements/SRS.md), [HLD V0.3](../hld/HLD.md). 39 Must, H07 deferred, T04/T05 retired. No changed normative requirement or new core concept. This is a design phase, not implementation authorization.
+
+## Design sequence
+
+| Volume | Deliverable and review focus | Dependencies | Status |
+|---|---|---|---|
+| DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.1 candidate |
+| DD-02 | CLI and SSH wire contract: command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | Next |
+| DD-03 | Complete workspace: paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | Planned |
+| DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
+| DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
+
+These are five reviewable design volumes, not five components/services. One executable, PostgreSQL and SSH only. No standalone backend, pagination, partial workspaces, per-asset ACL, remote prepare, new domain objects, object store, HA or DotHub. Concrete language/driver and numeric supported resource limits are not yet selected; DD-05 must record the choices before implementation planning is accepted. Safety and correctness are not deferred.
+
+## Review process
+
+Review DD-01 first because the database authority is the source of all accepted history and terminal results. Close concrete issues before downstream contracts rely on them. Each volume pins the approved predecessors and traces applicable requirement IDs; DD-05 consolidates coverage of all 39 Must and keeps deferred IDs visible. G-DD requires fixed complete DD baseline, resolved blocking issues, independent review and explicit owner approval. No quantitative ROI/performance gate. Design review is not executed acceptance. No formal coding, paid experiment, production or consumer storage integration authorized here. DotHub remains deferred.
