@@ -22,9 +22,9 @@ func baselineFile(s string) store.File {
 func TestScanTrackedAndExpansion(t *testing.T) {
 	dir, r := fixtureRoot(t)
 	base := map[string]store.File{
-		".dotignore": baselineFile("cache/\n*.tmp\n"),
+		".dotignore":    baselineFile("cache/\n*.tmp\n"),
 		"cache/tracked": baselineFile("old"),
-		"deleted": baselineFile("gone"),
+		"deleted":       baselineFile("gone"),
 	}
 	if err := os.Mkdir(filepath.Join(dir, "cache"), 0700); err != nil {
 		t.Fatal(err)
