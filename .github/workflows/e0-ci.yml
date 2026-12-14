@@ -32,7 +32,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+          # Initial dependency resolution only: copy read-only sources into scratch,
+          # authenticate modules through public Go checksum database; no credentials.
+          docker run --rm -v "$PWD:/src:ro" -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'cp -a /src/. /tmp/source; cd /tmp/source; go version; test "$(go env GOVERSION)" = go1.26.11; go mod tidy; go mod verify; echo DOT_GO_MOD_BEGIN; cat go.mod; echo DOT_GO_MOD_END; echo DOT_GO_SUM_BEGIN; cat go.sum; echo DOT_GO_SUM_END; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+      - name: Record host filesystem support
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -smr
+          grep -E '^(ID|VERSION_ID)=' /etc/os-release
+          findmnt -T "$PWD" -no FSTYPE,OPTIONS
+          test "$(findmnt -T "$PWD" -no FSTYPE)" = ext4
       - name: Independent Python oracle
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
