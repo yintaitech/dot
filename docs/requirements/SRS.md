@@ -2,7 +2,7 @@
 
 Version: V0.3 — Draft for review
 Status: Requirements candidate, not approved or implemented.
-Definition source: [Definition V1.0 review candidate](../../DEFINITION.md) and [Roadmap V0.9 review candidate](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Revised together with the SRS, not yet frozen.
+Definition source: [Definition V1.0 review candidate](../../DEFINITION.md) and [Roadmap V0.10 review candidate](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Revised together with the SRS, not yet frozen.
 
 ## 1. Purpose and boundaries
 
@@ -120,7 +120,7 @@ Performance, supported sizes and operational resource caps remain open quantitat
 | Q01 | Q01-A：首期跨 Strand 资产原子写入暂不支持（已确认）；Q01-B：Strand 级冲突检测为候选，待确认；Q01-C/D：no-op 与纯元数据提交语义待裁决。独立控制状态已移出范围，不再需要单独版本语义 | Consumer scenarios and precise positive/negative oracle; validate compatibility of the confirmed scope at G-SRS |
 | Q02 | 已裁决：外部状态、跨 Strand 依赖和共享业务约束由应用负责；首期不提供通用条件事务或独立控制状态。 | G-SRS 核对消费者兼容性及应用保留责任；不得把未满足的业务断言视为已由 Bead 保证 |
 | Q03 | Supported versioned asset sizes, retention, maximum transaction and query scope; safe logical deletion/governance. Initial scope: small/ordinary files, asset-level increment; huge-file optimization deferred. Internal size threshold and storage layout remain HLD decisions. | Workload and data lifecycle evidence |
-| Q04 | Exact read, pagination/continuation, in-flight revocation and result disclosure semantics | Read-only consumer and security review |
+| Q04 | Exact read, pagination/continuation, in-flight revocation and result disclosure semantics | Reference application backend reads and security review |
 | Q05 | Throughput, latency, resource, recovery, integration-cost and long-term growth targets | Fixed workloads and intended deployment envelope |
 | Q06 | Acceptance proof/trust scope, recovery-point semantics, idempotency retention and unknown-resolution contract | Failure and threat scenarios; no mandatory standalone objects |
 | Q07 | Definition baseline version marker and full consumer traceability/dispositions | Owner confirmation, frozen source baselines, independent review |
@@ -132,5 +132,7 @@ Q01-A · 2026-12-14：负责人确认首期暂不支持跨 Strand 资产原子�
 Q02 · 2026-12-14：负责人明确外部状态和跨 Strand 共享约束由应用负责，批准同步精简 Definition 与 SRS。BR-T03 收敛为自动版本及 Bead 权限检查，BR-T04（共享约束）、BR-T05（独立相关状态原子性）退役，BR-T09/T10 明确边界。原 BR-T04/T05 及 AT-T04/T05 不再是首期需求/验收编号，保留历史追溯且不得复用。仅应用资产内容变化由 Bead 版本化；空提交与纯元数据的正式语义仍待 Q01 裁决。若消费者原有断言超出新边界，应由消费者设计解决并单独回归验证，不自动扩大 Bead 范围。
 
 Q03 scope clarification · 2026-12-14: versioned assets only; no dedicated immutable append or mutable asset store. Prioritize many small assets and ordinary files, asset-level incremental transfer, ordinary transfer interruption safety and one authoritative commit after local edits. No initial GB-scale mandate, file-internal delta, chunk deduplication or chunk-resume requirement. Exact capacity and thresholds remain open. A representative consumer uses one fixed workspace and at most one accepted commit per execution; separate append-only evidence and operational state are application responsibilities. This does not prescribe an execution lifecycle for Bead or settle generic no-op/metadata-only semantics.
+
+Initial joint review is with the reference application and independent reviewers; its own backend requires generic read capabilities. The deferred companion product is not a gate dependency.
 
 G-SRS requires fixed source and candidate SHAs, review of all candidate requirements, closure of blocking Q decisions and coverage gaps, independent review, explicit consumer conclusions and owner approval. No HLD advance while open. A consumer implementation is not a gate prerequisite. See [reference scenarios](reference-scenarios.md), [traceability](traceability.md) and [gate status](../reviews/G-SRS.md).
