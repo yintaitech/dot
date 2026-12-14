@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.3 — Draft
+Version: V0.4 — Joint-review revision candidate
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
@@ -17,6 +17,8 @@ Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A
 | S1.6 | lost response after acceptance and repeat original identity | original result recovered; no new revision or duplicate transaction |
 | S1.7 | unauthorized list/read/reference/result lookup | no protected bytes, metadata or existence disclosed |
 
+R1 negative oracle: delay an original request before arrival, query absent identity (not terminal), race safe resolution against arrival, release delayed copy after terminal non-acceptance, restart and repeat. Only original acceptance or irreversible non-acceptance is safe; unresolved scope remains isolated. Verify authorized and unauthorized result access.
+
 Negative variations: stale revision; mismatched request identity/input; asset integrity failure; remote disconnect; unauthorized cross-scope lookup. Q01-A: initial cross-Strand asset writes are unsupported. Test a single request modifying two Strands in the same Repository and across Repositories; reject both without any partial asset, revision or accepted-result effects. A single-Strand multi-asset transaction remains supported. Q02: external state coordination, cross-Strand dependency checks and shared business constraints belong to the application. Verify ordinary assets containing application control information are treated as ordinary content, not as conditions. Never substitute sequential commits for atomicity.
 
 ## S2 · Evolving agent memory
@@ -32,7 +34,7 @@ Initial: repository M, strands memory and research; memory contains facts.md V1 
 | S2.5 | logical deletion of facts; read previous snapshot with authorization | current view excludes active facts; R1–R3 retain exact historical bytes |
 | S2.6 | independent evaluator reads history and metadata | reproducible state; absence of reasons remains absent; no inference by Bead |
 
-Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, archive/restore. Compare a current-state-only application with equivalent Bead integration, count app-owned history structures and failure handling.
+Negative variations: invalid historical reference, denied historical read, candidate refresh overwrite, corrupted content, archive/restore. R3: materialize only a subset of the fixed revision; delete one fully materialized file, simulate failed read/scan of another; reject ambiguous deletion and preserve all unmaterialized/out-of-scope assets. Compare A current-state only, B equivalent self-managed history and C Bead under W5; B/C share the oracle.
 
 ## S3 · Knowledge collections and authorized asset browsing
 
@@ -46,7 +48,7 @@ Initial: repository K, strands manuals and datasets; 200 text/structured/binary 
 | S3.4 | update one asset, incremental get/commit | unchanged content not unnecessarily retransmitted; full logical state matches oracle |
 | S3.5 | revoke access during pagination/download; attempt cross-scope reference | no new unauthorized access per reviewed revocation contract; already delivered bytes not recalled |
 | S3.6 | interrupt ordinary-file upload, corrupt or remove historical fixture in test copy | no partial accepted revision; corruption detected; no substitution of current content |
-| S3.7 | backup and restore a declared point | exact historical states, transaction results and Bead permissions restored; no incompatible point mixture |
+| S3.7 | backup, then revoke access, accept X and establish terminal non-acceptance for Y; restore old point | R2: no revoked access reactivated, no X/Y replay, no missing history presented as continuous; resume only after trustworthy reconciliation of current permissions, terminal results and history; otherwise isolate affected scope and report gap/unknown |
 
 Negative variations: stale cache, unknown outcome, unauthorized digest, invalid continuation, unavailable content, unsupported preview, malformed request and unsupported version. Consumer rendering is outside Bead; generic retrieval must provide machine-readable distinctions without leaks.
 
