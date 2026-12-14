@@ -1,8 +1,8 @@
 # Bead · High-Level Design
 
-Version: V0.3 — Final targeted review candidate
-Status: G-HLD OPEN; HD-07 confirmed by owner; fourth-round F3-01, role synchronization and ignore-rule warning revised; scope change and final targeted review pending. No implementation authorization.
-Baseline: approved Definition V1.0 / SRS V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. This PR contains [SRS V0.9 scope-change candidate](../requirements/SRS.md) and [change record](scope-change.md); the former frozen baseline remains authoritative until explicit approval. HD-07 is confirmed; HD-01–07 accepted in fourth-round review, HD-08 revised; final G-HLD and scope approval pending.
+Version: V0.3 — Approved HLD baseline
+Status: G-HLD PASSED by owner on 2026-12-14; HD-01–08 and initial CLI scope approved. No implementation authorization.
+Baseline: Definition V1.1 / [SRS V0.9](../requirements/SRS.md) / [approved scope change](scope-change.md); predecessor Definition V1.0 / SRS V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. Reviewed HLD SHA `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`; owner approved PR #3.
 
 ## 1. Goal and minimal architecture
 
@@ -34,7 +34,7 @@ The workspace represents a complete Strand at one fixed Revision, not a sparse p
 | HD-05 | Review accepted | Complete workspace, protected baseline manifest, frozen candidate binding and safe local state transitions (§4). |
 | HD-06 | Review accepted | Single database acceptance, durable request outcomes and workspace reconciliation (§5–6). |
 | HD-07 | Owner confirmed | SSH only; same executable, remote restricted bead serve on demand, versioned stdin/stdout internal protocol; no daemon/HTTP/RPC alternative. |
-| HD-08 | F3-01 revised; targeted review | Read-only result, authorized resolve, bounded local recovery and fail-closed disaster recovery (§6, §8). |
+| HD-08 | Approved | Read-only result, authorized resolve, bounded local recovery and fail-closed disaster recovery (§6, §8). |
 
 ## 3. Logical model and storage projection
 
@@ -136,6 +136,8 @@ Old DB alone cannot establish absence of newer accepts/revocations; use verified
 
 13 illustrative public command families (no add/rm or staging command): init, strand, checkout, update, status, diff, commit, log, show, result, resolve, verify, admin. Internal restricted serve is not a public application command. No HTTP/RPC/MCP/SDK or daemon; no backend search/preview, cursors or partial checkout. log --limit N, show revision [path], diff revision-a revision-b and local diff are conceptual examples. CLI outputs versioned machine-readable results and exit status; stderr diagnostics separate. Support batch full-workspace operations, exact historical retrieval and file/stdout outputs. Same binary client/server; remote SSH starts restricted bead serve with versioned stdin/stdout exchange, then exits; remote DB credentials only. Local diff offline with protected complete baseline; all remote operations authenticated. Language, packaging, concrete command names, flags and internal protocol remain DD decisions.
 
-## 10. Targeted review
+## 10. Historical targeted review and approval
 
-HD-01–07 accepted by fourth-round review (HD-07 owner-confirmed). Final targeted review only: HD-08/F3-01 never-arrived terminal barrier and principal-bound keys, three-role synchronization, and non-blocking ignore-rule expansion warning. F3-02 closed by Read including history; 64 KiB streaming accepted. Preserve R1–R3 guarantees; no renewed architecture/transport review. Review SRS V0.9 scope-change candidate and deferred consumer implications; no backend integration readiness claim. The scope change does not override G-SRS V0.7 until approved. No need to reopen accepted HD-01–07 or product model. See [G-HLD](G-HLD.md) and [scope change](scope-change.md). DD specifies exact persistence schema, locks, command protocol, local crash-safe publication, recovery procedure and deterministic tests. G-HLD OPEN, no coding, M0, paid experiment or deployment. Companion product and consumer detailed design deferred.
+HD-01–07 accepted by fourth-round review (HD-07 owner-confirmed). Final targeted review only: HD-08/F3-01 never-arrived terminal barrier and principal-bound keys, three-role synchronization, and non-blocking ignore-rule expansion warning. F3-02 closed by Read including history; 64 KiB streaming accepted. Preserve R1–R3 guarantees; no renewed architecture/transport review. Review SRS V0.9 scope-change candidate and deferred consumer implications; no backend integration readiness claim. The scope change does not override G-SRS V0.7 until approved. No need to reopen accepted HD-01–07 or product model. See [G-HLD](G-HLD.md) and [scope change](scope-change.md). DD specifies exact persistence schema, locks, command protocol, local crash-safe publication, recovery procedure and deterministic tests. G-HLD PASSED by owner; no coding, M0, paid experiment or deployment. Companion product and consumer detailed design deferred.
+
+Owner approval on 2026-12-14 supersedes all earlier review-pending statements. HD-01–08, three roles, F3-01/F3-02, ignore expansion and 64 KiB stream boundary accepted as design. DD details remain open, no engineering validation. Product/CLI rename is a separate subsequent change.
