@@ -219,17 +219,39 @@ func verifyRules(ctx context.Context, tx pgx.Tx, in Input, payloads map[binding.
 	}
 	return nil
 }
-func rejectBound(ctx context.Context, tx pgx.Tx, in Input, reason string, base *uint64) (Outcome, error) {
-	var b any
-	if base != nil {
-		b = int64(*base)
-	}
-	_, e := tx.Exec(ctx, `INSERT INTO dot.request_results(repository_id,strand_id,owner_principal_id,request_id,outcome,reason,input_digest,base_seq,decided_by)
- VALUES($1,$2,$3,$4,2,$5,$6,$7,$3)`, append(scopeArgs(in.Scope), sqlID(in.Owner), sqlID(in.Request), reason, in.Digest[:], b)...)
-	if e != nil {
-		return Outcome{}, e
-	}
-	return Outcome{Status: "NOT_ACCEPTED", Reason: reason, Digest: &in.Digest, BaseSequence: base, Owner: in.Owner, Request: in.Request}, nil
+// persistRejection is the single write path for new NOT_ACCEPTED terminals.
+// An INSERT with no SQL error is not proof of a durable barrier: a trigger
+// can suppress or substitute the row. Check cardinality and independently
+// read the exact stored association before the enclosing transaction commits.
+func persistRejection(ctx context.Context, tx pgx.Tx, s history.Scope, owner, request, actor history.UUID, reason string, digest *binding.Digest, base *uint64) (Outcome,error) {
+ var d []byte
+ var b any
+ if digest!=nil {d=digest[:]}
+ if base!=nil {b=int64(*base)}
+ args:=append(scopeArgs(s),sqlID(owner),sqlID(request),reason,d,b,sqlID(actor))
+ tag,e:=tx.Exec(ctx,`INSERT INTO dot.request_results(repository_id,strand_id,owner_principal_id,request_id,outcome,reason,input_digest,base_seq,decided_by)
+ VALUES($1,$2,$3,$4,2,$5,$6,$7,$8)`,args...)
+ if e!=nil{return Outcome{},e}
+ if tag.RowsAffected()!=1{return Outcome{},corrupt("rejected terminal insert cardinality")}
+ if _,e=tx.Exec(ctx,"SET CONSTRAINTS ALL IMMEDIATE");e!=nil{return Outcome{},e}
+ // Exact scope/key, status, reason, nullability, binding, base, no
+ // accepted revision, actual resolver and default transaction timestamp.
+ // Never accept a substituted but otherwise structurally legal terminal.
+ var matches bool
+ e=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dot.request_results
+ WHERE repository_id=$1 AND strand_id=$2 AND owner_principal_id=$3 AND request_id=$4
+ AND outcome=2 AND reason=$5 AND input_digest IS NOT DISTINCT FROM $6::bytea
+ AND base_seq IS NOT DISTINCT FROM $7::bigint AND accepted_seq IS NULL
+ AND decided_by=$8 AND decided_at=transaction_timestamp())`,args...).Scan(&matches)
+ if e!=nil{return Outcome{},e}
+ if !matches{return Outcome{},corrupt("rejected terminal readback mismatch")}
+ actual,found,e:=lookupTerminal(ctx,tx,s,owner,request)
+ if e!=nil{return Outcome{},e}
+ if !found||actual.Status!="NOT_ACCEPTED"{return Outcome{},corrupt("missing rejected terminal readback")}
+ return actual,nil
+}
+func rejectBound(ctx context.Context, tx pgx.Tx, in Input, reason string, base *uint64) (Outcome,error) {
+ return persistRejection(ctx,tx,in.Scope,in.Owner,in.Request,in.Owner,reason,&in.Digest,base)
 }
 
 // Commit accepts only independently decoded exact canonical input under the

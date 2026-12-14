@@ -111,11 +111,8 @@ func (a Authority) Resolve(ctx context.Context, s history.Scope, owner, request 
 		if _, _, e = load(ctx, tx, s, p, nil); e != nil {
 			return e
 		}
-		if _, e = tx.Exec(ctx, `INSERT INTO dot.request_results(repository_id,strand_id,owner_principal_id,request_id,outcome,reason,decided_by) VALUES($1,$2,$3,$4,2,'RESOLVED',$5)`, append(scopeArgs(s), sqlID(owner), sqlID(request), sqlID(a.Actor.Principal))...); e != nil {
-			return e
-		}
-		out = Outcome{Status: "NOT_ACCEPTED", Reason: "RESOLVED", Owner: owner, Request: request}
-		return nil
+		out,e=persistRejection(ctx,tx,s,owner,request,a.Actor.Principal,"RESOLVED",nil,nil)
+		return e
 	})
 	if e != nil {
 		if errors.Is(e, ErrUnavailable) || errors.Is(e, ErrInvalidInput) || errors.Is(e, history.ErrIntegrity) {

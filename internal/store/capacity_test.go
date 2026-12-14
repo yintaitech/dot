@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"testing"
 	"time"
@@ -126,4 +127,38 @@ func TestPostgresAcceptanceCapacity(t *testing.T) {
 		c, d := content(b), content(x)
 		pair(t, 159, []InputChange{{Path: ".dotignore", Operation: 1, New: c}}, []InputChange{{Path: ".dotignore", Operation: 1, New: d}}, map[binding.Digest][]byte{c.Digest: b}, map[binding.Digest][]byte{d.Digest: x}, 1)
 	})
+ t.Run("1000 DELETE and 1000 DELETE plus ADD",func(t *testing.T){
+  s,g:=recoveryFixture(t,ctx,conn,205)
+  b:=[]byte("historical bytes")
+  c:=content(b)
+  adds:=make([]InputChange,1000)
+  for i:=range adds{adds[i]=InputChange{Path:fmt.Sprintf("f%04d",i),Operation:1,New:c}}
+  raw,d:=commitFixture(s,owner.Principal,fixtureID(207),g,nil,adds,m)
+  seed,e:=a.Commit(ctx,s,raw,m,d,map[binding.Digest][]byte{c.Digest:b})
+  if e!=nil||seed.Accepted==nil||seed.Accepted.Sequence!=1{t.Fatal(seed,e)}
+  p:=*seed.Accepted
+  base,e:=reader.Snapshot(ctx,s,p);if e!=nil||len(base)!=1000{t.Fatal(len(base),e)}
+  deletes:=make([]InputChange,1000)
+  for i,x:=range adds{old:=base[x.Path];deletes[i]=InputChange{Path:x.Path,Operation:3,Old:&old}}
+  extra:=append(append([]InputChange{},deletes...),InputChange{Path:"z",Operation:1,New:c})
+  start:=state(s)
+  badKey:=fixtureID(208)
+  raw,d=commitFixture(s,owner.Principal,badKey,p,base,extra,m)
+  if out,e:=a.Commit(ctx,s,raw,m,d,nil);!errors.Is(e,history.ErrLimit)||out.Status!=""||state(s)!=start{t.Fatal("mixed excess produced effects",out,e,state(s))}
+  if out,e:=a.Result(ctx,s,owner.Principal,badKey);e!=nil||out.Status!="UNKNOWN"{t.Fatal(out,e)}
+  unchanged,e:=reader.Snapshot(ctx,s,p);if e!=nil||!maps.Equal(unchanged,base){t.Fatal("base changed",e)}
+  if e=reader.Verify(ctx,s);e!=nil{t.Fatal(e)}
+  key:=fixtureID(209);raw,d=commitFixture(s,owner.Principal,key,p,base,deletes,m)
+  out,e:=a.Commit(ctx,s,raw,m,d,nil)
+  if e!=nil||out.Status!="ACCEPTED"||out.Accepted==nil||out.Accepted.Sequence!=2{t.Fatal(out,e)}
+  if state(s)!=(counts{2,3,1000,2000,1,2}){t.Fatal(state(s))}
+  snap,e:=reader.Snapshot(ctx,s,*out.Accepted);if e!=nil||len(snap)!=0{t.Fatal(snap,e)}
+  historical,e:=reader.Snapshot(ctx,s,p);if e!=nil||!maps.Equal(historical,base){t.Fatal("historical identity changed",e)}
+  var tombstones int
+  if e=observer.QueryRow(ctx,"SELECT count(*) FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2 AND seq=2 AND kind=2 AND digest IS NULL",scopeArgs(s)...).Scan(&tombstones);e!=nil||tombstones!=1000{t.Fatal(tombstones,e)}
+  if got,e:=a.Result(ctx,s,owner.Principal,key);e!=nil||got.Accepted==nil||*got.Accepted!=*out.Accepted||*got.Digest!=d{t.Fatal(got,e)}
+  if e=reader.Verify(ctx,s);e!=nil{t.Fatal(e)}
+  t.Log("1000 DELETE accepted with 1000 tombstones; 1000 DELETE + 1 ADD rejected without state changes")
+ })
+
 }
