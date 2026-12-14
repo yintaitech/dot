@@ -57,7 +57,7 @@ func runServe(args []string) int {
 		return 3
 	}
 	a := store.Authority{Conn: conn, Actor: store.Actor{Principal: principal}}
-	if err = a.ServeLogSession(ctx, os.Stdin, os.Stdout, id, hostconfig.SpoolPath); err != nil {
+	if err = a.ServeSession(ctx, os.Stdin, os.Stdout, id, hostconfig.SpoolPath); err != nil {
 		// Never print database/configuration errors or protected data.
 		fmt.Fprintln(os.Stderr, "INCOMPLETE")
 		return 5

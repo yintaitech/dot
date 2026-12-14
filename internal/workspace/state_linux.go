@@ -115,25 +115,25 @@ type checkoutProgress struct {
 }
 
 type stateRecord struct {
-	Version     int          `json:"version"`
-	Workspace   string       `json:"workspace_uuid"`
-	RootPath    string       `json:"root_path"`
-	Root        diskRoot     `json:"root"`
-	Repository  string       `json:"repository"`
-	Strand      string       `json:"strand"`
-	Principal   string       `json:"principal"`
-	Authority   string       `json:"authority_binding"`
-	Profile     string       `json:"profile_hint"`
-	Phase       string       `json:"phase"`
-	Base        *baseRef     `json:"base"`
-	Package     *artifactRef `json:"package"`
-	Pending     *artifactRef `json:"pending"`
-	Transition  *artifactRef `json:"transition"`
-	Disposition *artifactRef `json:"disposition"`
-	Rejected    *artifactRef `json:"rejected"`
-	Carry       []string     `json:"carry"`
-	Deferred    *artifactRef      `json:"deferred"`
-	Checkout    *checkoutProgress `json:"checkout"`
+	Version      int               `json:"version"`
+	Workspace    string            `json:"workspace_uuid"`
+	RootPath     string            `json:"root_path"`
+	Root         diskRoot          `json:"root"`
+	Repository   string            `json:"repository"`
+	Strand       string            `json:"strand"`
+	Principal    string            `json:"principal"`
+	Authority    string            `json:"authority_binding"`
+	Profile      string            `json:"profile_hint"`
+	Phase        string            `json:"phase"`
+	Base         *baseRef          `json:"base"`
+	Package      *artifactRef      `json:"package"`
+	Pending      *artifactRef      `json:"pending"`
+	Transition   *artifactRef      `json:"transition"`
+	Disposition  *artifactRef      `json:"disposition"`
+	Rejected     *artifactRef      `json:"rejected"`
+	Carry        []string          `json:"carry"`
+	Deferred     *artifactRef      `json:"deferred"`
+	Checkout     *checkoutProgress `json:"checkout"`
 }
 
 func (s stateRecord) valid() bool {
@@ -172,7 +172,7 @@ func (s stateRecord) valid() bool {
 	case "READY":
 		return s.Base != nil && s.Pending == nil && s.Transition == nil
 	case "MATERIALIZING":
-		return s.Transition != nil && s.Package == nil && s.Pending == nil
+		return s.Transition != nil && s.Package == nil && s.Pending == nil && (s.Checkout == nil || s.Base == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && len(s.Carry) == 0)
 	case "PENDING":
 		return s.Base != nil && s.Package != nil && s.Pending != nil && s.Transition == nil
 	case "TERMINAL_FINALIZING":

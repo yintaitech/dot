@@ -1,0 +1,110 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+
+	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/wire"
+)
+
+// ServeSession dispatches a single authenticated read operation. The
+// discriminator is used ONLY for routing; typed handlers revalidate the
+// complete exact CONTROL and trusted identity before any protected access.
+func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity, spoolDir string) error {
+	if trusted.PrincipalID != wireUUID(a.Actor.Principal) || spoolDir == "" {
+		return wire.ErrProtocol
+	}
+	if err := wire.ReadHello(input); err != nil {
+		return err
+	}
+	if err := wire.WriteHelloAck(output, trusted); err != nil {
+		return err
+	}
+	f, err := wire.ReadFrame(input)
+	if err != nil || f.Type != wire.Control {
+		return wire.ErrProtocol
+	}
+	var route struct {
+		Operation string `json:"operation"`
+	}
+	if err := json.Unmarshal(f.Payload, &route); err != nil {
+		return wire.ErrProtocol
+	}
+	var prefix bytes.Buffer
+	if err := wire.WriteFrame(&prefix, f); err != nil {
+		return err
+	}
+	r := io.MultiReader(&prefix, input)
+	switch route.Operation {
+	case "log":
+		return a.ServeLog(ctx, r, output, trusted, spoolDir)
+	case "snapshot":
+		return a.ServeSnapshot(ctx, r, output, trusted)
+	default:
+		return wire.ErrProtocol
+	}
+}
+
+// ServeSnapshot admits exact pin under short scope locks, verifies full
+// prefix and all bytes in a read snapshot, then reauthorizes each output.
+// No grant locks are held across network writes. This is initial full
+// checkout only, not Update transfer-hint negotiation.
+func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity) error {
+	if trusted.PrincipalID != wireUUID(a.Actor.Principal) {
+		return wire.ErrProtocol
+	}
+	q, err := wire.ReadSnapshotRequest(input, trusted)
+	if err != nil {
+		return err
+	}
+	if err := wire.RequireEOF(input); err != nil {
+		return err
+	}
+	repo, _ := history.ParseUUID(q.RepositoryID)
+	strand, _ := history.ParseUUID(q.StrandID)
+	s := history.Scope{Repository: repo, Strand: strand}
+	var explicit *history.UUID
+	if q.RevisionID != "" {
+		id, err := history.ParseUUID(q.RevisionID)
+		if err != nil {
+			return err
+		}
+		explicit = &id
+	}
+	p, missing, err := a.pinLog(ctx, s, explicit)
+	if err != nil {
+		return err
+	}
+	files, err := (Reader{Conn: a.Conn}).ReadSnapshotBytes(ctx, s, p)
+	if err != nil {
+		return err
+	}
+	if missing {
+		return ErrUnavailable
+	}
+	if _, err := ParseIgnore(files[".dotignore"].Bytes); err != nil {
+		return history.ErrIntegrity
+	}
+	entries := make(map[string]history.Entry, len(files))
+	content := make(map[binding.Digest][]byte, len(files))
+	for path, f := range files {
+		entries[path] = f.Entry
+		if old, ok := content[f.Entry.Content.Digest]; ok && !bytes.Equal(old, f.Bytes) {
+			return history.ErrIntegrity
+		}
+		content[f.Entry.Content.Digest] = f.Bytes
+	}
+	d, err := history.BaseDigest(s, p.ID, p.Sequence, entries)
+	if err != nil {
+		return err
+	}
+	m := wire.SnapshotManifest{Revision: p.ID, Sequence: p.Sequence, Entries: entries, Digest: d}
+	sender := wire.NewProtectedSender(ctx, output, func(ctx context.Context) error {
+		return a.AdmitRead(ctx, s)
+	})
+	return wire.SendSnapshot(sender.Send, q, m, content)
+}

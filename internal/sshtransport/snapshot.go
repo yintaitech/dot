@@ -1,0 +1,91 @@
+package sshtransport
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/yintaitech/dot/internal/wire"
+)
+
+func exchangeSnapshot(in io.WriteCloser, out io.Reader, p Profile, q wire.SnapshotRequest) (wire.SnapshotData, error) {
+	var zero wire.SnapshotData
+	if q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
+		return zero, ErrAuthority
+	}
+	if err := wire.WriteHello(in); err != nil {
+		return zero, err
+	}
+	id, err := wire.ReadHelloAck(out, p.AuthorityID, p.ActivationID)
+	if err != nil || id.PrincipalID != p.PrincipalID {
+		return zero, ErrAuthority
+	}
+	if err := wire.WriteSnapshotRequest(in, q); err != nil {
+		return zero, err
+	}
+	if err := in.Close(); err != nil {
+		return zero, err
+	}
+	return wire.ReceiveSnapshot(out, q)
+}
+
+// RunSnapshot returns complete private verified bytes only after pinned
+// SSH authentication, typed handshake, verified END/EOF and process exit.
+// The caller must still validate workspace registration and local intent.
+func RunSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.SnapshotRequest, trustedStageDir string) (wire.SnapshotData, error) {
+	var zero wire.SnapshotData
+	binding, err := p.Binding()
+	if err != nil || binding != originalBinding || !safePath(trustedStageDir) ||
+		q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
+		return zero, ErrAuthority
+	}
+	dir, err := os.MkdirTemp(trustedStageDir, "dot-ssh-")
+	if err != nil {
+		return zero, err
+	}
+	defer os.RemoveAll(dir)
+	known := filepath.Join(dir, "known_hosts")
+	if err := os.WriteFile(known, []byte("dot-pinned-authority ssh-ed25519 "+p.HostKey+"\n"), 0600); err != nil {
+		return zero, err
+	}
+	args, err := p.sshArgs(known)
+	if err != nil {
+		return zero, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 900*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", args...)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	cmd.Stderr = io.Discard
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return zero, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		in.Close()
+		return zero, err
+	}
+	if err := cmd.Start(); err != nil {
+		in.Close()
+		out.Close()
+		return zero, err
+	}
+	data, exchangeErr := exchangeSnapshot(in, out, p, q)
+	if exchangeErr != nil {
+		cancel()
+		in.Close()
+		out.Close()
+	}
+	waitErr := cmd.Wait()
+	if exchangeErr != nil {
+		return zero, exchangeErr
+	}
+	if waitErr != nil {
+		return zero, waitErr
+	}
+	return data, nil
+}
