@@ -59,7 +59,7 @@ func lookupTerminal(ctx context.Context, tx pgx.Tx, s history.Scope, owner, requ
 		out.Digest = &d
 	}
 	if base.Valid {
-		if base.Int64 < 0 {
+		if base.Int64 < 0 || base.Int64 > history.MaxRevisions {
 			return Outcome{}, false, corrupt("terminal base")
 		}
 		b := uint64(base.Int64)
@@ -76,9 +76,22 @@ func lookupTerminal(ctx context.Context, tx pgx.Tx, s history.Scope, owner, requ
 		if seq.Valid || out.Digest == nil && (base.Valid || out.Reason != "RESOLVED") || out.Digest != nil && (out.Reason == "RESOLVED" || uuid(actor) != owner) {
 			return Outcome{}, false, corrupt("rejected terminal shape")
 		}
+		if out.Digest!=nil {
+			switch out.Reason {
+			case "NO_CHANGES","METADATA_ONLY":
+				if !base.Valid{return Outcome{},false,corrupt("missing no-op base")}
+			case "CONFLICT":
+			default:return Outcome{},false,corrupt("unknown bound terminal reason")
+			}
+		}
 		out.Status = "NOT_ACCEPTED"
 	default:
 		return Outcome{}, false, corrupt("terminal outcome")
+	}
+	if base.Valid {
+		var exists bool
+		if e=tx.QueryRow(ctx,"SELECT EXISTS(SELECT 1 FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq=$3)",append(scopeArgs(s),base.Int64)...).Scan(&exists);e!=nil{return Outcome{},false,e}
+		if !exists{return Outcome{},false,corrupt("missing terminal base")}
 	}
 	var rid, tid pgtype.UUID
 	var linkedSeq int64
@@ -241,7 +254,7 @@ func (a Authority) Commit(ctx context.Context, s history.Scope, descriptor, meta
 	// Check fresh result authorization after durable commit/replay. E3 must
 	// again check each bounded wire admission and completion.
 	if e = a.AdmitResult(ctx, s, in.Owner); e != nil {
-		return Outcome{}, e
+		return Outcome{}, disclosureError(e)
 	}
 	return out, nil
 }

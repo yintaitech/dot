@@ -70,7 +70,7 @@ func matchComponent(pattern, value string) bool {
 	p, v := []rune(pattern), []rune(value)
 	i, j, star, mark := 0, 0, -1, 0
 	for j < len(v) {
-		if i < len(p) && (p[i] == '?' || p[i] == v[j]) {
+		if i < len(p) && (p[i] == '?' || p[i] != '*' && p[i] == v[j]) {
 			i++
 			j++
 			continue

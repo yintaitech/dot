@@ -289,6 +289,7 @@ func (in Input) Candidate(base map[string]history.Entry) (map[string]history.Con
 		projected[p] = history.Entry{Content: c}
 	}
 	if e = history.ValidateManifest(projected); e != nil {
+		if errors.Is(e,history.ErrIntegrity){return nil,ErrInvalidInput}
 		return nil, e
 	}
 	return out, nil
