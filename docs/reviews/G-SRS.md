@@ -17,7 +17,7 @@ Decision: PASSED by owner on 2026-12-14. HLD design authorized; no implementatio
 
 ## Recorded scope decision
 
-Q01-A (2026-12-14): the project owner confirmed that initial cross-Strand atomic asset writes are unsupported. BR-T10 now requires explicit rejection without partial effects. Q02 (2026-12-14): the owner assigned external state, cross-Strand business dependencies and shared constraints to applications and approved simplifying Definition and SRS accordingly. General condition transactions and separate control-state management are out of scope; BR-T04/T05 retired. Bead access authorization, atomic version acceptance, durable results and integrity remain required. Q01-B/C/D and Q03–Q07 remain open; candidate baseline and consumer compatibility must still be reviewed. Consumer-specific trust assertions remain the application's responsibility and must be independently revalidated. No G-SRS approval is implied.
+Q01-A (2026-12-14): the project owner confirmed that initial cross-Strand atomic asset writes are unsupported. BR-T10 now requires explicit rejection without partial effects. Q02 (2026-12-14): the owner assigned external state, cross-Strand business dependencies and shared constraints to applications and approved simplifying Definition and SRS accordingly. General condition transactions and separate control-state management are out of scope; BR-T04/T05 retired. Dot access authorization, atomic version acceptance, durable results and integrity remain required. Q01-B/C/D and Q03–Q07 remain open; candidate baseline and consumer compatibility must still be reviewed. Consumer-specific trust assertions remain the application's responsibility and must be independently revalidated. No G-SRS approval is implied.
 
 Q03 scope clarification: versioned assets only, small and ordinary files, asset-level increment; no dedicated non-versioned storage or huge-file optimization in initial scope. Numeric limits and workload thresholds are deferred from G-SRS. Consumer execution may use a fixed workspace and at most one accepted commit, with separate append-only evidence. Consumer-specific mapping is available; author necessity review started, formal semantic decisions and independent review remain pending; no gate approval.
 
@@ -35,7 +35,7 @@ G-SRS judges independent architecture, reuse across application/Agent refactors,
 
 ## Second-round review and targeted response (2026-12-14)
 
-The supplied independent round-2 review of Bead `71c9a6c` recognizes independent architecture, six concepts and single-Strand scope; R1–R5 closed at design level, R6 satisfied under architecture-first scope. F1 (candidate diff before acceptance with exact frozen-input binding) and F2 (separate result disclosure and active resolution authorization) are the only new findings. V0.7 revises existing requirement IDs and negative oracles; targeted independent re-review remains required. No need to reopen overall architecture or quantitative criteria. Owner semantic decisions and G-SRS approval remain pending; no HLD or implementation authorization.
+The supplied independent round-2 review of Dot `71c9a6c` recognizes independent architecture, six concepts and single-Strand scope; R1–R5 closed at design level, R6 satisfied under architecture-first scope. F1 (candidate diff before acceptance with exact frozen-input binding) and F2 (separate result disclosure and active resolution authorization) are the only new findings. V0.7 revises existing requirement IDs and negative oracles; targeted independent re-review remains required. No need to reopen overall architecture or quantitative criteria. Owner semantic decisions and G-SRS approval remain pending; no HLD or implementation authorization.
 
 ## Exit conditions
 
@@ -49,7 +49,7 @@ No actual implementation, paid test, production access, technology freeze or gat
 
 ## Final owner decision (2026-12-14) — authoritative current status
 
-Owner approved the selected final decision, including the reviewed Definition V1.0, SRS V0.7, remaining semantic Q recommendations, both PR merges and Bead HLD entry. Reviewed Bead SHA: `edc1f87e217601b49d3f3f3efe6e0fad76fb4937`. The earlier pending statements above are historical. Owner accepts the F1/F2 targeted revisions; design-author static recheck is not a separate independent review, and this record does not fabricate one. All 40 Must/AT remain unchanged; test scenarios remain unexecuted. Architecture-first scope, six core concepts, two retired IDs and one authoritative single-Strand commit unchanged. No quantitative gate, formal code, M0, paid experiment, deployment or production authorization. Companion product deferred. HLD must be separately reviewed before implementation.
+Owner approved the selected final decision, including the reviewed Definition V1.0, SRS V0.7, remaining semantic Q recommendations, both PR merges and Dot HLD entry. Reviewed Dot SHA: `edc1f87e217601b49d3f3f3efe6e0fad76fb4937`. The earlier pending statements above are historical. Owner accepts the F1/F2 targeted revisions; design-author static recheck is not a separate independent review, and this record does not fabricate one. All 40 Must/AT remain unchanged; test scenarios remain unexecuted. Architecture-first scope, six core concepts, two retired IDs and one authoritative single-Strand commit unchanged. No quantitative gate, formal code, M0, paid experiment, deployment or production authorization. Companion product deferred. HLD must be separately reviewed before implementation.
 
 ## Subsequent HLD scope-change candidate (not a new approval)
 
@@ -58,3 +58,5 @@ The G-SRS V0.7 approval at e9922c0 remains valid and unchanged. PR #3 proposes S
 ## Subsequent G-HLD approval (2026-12-14)
 
 Owner approved PR #3 at reviewed SHA `a6f4b1cfbc2eaf5027b8453dea9c485486a21997` and its merge. Definition V1.1 / SRS V0.9 now supersede the approved V1.0 / V0.7 initial scope; prior approval remains historical. G-HLD PASSED. No new engineering evidence or implementation authorization; consumer deferrals remain tracked.
+
+Naming note (2026-12-14): the project formerly named Bead is now Dot. Historical gate approvals and their exact reviewed SHAs remain unchanged; nomenclature in this current copy follows the new name. Original review text remains in the pinned historical commits.

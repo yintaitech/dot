@@ -1,4 +1,4 @@
-# Bead · Reference Use Cases
+# Dot · Reference Use Cases
 
 These are illustrative, synthetic validation scenarios, not product restrictions or existing integrations. The primary audience is agent, harness and continual-learning system developers.
 
@@ -12,8 +12,8 @@ Acceptance should demonstrate a minimal current-state-only application integrati
 
 | Scenario | Capabilities | Representative negative tests |
 |---|---|---|
-| Long-lived application state | Multiple independent Strands; atomic multi-asset updates within one Strand; automatic baseline and Bead access checks | Stale revision; Bead permission revocation races with commit; duplicate request; lost reply and result lookup |
+| Long-lived application state | Multiple independent Strands; atomic multi-asset updates within one Strand; automatic baseline and Dot access checks | Stale revision; Dot permission revocation races with commit; duplicate request; lost reply and result lookup |
 | Agent memory | Revisions of knowledge, exact evidence references, independently evolving memory Strands | Stale references, competing revisions, loss of history after archival |
 | Knowledge collections | Content reuse, immutable snapshots, incremental checkout, diff | Interrupted transfer, stale cache, unauthorized digest lookup, historical deletion markers |
 
-Each scenario must be expressed using the same generic storage primitives. Application-specific semantics, external state coordination and shared business constraints remain with the application; control information may be stored as ordinary assets without Bead interpreting it. Detailed fixtures and test acceptance criteria belong to the requirements and verification stages.
+Each scenario must be expressed using the same generic storage primitives. Application-specific semantics, external state coordination and shared business constraints remain with the application; control information may be stored as ordinary assets without Dot interpreting it. Detailed fixtures and test acceptance criteria belong to the requirements and verification stages.

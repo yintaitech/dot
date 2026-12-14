@@ -1,16 +1,16 @@
-# Bead · FAQ
+# Dot · FAQ
 
-## Is Bead a database?
+## Is Dot a database?
 
-No. Bead aims to provide transactional version control for persistent state on top of a mature transactional storage engine. It is not a general-purpose database replacement.
+No. Dot aims to provide transactional version control for persistent state on top of a mature transactional storage engine. It is not a general-purpose database replacement.
 
-## Is Bead compatible with Git?
+## Is Dot compatible with Git?
 
-Git is widely used for source-code version control; Bead is designed for versioned asset management for AI, with agents as its primary initial use case. Both can serve broader use cases. Git protocol compatibility, distributed offline commits, rebase and branch merge are not goals of the initial design. Bead targets independent Strands and authoritative atomic multi-asset commits within one Strand, with automatic baseline revision and access checks. Applications own external state, business authorization, cross-Strand dependencies and shared business constraints. Bead does not offer a general-purpose condition engine.
+Git is widely used for source-code version control; Dot is designed for versioned asset management for AI, with agents as its primary initial use case. Both can serve broader use cases. Git protocol compatibility, distributed offline commits, rebase and branch merge are not goals of the initial design. Dot targets independent Strands and authoritative atomic multi-asset commits within one Strand, with automatic baseline revision and access checks. Applications own external state, business authorization, cross-Strand dependencies and shared business constraints. Dot does not offer a general-purpose condition engine.
 
 ## What is a Strand?
 
-A Strand is an independently evolving group of assets within a Repository, with its own revision history and current revision. It is not a branch of another Strand. The name evokes a string of beads: each accepted change becomes part of a continuous history.
+A Strand is an independently evolving group of assets within a Repository, with its own revision history and current revision. It is not a branch of another Strand. The name expresses continuity: each accepted change connects to the next in an independent history.
 
 ## What is the difference between an Asset Version and a Revision?
 
@@ -22,16 +22,20 @@ A CLI lets humans, scripts and applications interact through a single versioned 
 
 ## Does CLI-only mean there is no server?
 
-No. A CLI can communicate with a trusted remote authority. HD-07 is confirmed: restricted SSH launches the same bead executable in internal serve mode on demand; no permanent Bead daemon or HTTP/RPC service.
+No. A CLI can communicate with a trusted remote authority. HD-07 is confirmed: restricted SSH launches the same dot executable in internal serve mode on demand; no permanent Dot daemon or HTTP/RPC service.
 
 ## Which storage engine is used?
 
 PostgreSQL is the sole initial engine in HLD V0.2, with asset bytes and metadata in the same transactional database. Review accepts the direction; concrete schema and implementation verification remain later work.
 
-## Is Bead available for production use?
+## Is Dot available for production use?
 
-Not yet. Bead is in design; there is no released implementation or verified production guarantee.
+Not yet. Dot is in design; there is no released implementation or verified production guarantee.
 
 ## How does the initial CLI recognize changes?
 
-The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible staging area, add/rm commands or selective commit. Optional .beadignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
+The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible staging area, add/rm commands or selective commit. Optional .dotignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
+
+## Does the `dot` command conflict with Graphviz?
+
+Yes, Graphviz also provides an executable named `dot`. The intended product CLI remains `dot`. Installation must avoid silently replacing an existing executable; a dedicated install directory, controlled runtime PATH or explicit executable path can distinguish the programs. DD will specify detection and deployment guidance. No released executable exists yet.
