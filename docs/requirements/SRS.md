@@ -1,8 +1,8 @@
 # Bead · System Requirements Specification
 
-Version: V0.2 — Draft for review
+Version: V0.3 — Draft for review
 Status: Requirements candidate, not approved or implemented.
-Definition source: [Definition V1.0 review candidate](../../DEFINITION.md) and [Roadmap V0.8 review candidate](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Revised together with the SRS, not yet frozen.
+Definition source: [Definition V1.0 review candidate](../../DEFINITION.md) and [Roadmap V0.9 review candidate](../ROADMAP.md) in this PR; previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. Revised together with the SRS, not yet frozen.
 
 ## 1. Purpose and boundaries
 
@@ -33,7 +33,7 @@ Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁�
 | BR-M03 | Must | §4; §5.1 | **独立资产版本**：已接受的 Asset Version 具有精确身份与不可变内容；实际版本化变化生成新版本，未变化资产沿用原版本；版本身份不是内容摘要。 | AT-M03：A/B 初始 V1，修改 A 后 A 为新版本且 B 沿用 V1；读取旧 A 返回原字节。 |
 | BR-M04 | Must | §4; §5.1 | **Strand Revision**：每次接受改变 Strand 状态的事务产生对应 Revision；Revision 确定完整逻辑资产集合及对应版本；不强制复制全部内容。 | AT-M04：连续三次事务后逐一重建三个状态，与独立预期一致；拒绝事务不推进。 |
 | BR-M05 | Must | §3; §5.1 | **逻辑删除与历史**：支持新增、修改、逻辑删除；删除后当前视图不再把资产作为活跃项，获授权历史读取仍能定位此前版本；治理性物理删除另行定义，不能伪造历史。 | AT-M05：删除后当前列表不含该活跃项，旧 Revision 中仍可读取；普通写权限不能修改过去。 |
-| BR-M06 | Must | §3; §5.6 | **统一内容管理**：结构化数据、文本、一般文件和大二进制使用同一身份、版本、访问及事务契约；Bead 不解释业务语义；在声明支持范围内保留准确内容。 | AT-M06：单次事务提交 JSON、Markdown、二进制；下载逐字节比较；任何一个不可接受则整组不接受。 |
+| BR-M06 | Must | §3; §5.6 | **统一内容管理**：支持范围内需版本化的结构化数据、文本、一般文件与二进制内容使用同一身份、版本、访问及事务契约；不提供独立不可变或非版本化资产存储；Bead 不解释业务语义；在声明支持范围内保留准确内容。 | AT-M06：单次事务提交 JSON、Markdown、二进制；下载逐字节比较；任何一个不可接受则整组不接受。 |
 | BR-M07 | Must | §3; §4; §9 | **最小核心模型**：产品以六个核心概念表达；内容、变化、快照、引用、原子事务、结果与完整性均为能力，不要求使用者管理相应独立对象；不要求业务模型或历史表重构。 | AT-M07：同一 CLI/原语支持三个场景，无新增领域专用核心类型；对照当前状态应用集成。 |
 
 ### H · 读取、历史与引用
@@ -65,9 +65,9 @@ Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁�
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-W01 | Must | §3; §5.5 | **普通文件工作方式**：可获取固定基准的本地工作视图，用普通工具读取与修改，离线候选不属于历史；可识别基准、变更范围和未接受候选。 | AT-W01：从 R1 编辑 A、删除 B、添加 C；不连接权威时无正式变化；候选与基准可辨认。 |
-| BR-W02 | Must | §5.5 | **增量获取与提交**：支持首次必要完整物化和后续按需、增量传输；优先只传缺少或改变的内容，授权范围内复用；增量不得牺牲完整历史和原子性。 | AT-W02：大量未变资产中只更新一项；核对传输量不随未变内容线性重复，重建状态与全量基准相同。 |
-| BR-W03 | Must | §5.5; §5.6 | **中断与大内容**：内容传输可以分阶段；上传完成不等于接受；中断、资源超限、缺失内容或校验失败不得留下可见半提交；未接受内容按授权隔离。 | AT-W03：文本和大文件混合提交，分别中断上传及接受；验证历史、候选及授权隔离。 |
+| BR-W01 | Must | §3; §5.5 | **普通文件工作方式**：可初始化或增量更新本地工作视图至选定权威 Revision 并固定基准，用普通工具读取与修改，离线候选不属于历史；可识别基准、变更范围和未接受候选。 | AT-W01：从 R1 编辑 A、删除 B、添加 C；不连接权威时无正式变化；候选与基准可辨认。 |
+| BR-W02 | Must | §5.5 | **增量获取与提交**：支持首次必要完整物化和后续按需、增量传输；首期以资产为粒度，优先只传缺少或改变的资产内容，授权范围内复用；不强制文件内增量或分块级去重；增量不得牺牲完整历史和原子性。 | AT-W02：大量未变资产中只更新一项；核对传输量不随未变内容线性重复，重建状态与全量基准相同。 |
+| BR-W03 | Must | §5.5; §5.6 | **传输中断与普通文件**：支持范围内的文件可流式传输；内容传输可以分阶段；上传完成不等于接受；中断、资源超限、缺失内容或校验失败不得留下可见半提交；未接受内容按授权隔离。 | AT-W03：文本与普通二进制文件混合提交，分别中断上传及接受；验证历史、候选及授权隔离。 |
 | BR-W04 | Must | §5.5 | **候选保护与刷新**：明确拒绝后保留候选；获取更新不得静默覆盖候选或改变已固定工作视图；未知结果先查询；候选选择和冲突处理交互由设计明确。 | AT-W04：构造本地未提交修改，拒绝/刷新后验证原内容仍可恢复；旧快照不被静默换版。 |
 
 ### A · 权限与接口
@@ -106,7 +106,7 @@ Must = 首期候选强制要求，尚待 G-SRS 批准；Review = 需 G-SRS 裁�
 | Workload | Proposed synthetic input | Measure |
 |---|---|---|
 | W1 correctness | 2 repositories × 3 strands; 20 assets/strand; 10 accepted revisions; text/JSON/binary and deletions | 100% exact state/bytes; 0 partial, unauthorized or duplicate accepted changes |
-| W2 large-file mixed transaction | 1 KiB, 1 MiB, 100 MiB, 1 GiB synthetic assets; interrupted transfer and mixed commit | exact bytes, resource peak, throughput, failure isolation, candidate retention; supported max pending approval |
+| W2 mixed ordinary files | candidate 1 KiB, 64 KiB, 1 MiB, 16 MiB synthetic assets; interrupted transfer and mixed commit | exact bytes, resource peak, throughput, failure isolation, candidate retention; sizes illustrative, supported max pending approval |
 | W3 history and incremental | 100 strands; selected strand 10,000 current assets and 1,000 revisions; bounded pages of 100; change one asset | p50/p95 reads/commit, page completeness, network and storage growth; no repeated unchanged content transfer beyond protocol overhead |
 | W4 concurrent and recovery | 1/4/16 simultaneous clients, independent and same-Strand competing writes, lost replies, restart and backup/restore | outcomes vs oracle, conflict rate, p95, recovery time and recovery point, no illegal acceptance |
 | W5 integration | Three reference scenarios, same core contract; compare current-state-only baseline with Bead-backed adapter | LOC, CLI calls, persistent app-owned history/state, failure paths and historical retrieval time; zero bespoke version tables or second authority required |
@@ -119,7 +119,7 @@ Performance, supported sizes and operational resource caps remain open quantitat
 |---|---|---|
 | Q01 | Q01-A：首期跨 Strand 资产原子写入暂不支持（已确认）；Q01-B：Strand 级冲突检测为候选，待确认；Q01-C/D：no-op 与纯元数据提交语义待裁决。独立控制状态已移出范围，不再需要单独版本语义 | Consumer scenarios and precise positive/negative oracle; validate compatibility of the confirmed scope at G-SRS |
 | Q02 | 已裁决：外部状态、跨 Strand 依赖和共享业务约束由应用负责；首期不提供通用条件事务或独立控制状态。 | G-SRS 核对消费者兼容性及应用保留责任；不得把未满足的业务断言视为已由 Bead 保证 |
-| Q03 | Supported asset types/sizes, retention, maximum transaction and query scope; safe logical deletion/governance | Workload and data lifecycle evidence |
+| Q03 | Supported versioned asset sizes, retention, maximum transaction and query scope; safe logical deletion/governance. Initial scope: small/ordinary files, asset-level increment; huge-file optimization deferred. Internal size threshold and storage layout remain HLD decisions. | Workload and data lifecycle evidence |
 | Q04 | Exact read, pagination/continuation, in-flight revocation and result disclosure semantics | Read-only consumer and security review |
 | Q05 | Throughput, latency, resource, recovery, integration-cost and long-term growth targets | Fixed workloads and intended deployment envelope |
 | Q06 | Acceptance proof/trust scope, recovery-point semantics, idempotency retention and unknown-resolution contract | Failure and threat scenarios; no mandatory standalone objects |
@@ -130,5 +130,7 @@ Performance, supported sizes and operational resource caps remain open quantitat
 Q01-A · 2026-12-14：负责人确认首期暂不支持跨 Strand 资产原子写入。BR-T10 改为明确的首期限制与拒绝验收要求。Q01-B/C/D 尚待确认。
 
 Q02 · 2026-12-14：负责人明确外部状态和跨 Strand 共享约束由应用负责，批准同步精简 Definition 与 SRS。BR-T03 收敛为自动版本及 Bead 权限检查，BR-T04（共享约束）、BR-T05（独立相关状态原子性）退役，BR-T09/T10 明确边界。原 BR-T04/T05 及 AT-T04/T05 不再是首期需求/验收编号，保留历史追溯且不得复用。仅应用资产内容变化由 Bead 版本化；空提交与纯元数据的正式语义仍待 Q01 裁决。若消费者原有断言超出新边界，应由消费者设计解决并单独回归验证，不自动扩大 Bead 范围。
+
+Q03 scope clarification · 2026-12-14: versioned assets only; no dedicated immutable append or mutable asset store. Prioritize many small assets and ordinary files, asset-level incremental transfer, ordinary transfer interruption safety and one authoritative commit after local edits. No initial GB-scale mandate, file-internal delta, chunk deduplication or chunk-resume requirement. Exact capacity and thresholds remain open. A representative consumer uses one fixed workspace and at most one accepted commit per execution; separate append-only evidence and operational state are application responsibilities. This does not prescribe an execution lifecycle for Bead or settle generic no-op/metadata-only semantics.
 
 G-SRS requires fixed source and candidate SHAs, review of all candidate requirements, closure of blocking Q decisions and coverage gaps, independent review, explicit consumer conclusions and owner approval. No HLD advance while open. A consumer implementation is not a gate prerequisite. See [reference scenarios](reference-scenarios.md), [traceability](traceability.md) and [gate status](../reviews/G-SRS.md).
