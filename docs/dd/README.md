@@ -9,7 +9,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
 | DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.4 frozen — targeted re-review passed |
-| DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.2 under review |
+| DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.3 targeted joint re-review |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
 
@@ -58,3 +58,7 @@ Owner confirmed PR #8 re-review passed and authorized freezing DD-02 V0.4 at `62
 ## DD-03 V0.2 re-pinning (2026-12-14)
 
 DD-03 PR #7 V0.2 preserves the existing local workspace design and aligns with the approved DD-02 V0.4 merged at `eadcd7c5ae99c2fa0d4570ac28dfc7e1d462b3e7`. Upstream dependency satisfied; DD-03 independent review remains open. No implementation or executed acceptance.
+
+## DD-03 V0.3 targeted joint review response (2026-12-14)
+
+P1-01 durable ignore-expansion carryover across base publication; P2-01 exclusive-lock restart durability barrier before dependent mutation/send/cleanup; P2-02 root .dotignore absent or legal regular file only, prohibited descendant paths also rejected in history validation. DD-01/02 unchanged. Consumer joint acceptance condition retained. Pending targeted joint re-review; no executed engineering tests.
