@@ -109,6 +109,11 @@ func (b *baseRef) valid() bool {
 
 // stateRecord is a canonical internal record. Artifact refs are opaque
 // until the relevant phase coordinator verifies their exact bytes.
+type checkoutProgress struct {
+	Cursor string     `json:"cursor"`
+	Dirs   []diskRoot `json:"directories"`
+}
+
 type stateRecord struct {
 	Version     int          `json:"version"`
 	Workspace   string       `json:"workspace_uuid"`
@@ -127,10 +132,22 @@ type stateRecord struct {
 	Disposition *artifactRef `json:"disposition"`
 	Rejected    *artifactRef `json:"rejected"`
 	Carry       []string     `json:"carry"`
-	Deferred    *artifactRef `json:"deferred"`
+	Deferred    *artifactRef      `json:"deferred"`
+	Checkout    *checkoutProgress `json:"checkout"`
 }
 
 func (s stateRecord) valid() bool {
+	if s.Checkout != nil {
+		n, ok := parseDecimal(s.Checkout.Cursor)
+		if s.Phase != "MATERIALIZING" || s.Base != nil || !ok || n > history.MaxEntries || s.Checkout.Dirs == nil || uint64(len(s.Checkout.Dirs)) > n {
+			return false
+		}
+		for _, dir := range s.Checkout.Dirs {
+			if !dir.valid() {
+				return false
+			}
+		}
+	}
 	if s.Version != 1 || !validUUID(s.Workspace) || !validAbsolute(s.RootPath) || !s.Root.valid() ||
 		!validUUID(s.Repository) || !validUUID(s.Strand) || !validUUID(s.Principal) ||
 		!validBinding(s.Authority) || s.Profile == "" || len(s.Profile) > 1024 ||
