@@ -141,7 +141,7 @@ Initial joint review is with the reference application and independent reviewers
 
 G-SRS requires fixed source and candidate SHAs, review of all candidate requirements, closure of blocking Q decisions and coverage gaps, independent review, explicit consumer conclusions and owner approval. No HLD advance while open. A consumer implementation is not a gate prerequisite. See [reference scenarios](reference-scenarios.md), [traceability](traceability.md) and [gate status](../reviews/G-SRS.md).
 
-## 6. Decision and acceptance proposal (not approved)
+## 6. Historical V0.5 decision and acceptance proposal
 
 Historical predecessor V0.4: `11ddc7889c1096d81be0ec444d6ca39d7e272023`. Q01-A/Q02 previously approved, unchanged. All remaining semantic decisions below are candidates; no engineering evidence or authorization. If prior candidate language is less precise, this section supplies the proposed interpretation.
 
@@ -166,7 +166,7 @@ Use H04/H07/A01–A03 and A06 as revised: fixed view conditional on continuing a
 ### Q07
 Freeze only after independent re-review of revised R1–R6, owner approval of the semantic scope and exact baseline, and recorded consumer conclusion. Verify 40 unique Must/AT, two retired IDs, consumer traceability and negative fixtures. No HLD, M0, implementation or paid experiment authorized by candidate.
 
-## 7. Targeted second-round review response (2026-12-14)
+## 7. Historical G-SRS targeted second-round review response (2026-12-14)
 
 Review input: SRS V0.6 at `71c9a6cdfc022aebadddfe5842cbddb499cb317f`. The supplied second-round review recognizes the independent architecture, six concepts, single-Strand scope and consumer direction; R1–R5 closed at design level and R6 satisfied under architecture-first scope. F1/F2 are the only new findings in that review. This revision is a design-author response, not a new independent approval.
 
@@ -181,7 +181,7 @@ The owner explicitly approved the selected final decision: Definition V1.0 and S
 
 Q01-A/B/C/D: single Strand, whole-Strand baseline conflict, valid no-change terminal zero acceptance, metadata-only no version advance. Q02: application owns domain constraints and external effects. Q03: ordinary versioned assets, asset-level increments, complete trusted workspace for inferred deletions, partial selection explicit, logical deletion/history; no fixed numerical envelope. Q04: fixed read scope and continuing authorization; disclosure and state-changing resolution permissions separated. Q05: independent reusable architecture, not quantitative gate. Q06: durable acceptance and safe resolution/recovery semantics, not numerical timing. Q07: this owner decision freezes the reviewed baseline. R1–F2 safety and pre-commit exact frozen candidate diff/binding preserved. No HLD technology decision is pre-approved; no formal implementation, M0, paid experiment or production deployment authorized. Companion product deferred.
 
-## 9. V0.8 scope-change candidate (HLD second-round review)
+## 9. Historical V0.8 scope-change proposal (superseded where changed by §10)
 
 Proposed against approved V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2`. Scope proposal is **not a new approved G-SRS baseline**. HD-07 SSH on-demand execution confirmed by owner. The review requests complete Strand workspaces, asset-level incremental bytes, Strand data authorization, CLI-only history, no application backend/paging/partial projection/asset ACL. PostgreSQL sole candidate architecture in HLD. All original requirement IDs preserved; 39 Must candidates, H07 Deferred (original AT retained), T04/T05 Retired. H01/H04/H06/W01/W02/W04/A01–A03 scoped revisions, W04 additionally durable local pending and update recovery; all other Must rows unchanged. F1 exact reviewed candidate and F2 independent resolve authorization remain. No numerical capacity/ROI targets. Review and approve scope delta before G-HLD closes; consumers must record any deferred backend requirements and cannot claim integration readiness. Prior approval and original assertions remain accessible at the frozen SHA. See [scope-change record](../hld/scope-change.md). No implementation authorization.
 
