@@ -32,13 +32,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false golang:1.26.11-bookworm sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
       - name: Independent Python oracle
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim sh -ec 'python --version; python tests/oracle/golden.py; python -m unittest discover -s tests/oracle -v'
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 sh -ec 'python --version; python tests/oracle/golden.py; python -m unittest discover -s tests/oracle -v'
       - name: Disposable PostgreSQL 17 schema and grants
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           name="dot-e0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
-          docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm
+          docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
           for i in $(seq 1 60); do
             if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
             sleep 1
@@ -61,6 +61,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for image in golang:1.26.11-bookworm python:3.12-slim postgres:17.12-bookworm; do
+          for image in golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7; do
             docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$image" || true
           done
