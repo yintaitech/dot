@@ -1,7 +1,7 @@
 # Bead · System Definition
 
-Version: V1.0 — Review candidate
-Status: 系统定义评审候选；描述目标能力，不代表已有可用实现。
+Version: V1.0 — Approved requirements baseline
+Status: G-SRS 已批准，正式需求基线（2026-12-14）；描述目标能力，不代表已有可用实现。
 
 ## 1. Mission
 
