@@ -1,6 +1,6 @@
 # Bead · Development Roadmap
 
-Version: V0.10 — Review candidate
+Version: V0.10 — Approved direction (G-SRS passed)
 
 Bead is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
 
@@ -61,3 +61,7 @@ Verify exact historical references and snapshots; atomic effects and independent
 Release requires a documented CLI and protocol compatibility contract, verified build and installation instructions, security and recovery guidance, known limitations, and reproducible acceptance evidence. Integration should depend on verified capabilities rather than predicted ones. Changes to contracts are reviewed and versioned; no claim of production readiness before applicable acceptance.
 
 See [system definition](../DEFINITION.md), [use cases](USE_CASES.md), and [FAQ](FAQ.md).
+
+## G-SRS owner decision (2026-12-14)
+
+Definition V1.0 and SRS V0.7 approved; enter HLD design only. No implementation, paid testing or production authorization. Numeric capacity, performance and cost targets are not architecture gate conditions. Prior pending language is historical.
