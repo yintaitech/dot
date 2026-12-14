@@ -1,9 +1,9 @@
 # G-HLD · Review and traceability
 
-Version: V0.3 — OPEN
-Approved requirement baseline: `e9922c02058adfc086f304a45b44e24c2a65e9f2` · Definition V1.0 / SRS V0.7.
+Version: V1.0 — PASSED
+Approved design: Definition V1.1 / SRS V0.9 / HLD V0.3. Reviewed SHA `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`. Prior baseline `e9922c02058adfc086f304a45b44e24c2a65e9f2` · Definition V1.0 / SRS V0.7 retained for history.
 
-[HLD V0.3](HLD.md) and SRS V0.9 are design/scope-change candidates. Original 40 IDs tracked: 39 initial Must candidates, H07 deferred; no implementation evidence. BR-T04/T05 remain retired. The matrix preserves the approved acceptance assertions by reference; detailed design must refine each into deterministic tests, not replace them. No capacity/performance/ROI gate.
+[HLD V0.3](HLD.md) and SRS V0.9 are owner-approved design baselines. Original 40 IDs tracked: 39 initial Must, H07 deferred; no implementation evidence. BR-T04/T05 remain retired. The matrix preserves the approved acceptance assertions by reference; detailed design must refine each into deterministic tests, not replace them. No capacity/performance/ROI gate.
 
 | SRS requirement | HLD candidate coverage |
 |---|---|
@@ -58,4 +58,8 @@ Input: HLD V0.2 `e6920d45b8d239d5f35eb8cca8153d9fb4f079bc`. HD-01–07 accepted;
 
 ## Evidence
 
-39 initial Must IDs mapped + one deferred H07, two retired IDs unchanged. Design only; no independent re-review or engineering test. G-HLD OPEN / NOT PASSED.
+39 initial Must IDs mapped + one deferred H07, two retired IDs unchanged. Design only; no independent re-review or engineering test. G-HLD PASSED by owner on 2026-12-14.
+
+## Final owner decision (2026-12-14)
+
+Owner explicitly approved PR #3 review and merge at `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`. This closes G-HLD, including the recorded scope delta, HD-01–08, F3-01/F3-02, three roles and ignore expansion. Prior pending language is historical. No separate independent review report beyond supplied reviews fabricated; no engineering tests executed. Definition V1.1, SRS V0.9, HLD V0.3 and Roadmap V0.11 frozen. DD may be planned from this baseline; no coding/M0/paid experiment/production or consumer storage DD authorization. Rename in separate PR, not part of the approved technical delta.
