@@ -41,7 +41,7 @@ func readyFixture(path string, id RootIdentity) (stateRecord, []byte) {
 		Version: 1, Workspace: testUUID(10), RootPath: path, Root: rootRecord(id),
 		Repository: m.Repository, Strand: m.Strand, Principal: testUUID(3),
 		Authority: "v1:" + testUUID(11) + ":" + testUUID(12) + ":" + strings.Repeat("a", 64),
-		Profile: "fixture", Phase: "READY", Carry: []string{},
+		Profile:   "fixture", Phase: "READY", Carry: []string{},
 		Base: &baseRef{Generation: artifactRef{testUUID(13), digestText(raw)}, Revision: m.Revision,
 			Sequence: m.Sequence, Count: "1", ManifestDigest: hex.EncodeToString(d[:])},
 	}, raw
