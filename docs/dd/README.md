@@ -9,7 +9,7 @@ Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a6
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.3 frozen — P1-01/P1-02/P1-03 closed |
 | DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.3 frozen — targeted review passed |
-| DD-03 | [Complete workspace and local recovery](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.1 review candidate |
+| DD-03 | [Complete workspace and local recovery](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.2 conditional alignment — awaits DD-02 V0.4 PR #8 |
 | DD-04 | Integrity, backup/reopen and deployment: PostgreSQL configuration, authority fencing, recovery material and operational/security procedure | DD-01/02/03 | Planned |
 | DD-05 | Deterministic acceptance and PoC plan: 39 Must oracles, independent expected results, concurrency/fault injection, support bounds, reference scenarios, language/build and implementation slicing | DD-01–04 | Planned |
 
@@ -48,3 +48,7 @@ Owner confirmed PR #6 review passed and authorized freezing DD-02 V0.3 at `fd32c
 ## DD-03 started (2026-12-14)
 
 DD-02 V0.3 frozen and merged at `ba1c8033d72632cab5814c4e010103550835d7ca`. DD-03 V0.1 proposes D03-01–07: protected workspace state, canonical paths and ignore rules, exact candidate validation views, durable state/journal, crash-safe materialization and original-key recovery. No new public flags or commands, no local DB; DD-01/02 frozen. DD-04/05 remain downstream; no implementation or engineering acceptance authorized.
+
+## DD-03 V0.2 alignment (2026-12-14)
+
+Independent freeze and final input binding are implemented here only as a conditional design dependency on DD-02 V0.4 PR #8. No new local recovery architecture; no implementation. Re-pin to the approved merged DD-02 baseline before freezing DD-03.
