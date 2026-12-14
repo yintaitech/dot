@@ -101,3 +101,5 @@ R1–R5 design closure and R6 satisfaction under architecture-first scope record
 ## Initial CLI scope delta
 
 39 Must candidates + 1 Deferred (H07) + 2 previously Retired (T04/T05). H07 in historical consumer mappings denotes deferred capability, not satisfied. H01/H04/H06/W01/W02/W04/A01–A03 narrowed or clarified; no ID reused. HLD R1/R2: W01/W04/T07/T08/I02, S1/S2 local pending/update/finalization; R3: H04/A01–A03/A06, S3 bounded stream. Full current/old assertion disposition in [scope-change](../hld/scope-change.md); no consumer backend readiness or executed coverage claimed.
+
+Owner clarification: W01/H06/W04 and the whole-workspace ignore oracle cover automatic all-effective-change commit, no stage/add/rm/selective commit, ignore rules and collision-safe update. No new active ID; root rule-file versioning and untracked-only semantics are candidate details.
