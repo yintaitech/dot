@@ -1,6 +1,6 @@
 # Bead · Reference Scenarios
 
-Version: V0.6 — Architecture and contract candidate
+Version: V0.7 — Targeted contract revision candidate
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Bead query alone. Each case uses the same six core concepts.
 
 ## S1 · Long-lived application state
@@ -59,3 +59,10 @@ Use fixed seed and independent fixture manifest of identities, byte digests, ver
 ## W5 · Reusable infrastructure
 
 Review all three scenarios using the same core contract. The application can change domain structures, asset kinds or optional provenance without redesigning the history/acceptance mechanism. No bespoke application history table, second acceptance authority, full manifest or per-asset remote CLI loop on the ordinary path. Later implementation validates the contract through the scenarios and their fault cases; A/B/C comparative implementation, maintenance cost and numeric targets are optional future studies, not a G-SRS prerequisite.
+
+## Second-round targeted negative oracles
+
+- F1 (H06/W01/W04/T02): from fixed R1 with A/B/D, edit A, delete B, add C, preserve D; freeze and inspect actual selected diff including baseline, coverage, selection, old identity/version and exact candidate bytes or binding. Preview creates no accepted history. The accepted change set must exactly match the reviewed frozen input. Test candidate content, path, selection, metadata/evidence changed after review; old binding rejects changed input, fresh review can submit. Test stale baseline and revoked authorization, partial projection with hidden asset and failed scan: no unreviewed acceptance or disclosure, no inferred deletion outside trusted complete coverage. New asset has no accepted version before commit. No remote prepare transaction needed.
+- F2 (T08/A01/A03): delayed K, read-only subject queries and attempts active resolution; query and denied attempt do not change K, later authorized K can accept. Repeat with authorized scoped resolver, racing K: either original acceptance or irreversible non-acceptance; accepted result cannot be undone. Revoke resolution authorization before effective operation, test wrong scope and spoofed identity: no terminal effect. Result disclosure separately checked. Query remains read-only even for administrator.
+
+These are unexecuted contract oracles for targeted re-review, not engineering results.
