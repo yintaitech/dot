@@ -75,7 +75,7 @@ func head(ctx context.Context, tx pgx.Tx, s history.Scope) (Pin, error) {
 func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) ([]history.Revision, error) {
 	args := append(scopeArgs(s), int64(lo), int64(hi))
 	rows, e := tx.Query(ctx, `SELECT r.seq,r.revision_id,r.base_seq,r.transaction_id,r.owner_principal_id,r.request_id,CASE WHEN octet_length(r.metadata)<=36928 THEN r.metadata ELSE NULL END,octet_length(r.metadata),r.change_count,r.change_digest,
- q.outcome,q.base_seq,q.accepted_seq,q.input_digest,q.decided_by,
+ q.outcome,q.base_seq,q.accepted_seq,q.input_digest,q.decided_by,q.reason,
  p.principal_id
  FROM dot.revisions r
  LEFT JOIN dot.request_results q ON (q.repository_id,q.strand_id,q.owner_principal_id,q.request_id)=(r.repository_id,r.strand_id,r.owner_principal_id,r.request_id)
@@ -92,8 +92,9 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 		var base, qbase, qseq pgtype.Int8
 		var metadataLength pgtype.Int4
 		var outcome pgtype.Int2
+		var reason pgtype.Text
 		var metadata, commitment, input []byte
-		if e = rows.Scan(&seq, &rid, &base, &tid, &owner, &req, &metadata, &metadataLength, &count, &commitment, &outcome, &qbase, &qseq, &input, &actor, &principal); e != nil {
+		if e = rows.Scan(&seq, &rid, &base, &tid, &owner, &req, &metadata, &metadataLength, &count, &commitment, &outcome, &qbase, &qseq, &input, &actor, &reason, &principal); e != nil {
 			return nil, e
 		}
 		if metadataLength.Valid && (metadataLength.Int32 > 36928 || int(metadataLength.Int32) != len(metadata) || metadata == nil) {
@@ -108,12 +109,15 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 		}
 		rev := history.Revision{ID: uuid(rid), Sequence: uint64(seq), Count: uint64(count), Digest: d}
 		if seq == 0 {
-			if base.Valid || tid.Valid || owner.Valid || req.Valid || metadata != nil || outcome.Valid || qbase.Valid || qseq.Valid || input != nil || actor.Valid || principal.Valid {
+			if base.Valid || tid.Valid || owner.Valid || req.Valid || metadata != nil || outcome.Valid || qbase.Valid || qseq.Valid || input != nil || actor.Valid || reason.Valid || principal.Valid {
 				return nil, corrupt("genesis header")
 			}
 		} else {
-			if !base.Valid || base.Int64 != seq-1 || !tid.Valid || !owner.Valid || !req.Valid || !principal.Valid || !outcome.Valid || outcome.Int16 != 1 || !qbase.Valid || qbase.Int64 != base.Int64 || !qseq.Valid || qseq.Int64 != seq || !actor.Valid || actor.Bytes != owner.Bytes {
+			if !base.Valid || base.Int64 != seq-1 || !tid.Valid || !owner.Valid || !req.Valid || !principal.Valid || !outcome.Valid || outcome.Int16 != 1 || !qbase.Valid || qbase.Int64 != base.Int64 || !qseq.Valid || qseq.Int64 != seq || !actor.Valid || actor.Bytes != owner.Bytes || !reason.Valid || reason.String != "ACCEPTED" {
 				return nil, corrupt("accepted result association")
+			}
+			if validateMetadata(metadata, true) != nil {
+				return nil, corrupt("accepted metadata grammar")
 			}
 			bindingDigest, e := sha(input)
 			if e != nil {
@@ -376,37 +380,39 @@ func (r Reader) ReadVersion(ctx context.Context, s history.Scope, id history.UUI
 // Verify checks the complete current history and every referenced historical
 // content blob. Ordinary structural reads do not hash unused old bytes.
 func (r Reader) Verify(ctx context.Context, s history.Scope) error {
-	return r.read(ctx, func(tx pgx.Tx) error {
-		p, e := head(ctx, tx, s)
-		if e != nil {
-			return e
-		}
-		v, _, e := load(ctx, tx, s, p, nil)
-		if e != nil {
-			return e
-		}
-		var revisionMax int64
-		var allAssets, allVersions, allAccepted, allContents int64
-		e = tx.QueryRow(ctx, `SELECT
+	return r.read(ctx, func(tx pgx.Tx) error { return verifyScope(ctx, tx, s) })
+}
+
+func verifyScope(ctx context.Context, tx pgx.Tx, s history.Scope) error {
+	p, e := head(ctx, tx, s)
+	if e != nil {
+		return e
+	}
+	v, _, e := load(ctx, tx, s, p, nil)
+	if e != nil {
+		return e
+	}
+	var revisionMax int64
+	var allAssets, allVersions, allAccepted, allContents int64
+	e = tx.QueryRow(ctx, `SELECT
  (SELECT max(seq) FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2),
  (SELECT count(*) FROM dot.assets WHERE repository_id=$1 AND strand_id=$2),
  (SELECT count(*) FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2),
  (SELECT count(*) FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND outcome=1),
  (SELECT count(*) FROM dot.contents WHERE repository_id=$1 AND strand_id=$2)`, scopeArgs(s)...).Scan(&revisionMax, &allAssets, &allVersions, &allAccepted, &allContents)
-		if e != nil {
+	if e != nil {
+		return e
+	}
+	refs := v.Contents()
+	if revisionMax != int64(p.Sequence) || allAssets != int64(v.AssetCount()) || allVersions != int64(v.TransitionCount()) || allAccepted != int64(p.Sequence) || allContents != int64(len(refs)) {
+		return corrupt("head or orphan history")
+	}
+	for d, n := range refs {
+		if _, e = readBytes(ctx, tx, s, history.Content{Digest: d, Length: n}); e != nil {
 			return e
 		}
-		refs := v.Contents()
-		if revisionMax != int64(p.Sequence) || allAssets != int64(v.AssetCount()) || allVersions != int64(v.TransitionCount()) || allAccepted != int64(p.Sequence) || allContents != int64(len(refs)) {
-			return corrupt("head or orphan history")
-		}
-		for d, n := range refs {
-			if _, e = readBytes(ctx, tx, s, history.Content{Digest: d, Length: n}); e != nil {
-				return e
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // ReuseContent is a transaction-scoped E1 primitive, not an acceptance API.
