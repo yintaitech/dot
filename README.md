@@ -22,7 +22,7 @@ Bead is designed first for AI agent, agent harness and continual-learning system
 
 - Natural file-based workspaces and a low-friction integration path through a unified `bead` CLI.
 - Repositories for unified asset management, independent Strands for evolving asset groups, and stable asset identities.
-- Unified management of structured data, ordinary files and large binary assets.
+- Unified version control for structured data, text and ordinary files within supported size limits. Unversioned facts, append-only logs and runtime databases remain outside Bead; specialized huge-file optimization is deferred.
 - Atomic multi-asset commits within one Strand, with automatic baseline revision, access and integrity checks.
 - Immutable, traceable accepted history and precise historical references.
 - Consistent snapshots, change queries and incremental storage and transfer.
