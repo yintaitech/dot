@@ -19,19 +19,28 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        id: checkout
         with:
           persist-credentials: false
+      - name: Record source provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          git log -1 --format='checked_out_commit=%H tree=%T'
+          printf 'github_sha=%s\n' "$GITHUB_SHA"
       - name: Go toolchain and golden vectors
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e GOTOOLCHAIN=local golang:1.26.11-bookworm sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false golang:1.26.11-bookworm sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version'
       - name: Independent Python oracle
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim sh -ec 'python --version; python tests/oracle/golden.py; python -m unittest discover -s tests/oracle -v'
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim sh -ec 'python --version; python tests/oracle/golden.py; python -m unittest discover -s tests/oracle -v'
       - name: Disposable PostgreSQL 17 schema and grants
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
