@@ -74,3 +74,7 @@ These are unexecuted contract oracles for targeted re-review, not engineering re
 - R3: for checkout/show/log/diff, revoke between batches, including current-only R1 turning historical; no new batch authorized after effective revoke, already admitted/in-flight bytes recorded. No complete success marker on interrupted/denied stream; checkout does not publish partial workspace. History grant allows fixed R1 to finish. Verify proposed maximum batch and no preauthorized unbounded queue; no pagination/cursor requirement.
 
 H07/AT-H07 deferred in V0.8 candidate; original fixtures retained at approved V0.7 SHA. These are design oracles, not test results.
+
+## Whole-workspace ignore oracle (candidate)
+
+W01/H06/W04: start complete base with tracked A, B and .beadignore (or add the optional rule file); modify A, delete B, create C and ignored temporary T. Diff/commit includes every effective change (A/B/C and any changed rule file) without add/rm or selection, omits T. A tracked file matched by a new rule remains tracked; a tracked descendant under ignored directory is still scanned. Invalid rule or tracked scan failure rejects, no false deletion. Only ignored untracked files do not dirty workspace; update must refuse rather than overwrite an ignored local file colliding with a target asset. Freeze rule bytes and candidate; post-freeze effective edits remain local and cannot enter accepted input through old binding. Test initial empty workspace and missing/incomplete manifest separately. Proposed rule-file versioning/untracked-only semantics await review.
