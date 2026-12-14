@@ -37,6 +37,8 @@ func TestIgnoreGrammar(t *testing.T) {
 	}
 }
 
-func TestWildcardLiteralStarInFilename(t *testing.T){
- if !matchComponent("*x","*abx")||!matchComponent("a*b","a*xxb"){t.Fatal("star wildcard consumed as literal")}
+func TestWildcardLiteralStarInFilename(t *testing.T) {
+	if !matchComponent("*x", "*abx") || !matchComponent("a*b", "a*xxb") {
+		t.Fatal("star wildcard consumed as literal")
+	}
 }

@@ -113,10 +113,12 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 				return nil, corrupt("genesis header")
 			}
 		} else {
-			if !base.Valid || base.Int64 != seq-1 || !tid.Valid || !owner.Valid || !req.Valid || !principal.Valid || !outcome.Valid || outcome.Int16 != 1 || !qbase.Valid || qbase.Int64 != base.Int64 || !qseq.Valid || qseq.Int64 != seq || !actor.Valid || actor.Bytes != owner.Bytes || !reason.Valid || reason.String!="ACCEPTED" {
+			if !base.Valid || base.Int64 != seq-1 || !tid.Valid || !owner.Valid || !req.Valid || !principal.Valid || !outcome.Valid || outcome.Int16 != 1 || !qbase.Valid || qbase.Int64 != base.Int64 || !qseq.Valid || qseq.Int64 != seq || !actor.Valid || actor.Bytes != owner.Bytes || !reason.Valid || reason.String != "ACCEPTED" {
 				return nil, corrupt("accepted result association")
 			}
-			if validateMetadata(metadata,true)!=nil {return nil,corrupt("accepted metadata grammar")}
+			if validateMetadata(metadata, true) != nil {
+				return nil, corrupt("accepted metadata grammar")
+			}
 			bindingDigest, e := sha(input)
 			if e != nil {
 				return nil, e
@@ -378,7 +380,7 @@ func (r Reader) ReadVersion(ctx context.Context, s history.Scope, id history.UUI
 // Verify checks the complete current history and every referenced historical
 // content blob. Ordinary structural reads do not hash unused old bytes.
 func (r Reader) Verify(ctx context.Context, s history.Scope) error {
-	return r.read(ctx, func(tx pgx.Tx) error { return verifyScope(ctx,tx,s) })
+	return r.read(ctx, func(tx pgx.Tx) error { return verifyScope(ctx, tx, s) })
 }
 
 func verifyScope(ctx context.Context, tx pgx.Tx, s history.Scope) error {
@@ -412,7 +414,7 @@ func verifyScope(ctx context.Context, tx pgx.Tx, s history.Scope) error {
 	}
 	return nil
 }
- 
+
 // ReuseContent is a transaction-scoped E1 primitive, not an acceptance API.
 // Caller must already have validated authority, frozen bytes and scope under
 // E2 locks. It never writes any revision, result, asset or head.

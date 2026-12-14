@@ -131,7 +131,9 @@ func (a Authority) Resolve(ctx context.Context, s history.Scope, owner, request 
 
 // A failed post-commit admission cannot undo durable history. Only denial
 // or integrity is classified; transport/SQL failure is UNKNOWN to caller.
-func disclosureError(e error)error{
- if errors.Is(e,ErrUnavailable)||errors.Is(e,history.ErrIntegrity){return e}
- return fmt.Errorf("%w: result disclosure unavailable",ErrUnknown)
+func disclosureError(e error) error {
+	if errors.Is(e, ErrUnavailable) || errors.Is(e, history.ErrIntegrity) {
+		return e
+	}
+	return fmt.Errorf("%w: result disclosure unavailable", ErrUnknown)
 }
