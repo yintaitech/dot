@@ -68,7 +68,7 @@ func head(ctx context.Context, tx pgx.Tx, s history.Scope) (Pin, error) {
 
 func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) ([]history.Revision, error) {
 	args := append(scopeArgs(s), int64(lo), int64(hi))
-	rows, e := tx.Query(ctx, `SELECT r.seq,r.revision_id,r.base_seq,r.transaction_id,r.owner_principal_id,r.request_id,r.metadata,r.change_count,r.change_digest,
+	rows, e := tx.Query(ctx, `SELECT r.seq,r.revision_id,r.base_seq,r.transaction_id,r.owner_principal_id,r.request_id,CASE WHEN octet_length(r.metadata)<=36928 THEN r.metadata ELSE NULL END,octet_length(r.metadata),r.change_count,r.change_digest,
  q.outcome,q.base_seq,q.accepted_seq,q.input_digest,q.decided_by,
  p.principal_id
  FROM dot.revisions r
@@ -84,11 +84,13 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 		var seq, count int64
 		var rid, tid, owner, req, actor, principal pgtype.UUID
 		var base, qbase, qseq pgtype.Int8
+		var metadataLength pgtype.Int4
 		var outcome pgtype.Int2
 		var metadata, commitment, input []byte
-		if e = rows.Scan(&seq, &rid, &base, &tid, &owner, &req, &metadata, &count, &commitment, &outcome, &qbase, &qseq, &input, &actor, &principal); e != nil {
+		if e = rows.Scan(&seq, &rid, &base, &tid, &owner, &req, &metadata, &metadataLength, &count, &commitment, &outcome, &qbase, &qseq, &input, &actor, &principal); e != nil {
 			return nil, e
 		}
+		if metadataLength.Valid && (metadataLength.Int32>36928 || int(metadataLength.Int32)!=len(metadata) || metadata==nil) {return nil,corrupt("metadata length")}
 		if seq < 0 || count < 0 || count > history.MaxChanges || !rid.Valid {
 			return nil, corrupt("revision shape")
 		}
@@ -124,7 +126,7 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 
 func transitions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (map[uint64][]history.Transition, error) {
 	args := append(scopeArgs(s), int64(lo), int64(hi))
-	rows, e := tx.Query(ctx, `SELECT v.seq,v.asset_id,v.version_id,v.kind,v.digest,a.path,a.created_seq,c.digest,c.byte_length
+	rows, e := tx.Query(ctx, `SELECT v.seq,v.asset_id,v.version_id,v.kind,v.digest,CASE WHEN octet_length(a.path)<=1024 THEN a.path ELSE NULL END,a.created_seq,c.digest,c.byte_length
  FROM dot.asset_versions v
  LEFT JOIN dot.assets a ON (a.repository_id,a.strand_id,a.asset_id)=(v.repository_id,v.strand_id,v.asset_id)
  LEFT JOIN dot.contents c ON (c.repository_id,c.strand_id,c.digest)=(v.repository_id,v.strand_id,v.digest)
@@ -231,6 +233,11 @@ func load(ctx context.Context, tx pgx.Tx, s history.Scope, p Pin, earlier *Pin) 
 	}
 	if assets != int64(v.AssetCount()) || versions != int64(v.TransitionCount()) || accepted != int64(p.Sequence) {
 		return nil, nil, corrupt("orphan asset/version/result")
+	}
+	if p.Sequence==current.Sequence {
+		var tail bool
+		e=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.asset_versions WHERE repository_id=$1 AND strand_id=$2 AND seq>$3) OR EXISTS(SELECT 1 FROM dot.assets WHERE repository_id=$1 AND strand_id=$2 AND created_seq>$3) OR EXISTS(SELECT 1 FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND outcome=1 AND accepted_seq>$3)`,args...).Scan(&tail)
+		if e!=nil{return nil,nil,e};if tail{return nil,nil,corrupt("history beyond head")}
 	}
 	return v, before, nil
 }

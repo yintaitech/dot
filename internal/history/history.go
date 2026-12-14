@@ -82,6 +82,7 @@ type Version struct {
 	Asset, Version UUID
 	Path           string
 	Sequence       uint64
+	Revision       UUID
 	Content        *Content
 }
 type Change struct {
@@ -263,6 +264,9 @@ func (v *Verifier) Add(r Revision, rows []Transition) (err error) {
 		}
 		rec := Record{Asset: x.Asset, Version: x.Version, Path: x.Path, Content: x.Content}
 		known, exists := v.assets[x.Asset]
+		if exists && known.Path == x.Path {
+			x.Path = known.Path
+		}
 		old, live := v.live[x.Path]
 		if !exists {
 			if x.Created != r.Sequence || x.Content == nil {
@@ -307,7 +311,7 @@ func (v *Verifier) Add(r Revision, rows []Transition) (err error) {
 			cp := *x.Content
 			saved = &cp
 		}
-		newVersions[x.Version] = Version{Asset: x.Asset, Version: x.Version, Path: x.Path, Sequence: r.Sequence, Content: saved}
+		newVersions[x.Version] = Version{Asset: x.Asset, Version: x.Version, Path: x.Path, Sequence: r.Sequence, Revision: r.ID, Content: saved}
 		records = append(records, rec)
 	}
 	sort.Slice(records, func(i, j int) bool { return bytes.Compare(records[i].Asset[:], records[j].Asset[:]) < 0 })
@@ -425,4 +429,46 @@ func CheckContent(c Content, data []byte) error {
 		return bad("content bytes")
 	}
 	return nil
+}
+
+func (v *Verifier) AssetVersions(id UUID) ([]Version, bool) {
+ if v.failed || v.next == 0 { return nil,false }
+ if _,ok:=v.assets[id];!ok{return nil,false}
+ out:=[]Version{}
+ for vid,x:=range v.versions { if x.Asset==id { item,_:=v.Version(vid);out=append(out,item) } }
+ sort.Slice(out,func(i,j int)bool{return out[i].Sequence<out[j].Sequence})
+ return out,true
+}
+func (v *Verifier) RevisionSequence(id UUID)(uint64,bool){
+ if v.failed||v.next==0{return 0,false}
+ n,ok:=v.revisions[id];return n,ok
+}
+func (v *Verifier) RevisionVersions(seq uint64)[]Version{
+ if v.failed||v.next==0||seq>=v.next{return nil}
+ out:=[]Version{}
+ for vid,x:=range v.versions { if x.Sequence==seq { item,_:=v.Version(vid);out=append(out,item) } }
+ sort.Slice(out,func(i,j int)bool{return bytes.Compare(out[i].Asset[:],out[j].Asset[:])<0})
+ return out
+}
+type VersionComparison struct {
+ From,To Version
+ Operation string
+ Changes []Change
+}
+func CompareVersions(from,to Version) VersionComparison {
+ result:=VersionComparison{From:from,To:to,Operation:"UNCHANGED",Changes:[]Change{}}
+ entry:=func(v Version)*Entry{if v.Content==nil{return nil};return &Entry{Asset:v.Asset,Version:v.Version,Content:*v.Content}}
+ b,a:=entry(from),entry(to)
+ if from.Asset!=to.Asset{
+  result.Operation="DIFFERENT_IDENTITIES"
+  if b!=nil{result.Changes=append(result.Changes,Change{Path:from.Path,Before:b,Operation:3})}
+  if a!=nil{result.Changes=append(result.Changes,Change{Path:to.Path,After:a,Operation:1})}
+ }else{
+  switch{
+  case b==nil&&a!=nil:result.Operation="ADDED";result.Changes=append(result.Changes,Change{Path:to.Path,After:a,Operation:1})
+  case b!=nil&&a==nil:result.Operation="DELETED";result.Changes=append(result.Changes,Change{Path:from.Path,Before:b,Operation:3})
+  case b!=nil&&a!=nil&&b.Content!=a.Content:result.Operation="MODIFIED";result.Changes=append(result.Changes,Change{Path:to.Path,Before:b,After:a,Operation:2})
+  }
+ }
+ return result
 }
