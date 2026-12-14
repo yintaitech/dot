@@ -1,17 +1,17 @@
 # Dot · Detailed design
 
-Version: V0.1 — DD started; G-DD OPEN.
+Version: V1.0 — Detailed design Frozen; G-DD PASSED (2026-12-14).
 Approved baseline: [main 105a62b](https://github.com/yintaitech/dot/commit/105a62bc2e11feb271cf003b96f63a6248c1d80e) (PR #4 rename; PR #3 G-HLD PASSED). [Definition V1.1](../../DEFINITION.md), [SRS V0.9](../requirements/SRS.md), [HLD V0.3](../hld/HLD.md). 39 Must, H07 deferred, T04/T05 retired. No changed normative requirement or new core concept. This is a design phase, not implementation authorization.
-Approved current baseline: joint PR #9 limited recovery-policy approval (reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c`); Definition V1.2, SRS V0.10, HLD V0.4, DD-01 V0.4, DD-02 V0.5, DD-03 V0.4, DD-04 V0.2. Prior approved baselines retained in Git history. 39 Must, H07 deferred, T04/T05 retired; six core concepts unchanged. G-DD OPEN; design only.
+Approved current baseline: PR #9 frozen main `c00d37d459d5f2ee031671411427b1f8c75c2a70` plus PR #10 reviewed technical head `519cfa91fc464c1fbba514f6c1b617f3ac0858dd` and approved nonblocking P3-01 clarification. Definition V1.2, SRS V0.10, HLD V0.4, DD-01 V0.4, DD-02 V0.6, DD-03 V0.4, DD-04 V0.2, DD-05 V0.3. Prior approved baselines retained in Git history. 39 Must, H07 deferred, T04/T05 retired; six core concepts unchanged. G-DD PASSED; design only.
 ## Design sequence
 
 | Volume | Deliverable and review focus | Dependencies | Status |
 |---|---|---|---|
 | DD-01 | [PostgreSQL storage and authority](DD-01-storage-and-authority.md): physical model, exact history, atomic acceptance, roles, terminal requests, locking | HLD | V0.4 frozen — limited recovery amendment |
-| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.5 frozen; V0.6 limited log amendment under review |
+| DD-02 | [CLI and SSH wire contract](DD-02-cli-and-ssh.md): command arguments, outputs, status codes, framed content, trusted principal, bound candidate, version negotiation and installation | DD-01 | V0.6 frozen — limited log amendment approved |
 | DD-03 | [Complete workspace](DD-03-workspace-and-local-recovery.md): paths and .dotignore, protected metadata, freeze/commit, incremental transfer, crash-safe update, pending and local reconciliation | DD-01/02 | V0.4 frozen — limited recovery amendment |
 | DD-04 | [Integrity, backup/reopen and Alibaba Cloud RDS deployment](DD-04-integrity-recovery-and-deployment.md): managed RDS normal recovery, planned continuity and controlled-loss new lineage | DD-01/02/03 | V0.2 frozen — joint review passed |
-| DD-05 | [Deterministic acceptance and PoC plan](DD-05-acceptance-and-poc.md): 39 Must oracles, golden vectors, S1–S4, concurrency/fault injection, support envelope, build and core-first implementation; 100/1,000/10,000 Revision measurements | DD-01–04 | V0.3 limited log selector alignment candidate |
+| DD-05 | [Deterministic acceptance and PoC plan](DD-05-acceptance-and-poc.md): 39 Must oracles, golden vectors, S1–S4, concurrency/fault injection, support envelope, build and core-first implementation; 100/1,000/10,000 Revision measurements | DD-01–04 | V0.3 frozen — second-round review approved |
 
 These are five reviewable design volumes, not five components/services. One executable, PostgreSQL and SSH only. No standalone backend, pagination, partial workspaces, per-asset ACL, remote prepare, new domain objects, object store, HA or DotHub. Concrete language/driver and numeric supported resource limits are not yet selected; DD-05 must record the choices before implementation planning is accepted. Safety and correctness are not deferred.
 
@@ -95,3 +95,8 @@ Review baseline `a173cff6f688692af13b5debf69d936d9c0be555`. P1-01: final manifes
 ## Limited log selector alignment (2026-12-14)
 
 Owner requested simple fixed historical start for log. PR #10 additionally proposes DD-02 V0.6 / DD-05 V0.3: reuse --revision REVISION_ID, inclusive descending and existing --limit; compact machine log, exact detail via show. Prior DD-02 V0.5 remains normative until approved. No SRS/HLD changes, H07 still deferred, no cursor/session or new public command. 39 Must retained. No implementation or executed tests, G-DD OPEN.
+
+
+## G-DD approval and freeze (2026-12-14)
+
+Owner supplied the second-round Approve review and authorized the design freeze of PR #10 at reviewed technical head `519cfa91fc464c1fbba514f6c1b617f3ac0858dd`, with P3-01 expressly permitted as a nonblocking freeze clarification. DD-02 V0.6 and DD-05 V0.3 frozen; P1-01/P2-01/P2-02 closed, D05-01–07 approved, P3-01 clarified: log --limit 1–100000, invalid values exit 2, positive values above supported range exit 8, no silent clamp. All five detailed design volumes complete. G-DD PASSED; earlier candidate/pending/open notes are historical. No other technical change to reviewed design. 39 Must mapped, original golden fixture section unchanged (independent review reported 23/23); no engineering test executed, RDS and consumer verification pending. E0/M0 is the next engineering stage, subject to separate explicit owner implementation authorization. No coding, cloud provisioning, paid experiments, production, or formal consumer implementation authorized by G-DD. G-DOT and G-INTEGRATION remain future gates.
