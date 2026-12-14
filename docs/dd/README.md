@@ -47,4 +47,6 @@ Owner confirmed PR #6 review passed and authorized freezing DD-02 V0.3 at `fd32c
 
 ## DD-02 V0.4 limited revision
 
-Independent `dot freeze` replaces metadata-bearing diff; plain diff remains read-only. Freeze returns original authority/key and asset_digest; caller finalizes metadata, computes and persists full input_digest before approval/commit. Commit grammar unchanged; DD-01 storage/terminal contracts unchanged. DD-03 and consumer align in review; V0.3 remains normative until V0.4 is approved. No implementation authorization.
+Independent `dot freeze` replaces metadata-bearing diff; plain diff remains read-only. Freeze returns original authority/key and asset_digest; caller finalizes metadata, computes full input_digest, durably persists original authority_binding/full request key/base Revision ID and sequence/full input_digest before final approval, then durably records that approval before commit. Commit grammar unchanged; DD-01 storage/terminal contracts unchanged. DD-03 and consumer align in review; V0.3 remains normative until V0.4 is approved. No implementation authorization.
+
+V0.4 targeted review response 1: mandatory recovery association independent of workspace; metadata and asset_digest are optional supporting data, not substitutes for final input_digest. Approval after durable association, approval durable before invocation. Crash after approval before invocation: resume same input only with trusted no-send proof, intact bytes and current authorization, else original-key recovery. DD-01 unchanged; pending review, no executed tests.
