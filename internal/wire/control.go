@@ -14,6 +14,10 @@ var ErrProtocol = errors.New("invalid V1 protocol message")
 // object accepts an exact, flat field set. Each caller must validate every
 // value's type and semantics; raw nested values are not trusted controls.
 func object(p []byte, names ...string) (map[string]json.RawMessage, error) {
+	return fields(p, names, nil)
+}
+
+func fields(p []byte, required, optional []string) (map[string]json.RawMessage, error) {
 	if len(p) == 0 || len(p) > MaxPayload || !utf8.Valid(p) {
 		return nil, ErrProtocol
 	}
@@ -22,8 +26,8 @@ func object(p []byte, names ...string) (map[string]json.RawMessage, error) {
 	if err != nil || t != json.Delim('{') {
 		return nil, ErrProtocol
 	}
-	allowed := make(map[string]bool, len(names))
-	for _, n := range names {
+	allowed := make(map[string]bool, len(required)+len(optional))
+	for _, n := range required {
 		allowed[n] = true
 	}
 	out := make(map[string]json.RawMessage, len(names))
@@ -45,6 +49,11 @@ func object(p []byte, names ...string) (map[string]json.RawMessage, error) {
 	t, err = d.Token()
 	if err != nil || t != json.Delim('}') || len(out) != len(names) {
 		return nil, ErrProtocol
+	}
+	for _, n := range required {
+		if _, exists := out[n]; !exists {
+			return nil, ErrProtocol
+		}
 	}
 	if _, err = d.Token(); err != io.EOF {
 		return nil, ErrProtocol
