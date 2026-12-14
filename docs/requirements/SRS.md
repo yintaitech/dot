@@ -1,7 +1,7 @@
 # Bead · System Requirements Specification
 
-Version: V0.9 — Initial CLI scope-change candidate (fourth-round revision)
-Status: Scope-change candidate for G-HLD, not yet approved. G-SRS V0.7 remains the frozen baseline at `e9922c02058adfc086f304a45b44e24c2a65e9f2` until owner approval of this change. No implementation evidence.
+Version: V0.9 — Approved initial CLI baseline
+Status: Approved by owner at G-HLD on 2026-12-14. V0.9 supersedes V0.7 for initial CLI scope; original V0.7 at `e9922c02058adfc086f304a45b44e24c2a65e9f2` remains historical. No implementation evidence.
 Definition source: approved Definition V1.0 / Roadmap V0.10 at e9922c0; this PR proposes [Definition V1.1](../../DEFINITION.md) and [Roadmap V0.11](../ROADMAP.md); previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §§9–10 record the proposed scope change, overriding the historical scope for this candidate only.
 
 ## 1. Purpose and boundaries
@@ -14,7 +14,7 @@ Bead 是面向 AI 的版本化资产管理系统（TVCS）。本 SRS 将产品�
 
 ## 2. Requirements conventions
 
-Must = 首期强制需求候选（V0.7 已批准，V0.9 范围变更待批准）；Deferred = 延期、保留编号和历史验收断言，不计首期验收；Review = 需 G-SRS 裁决的范围，不可视为已支持；Retired = 已移出范围的历史编号，不作为验收需求，不得复用。需求编号稳定；修改语义须留记录，删除不得复用编号。下表每条均具备来源（Definition 章节）、候选优先级、约束与可验证验收断言。正式证据使用 `AT-<需求ID去掉BR->`；验收断言是 oracle 目标而非已执行测试。具体测试矩阵、环境及数字指标在后续规格中冻结。
+Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号和历史验收断言，不计首期验收；Review = 需 G-SRS 裁决的范围，不可视为已支持；Retired = 已移出范围的历史编号，不作为验收需求，不得复用。需求编号稳定；修改语义须留记录，删除不得复用编号。下表每条均具备来源（Definition 章节）、候选优先级、约束与可验证验收断言。正式证据使用 `AT-<需求ID去掉BR->`；验收断言是 oracle 目标而非已执行测试。具体测试矩阵、环境及数字指标在后续规格中冻结。
 
 ### Common semantics
 
@@ -24,7 +24,7 @@ Must = 首期强制需求候选（V0.7 已批准，V0.9 范围变更待批准）
 - 原子接受覆盖同一 Strand 的资产变化及正式结果。Bead 自动检查自身访问权限、基准 Revision 与存储完整性；应用负责业务授权、外部状态、跨 Strand 依赖、共享唯一性/占用以及外部副作用，不由 Bead 执行通用条件。
 - 非目标：自动分支合并、离线多主正式写、公开 SDK/API/MCP、通用数据库替代、业务流程、模型训练或学习算法。首期不支持同一事务跨 Strand 原子修改资产（包括跨 Repository 写入）、通用条件表达式、独立控制状态管理、跨 Strand 依赖校验或共享业务约束。治理性删除与冲突粒度的具体规格仍需确认，不静默放宽。
 
-## 3. Initial CLI scope candidate requirements
+## 3. Approved initial CLI requirements
 
 ### M · 资产与版本模型
 
@@ -190,3 +190,7 @@ Owner scope clarification (2026-12-14): complete managed workspace, automatic ad
 ## 10. Fourth-round targeted revision (V0.9 candidate)
 
 Review input: HLD V0.2 `e6920d45b8d239d5f35eb8cca8153d9fb4f079bc`. Three inheriting scoped roles Read/Write/Admin replace the five independently configurable capabilities in the V0.8 candidate and historical V0.7 decisions for this proposed scope. Distinct result/resolve operations and effective authorization checks remain, not separate grants. F3-01: trusted full request key and terminal unbound barrier for a never-arrived request; only ACCEPTED requires verified exact original input association, NOT_ACCEPTED verifies irreversible terminal key and any existing binding. F3-02 closed by the supplied review (Write includes historical Read). P2: newly included untracked paths due to changed ignore rules are reported before send; no staging or selection. HD-01–07 accepted; HD-08 targeted revision awaits re-review. H07 remains deferred; 39 Must, 1 Deferred, 2 Retired. §3 and this section override earlier candidate/historical role wording; no new requirement IDs. Owner scope approval and G-HLD still pending, no implementation.
+
+## 11. G-HLD owner approval (2026-12-14)
+
+Owner explicitly stated PR #3 review passed and approved merging it. Approved reviewed SHA: `a6f4b1cfbc2eaf5027b8453dea9c485486a21997`. Definition V1.1 / SRS V0.9 / HLD V0.3 / Roadmap V0.11 and the recorded scope delta form the formal design baseline. §3 and §10 are the approved requirements and interpretation; prior pending language in §§5–10 is historical, superseded by this decision. 39 Must, H07 Deferred, T04/T05 Retired; no requirement row or acceptance assertion changed by approval. All tests unexecuted; consumer deferred obligations remain. No formal implementation, paid experiments, production or consumer storage DD authorized. Naming change will be a separate PR after merge.
