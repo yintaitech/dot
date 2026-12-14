@@ -54,4 +54,4 @@ Dot is currently a private project, developed with the technical discipline of a
 
 ## Name and CLI
 
-Dot (formerly Bead) uses `dot` as its planned CLI and `.dotignore` for workspace exclusions. The planned internal workspace metadata name is `.dot/`; actual protected storage placement and isolation remain DD decisions. Graphviz already uses a `dot` executable: deployment and installation must avoid silently replacing or shadowing it, e.g. use an isolated install directory or explicit executable path. See [naming decision](docs/NAME.md). No CLI has been released.
+Dot uses `dot` as its planned CLI and `.dotignore` for workspace exclusions. The planned internal workspace metadata name is `.dot/`; actual protected storage placement and isolation remain DD decisions. Graphviz already uses a `dot` executable: deployment and installation must avoid silently replacing or shadowing it, e.g. use an isolated install directory or explicit executable path. See [naming decision](docs/NAME.md). No CLI has been released.
