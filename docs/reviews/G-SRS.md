@@ -1,6 +1,6 @@
 # G-SRS · Requirements Gate Status
 
-Version: V0.5 — Open (joint-review revision candidate)
+Version: V0.6 — Open (full review response and decision packet)
 Decision: NOT PASSED. Requirements drafting only.
 
 ## Inputs and current state
@@ -9,7 +9,7 @@ Decision: NOT PASSED. Requirements drafting only.
 |---|---|
 | Definition | V1.0 review candidate in this PR, revised from merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`; candidate approval/freeze pending |
 | Roadmap | V0.10 review candidate in this PR; previous V0.7 at merged commit |
-| SRS, scenarios, traceability | V0.4 candidates in this PR; 40 active requirements, 2 retired IDs; no tests executed |
+| SRS, scenarios, traceability | V0.5 candidates in this PR; 40 active requirements, 2 retired IDs; no tests executed |
 | Primary consumer backend reads | Required generic authorized listing/history/diff/exact content; merged reference baseline available; joint review started |
 | Independent companion product | Deferred by owner; existing brief optional; no G-SRS, release or integration dependency |
 | Long-lived reference application | Owner approved and merged the simplified architecture baseline; exact reference and candidate SHAs, consumer mapping and 40-requirement necessity review are recorded in the private application coordination record. Prior detailed designs are reference inputs, not mandatory implementation contracts. The initial review is a design-author proposal, not independent approval. |
@@ -24,6 +24,10 @@ Q03 scope clarification: versioned assets only, small and ordinary files, asset-
 ## Joint-review revision (2026-12-14)
 
 Owner confirmed product positioning: applications manage assets with complete accepted history like ordinary files without building versioning, atomic commit and history recovery themselves. Definition V1.0 remains a review candidate. R1–R3 addressed in revised requirements and negative scenarios, not independently closed. W5 compares A current state, B equivalent history, C Bead; thresholds and cost assumptions await owner approval. Q01-B/C/D and Q03–Q07 remain open. Other review findings require reconciliation; no engineering validation or approval claimed.
+
+## Full joint-review response (2026-12-14)
+
+R1–R6 now have candidate contract/negative-oracle revisions, including original-input association and revoked-submitter recovery, offline restore vs service opening, partial projection deletion, current-only read transitions, deferred storage archive and W5 maintenance/full first-consumer cost. SRS §6 supplies Q01-B/C/D, Q03–Q07 proposals and initial workload/latency/recovery/cost thresholds; numbers remain author proposals. No additional core object or active requirement. Independent re-review and explicit consumer/owner conclusions pending; no claim that findings are independently closed. Private source review and application-specific traceability remain in consumer repository.
 
 ## Exit conditions
 
