@@ -1,8 +1,8 @@
 # Bead · Requirements Traceability
 
-Version: V0.8 — Initial CLI scope candidate (unexecuted)
+Version: V0.9 — Fourth-round scope candidate (unexecuted)
 
-Source: Definition V1.0 approved baseline, scope-change candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. V0.7 approved on 2026-12-14 at e9922c0; V0.8 requires explicit approval. All acceptance evidence remains unexecuted. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
+Source: Definition V1.0 approved baseline, scope-change candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. V0.7 approved on 2026-12-14 at e9922c0; V0.9 requires explicit approval. All acceptance evidence remains unexecuted. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
 
 | Requirement | Source | Acceptance | Scenario context | Disposition |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ Source: Definition V1.0 approved baseline, scope-change candidate in this PR; pr
 | BR-N03 | §3; §8 | AT-N03 | S1–S3; W1–W5 | Must candidate / unexecuted |
 | BR-N04 | §8; §9 | AT-N04 | S1–S3; W1–W5 | Must candidate / unexecuted |
 
-## Generic consumer capability coverage
+## Generic consumer capability coverage (historical mappings; H07 deferred)
 
 | Consumer perspective | Candidate requirements |
 |---|---|
@@ -76,7 +76,7 @@ These identifiers remain reserved and are excluded from active coverage counts. 
 | R1 safe terminal result | BR-T07/T08, BR-I02, BR-W04 | S1 delayed arrival, terminal race, expiry, revoked original submitter and authorized reconciliation, log failure; W4 |
 | R2 old backup rollback | BR-I03, BR-A03, BR-T07/T08, BR-I02 | S3.7 revoke/accept/reject after backup, offline restore vs reopening, immutable references; W4 |
 | R3 partial workspace deletion | BR-W01/W04, BR-M05 | S1 empty first write; S2 partial scope, unauthorized assets, failed reads, same-path recreate and unsupported rename; W2 |
-| R4 fixed view vs current-only read | BR-H04/H07/A01–A03/A06 | S3.2/S3.5 permission transition, cache/continuation/download |
+| R4 fixed view and prior current-only model | BR-H04/H07/A01–A03/A06 | Historical V0.7: permission transition/continuation; current candidate replaces with fixed Read and bounded stream; H07 deferred |
 | R5 deferred archive | BR-I04/M05/H02 | S2 logical delete, exact history, unsupported archive |
 | R6 architectural value and attribution | BR-N02/N03/N04 | W5 generic reuse, application boundary, no duplicate history authority; quantitative economic comparison deferred by owner direction |
 
@@ -94,12 +94,23 @@ No additional core object or requirement ID; independent review and owner decisi
 | Finding | Existing requirements | Verification |
 |---|---|---|
 | F1 frozen candidate diff / acceptance equivalence | BR-H06/W01/W04/T02 | Reference scenarios: second-round F1 oracle |
-| F2 result disclosure vs active resolution authorization | BR-T08/A01/A03 | Reference scenarios: second-round F2 oracle |
+| F2 read-only result vs active resolution operation | BR-T08/A01/A03 | Reference scenarios: F2 and P02–P05/P08–P10; no separate grant in V0.9 |
 
 R1–R5 design closure and R6 satisfaction under architecture-first scope recorded by supplied round-2 review; F1/F2 revisions accepted by owner on 2026-12-14; no additional independent review claimed. No new active ID, core concept, or quantitative gate.
 
 ## Initial CLI scope delta
 
-39 Must candidates + 1 Deferred (H07) + 2 previously Retired (T04/T05). H07 in historical consumer mappings denotes deferred capability, not satisfied. H01/H04/H06/W01/W02/W04/A01–A03 narrowed or clarified; no ID reused. HLD R1/R2: W01/W04/T07/T08/I02, S1/S2 local pending/update/finalization; R3: H04/A01–A03/A06, S3 bounded stream. Full current/old assertion disposition in [scope-change](../hld/scope-change.md); no consumer backend readiness or executed coverage claimed.
+39 Must candidates + 1 Deferred (H07) + 2 previously Retired (T04/T05). H07 in historical consumer mappings denotes deferred capability, not satisfied. H01/H04/H06/T07/T08/W01/W02/W04/A01–A03 narrowed or clarified; no ID reused. HLD R1/R2: W01/W04/T07/T08/I02, S1/S2 local pending/update/finalization; R3: H04/A01–A03/A06, S3 bounded stream. Full current/old assertion disposition in [scope-change](../hld/scope-change.md); no consumer backend readiness or executed coverage claimed.
 
 Owner clarification: W01/H06/W04 and the whole-workspace ignore oracle cover automatic all-effective-change commit, no stage/add/rm/selective commit, ignore rules and collision-safe update. No new active ID; root rule-file versioning and untracked-only semantics are candidate details.
+
+## Fourth-round traceability
+
+| Finding | Existing requirement | Candidate oracle |
+|---|---|---|
+| F3-01 never-arrived original key | BR-T07/T08/W04/I02 | F3-01, P03–P05/P08/P09 |
+| F3-02 exact accepted historical base | BR-H02/H04/W04/A01 | P01/P05/P06, existing R2 |
+| Three-role scope/ownership | BR-A01–A03/T07/T08/H04 | P01–P10; 64 KiB output boundary |
+| Ignore-rule expansion warning | BR-W01/H06/W04 | Ignore expansion P2; frozen candidate binding |
+
+39 Must, H07 Deferred, T04/T05 Retired. Historical independent grants/current-only rules are not initial acceptance conditions in V0.9; original approved V0.7 remains traceable. No new requirement ID or test execution.
