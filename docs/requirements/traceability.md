@@ -1,6 +1,6 @@
 # Bead · Requirements Traceability
 
-Version: V0.3 — Draft
+Version: V0.4 — Joint-review revision candidate
 
 Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. The candidate is not frozen. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.
 
@@ -68,6 +68,17 @@ Source: Definition V1.0 review candidate in this PR; predecessor merged V0.11 at
 | BR-T05 | AT-T05 | Retired: independent control state and general related-state atomicity are application responsibility |
 
 These identifiers remain reserved and are excluded from active coverage counts. Application control information represented as an ordinary asset remains subject to standard asset versioning. No consumer's original safety assertion is declared satisfied merely by retiring a Bead requirement.
+
+## Joint-review revision coverage (unexecuted)
+
+| Finding | Existing IDs | Negative oracle |
+|---|---|---|
+| R1 safe terminal result | BR-T07/T08, BR-I02, BR-W04 | S1 delayed arrival, terminal race and replay; W4 |
+| R2 old backup rollback | BR-I03, BR-A03, BR-T07/T08, BR-I02 | S3.7 revoke/accept/reject after backup; W4 |
+| R3 partial workspace deletion | BR-W01/W04, BR-M05 | S2 partial scope, failed reads, deletion; W2 |
+| Cost attribution | BR-N02/N04 | W5 A/B/C, B/C equivalent oracle, total cost ledger |
+
+No additional core object or requirement ID; independent review and owner decisions pending.
 
 ## Open traceability work
 
