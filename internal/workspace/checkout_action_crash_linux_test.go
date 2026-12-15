@@ -54,12 +54,66 @@ func TestCheckoutActionCrashChild(t *testing.T) {
 	if !ok || n >= uint64(len(actions)) {
 		t.Fatal("invalid checkout crash cursor", n)
 	}
-	post, err := verifyCheckoutPrefix(ctx, live, actions, files, s.Checkout)
+	journal, progress, err := openCheckoutProgress(stage, s, actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.close()
+	post, err := verifyCheckoutPrefix(ctx, live, actions, files, progress)
 	if err != nil || post {
 		t.Fatal("expected precondition", post, err)
 	}
-	if _, err := applyCheckoutAction(live, stage, actions[n], int(n), files, false); err != nil {
+	dir, err := applyCheckoutAction(live, stage, actions[n], int(n), files, false)
+	if err != nil {
 		t.Fatal(err)
+	}
+	mode := os.Getenv("DOT_TEST_CHECKOUT_CRASH_POINT")
+	if mode != "" {
+		if dir == nil || journal == nil {
+			t.Fatal("expected logged directory action")
+		}
+		switch mode {
+		case "partial-log":
+			rec, err := checkoutLogEntry(journal.hash, n, *dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := journal.f.WriteAt(rec[:19], int64(n)*checkoutLogEntryBytes); err != nil {
+				t.Fatal(err)
+			}
+			if err := journal.f.Sync(); err != nil {
+				t.Fatal(err)
+			}
+		case "complete-log", "selected-cursor", "cursor-rename":
+			if err := journal.appendDir(n, *dir); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "selected-cursor" || mode == "cursor-rename" {
+				s.Checkout.Cursor = decimalText(n + 1)
+				digest := journal.digest()
+				s.Checkout.Log = &digest
+				raw, err := encodeState(s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "cursor-rename" {
+					d.replaceStep = func(name string, action func() error) error {
+						if err := action(); err != nil {
+							return err
+						}
+						if name == "rename" {
+							return unix.Kill(os.Getpid(), unix.SIGKILL)
+						}
+						return nil
+					}
+				}
+				if err := d.ReplaceRecord(raw); err != nil {
+					t.Fatal(err)
+				}
+			}
+		default:
+			t.Fatal("unknown fault point")
+		}
 	}
 	if err := unix.Kill(os.Getpid(), unix.SIGKILL); err != nil {
 		t.Fatal(err)
@@ -136,10 +190,18 @@ func TestCheckoutEveryActionCrashBeforeCursor(t *testing.T) {
 			t.Fatalf("replay action %d: done=%v err=%v", i, done, err)
 		}
 		if action.Dir {
-			s, err := loadSelectedState(d)
-			if err != nil || s.Checkout == nil || len(s.Checkout.Dirs) != 1 ||
-				s.Checkout.Dirs[0] != created {
-				t.Fatal("directory identity changed", s, err)
+			s, stage, _, files, err := loadCheckout(ctx, d, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			j, p, err := openCheckoutProgress(stage, s, checkoutActions(files))
+			if err != nil {
+				t.Fatal(err)
+			}
+			j.close()
+			stage.Close()
+			if len(p.Dirs) != 1 || p.Dirs[0] != created || len(s.Checkout.Dirs) != 0 {
+				t.Fatal("directory identity changed or state grew", p, s.Checkout)
 			}
 		}
 		t.Logf("CHECKOUT_ACTION_CRASH %d %s recovered", i, action.Path)

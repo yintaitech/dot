@@ -1,0 +1,9313 @@
+{
+ "plans": {
+  "after-analyze-auto": {
+   "batches": [
+    {
+     "actual_rows": 350,
+     "execution_ms": 4.301,
+     "hi": 31,
+     "lo": 0,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.742,
+     "shared_hit": 559,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.124,
+     "hi": 63,
+     "lo": 32,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.269,
+     "shared_hit": 406,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.021,
+     "hi": 95,
+     "lo": 64,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.257,
+     "shared_hit": 407,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.018,
+     "hi": 127,
+     "lo": 96,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.274,
+     "shared_hit": 403,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.02,
+     "hi": 159,
+     "lo": 128,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.259,
+     "shared_hit": 406,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.502,
+     "hi": 191,
+     "lo": 160,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.257,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.444,
+     "hi": 223,
+     "lo": 192,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.007,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.435,
+     "hi": 255,
+     "lo": 224,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.448,
+     "hi": 287,
+     "lo": 256,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.422,
+     "hi": 319,
+     "lo": 288,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.45,
+     "hi": 4831,
+     "lo": 4800,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.418,
+     "hi": 4863,
+     "lo": 4832,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 4895,
+     "lo": 4864,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.434,
+     "hi": 4927,
+     "lo": 4896,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.426,
+     "hi": 4959,
+     "lo": 4928,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.431,
+     "hi": 4991,
+     "lo": 4960,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1167,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.424,
+     "hi": 5023,
+     "lo": 4992,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.442,
+     "hi": 5055,
+     "lo": 5024,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1169,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 5087,
+     "lo": 5056,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.435,
+     "hi": 5119,
+     "lo": 5088,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.439,
+     "hi": 9631,
+     "lo": 9600,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.448,
+     "hi": 9663,
+     "lo": 9632,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1161,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.417,
+     "hi": 9695,
+     "lo": 9664,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.423,
+     "hi": 9727,
+     "lo": 9696,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1160,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.432,
+     "hi": 9759,
+     "lo": 9728,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.421,
+     "hi": 9791,
+     "lo": 9760,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 9823,
+     "lo": 9792,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.413,
+     "hi": 9855,
+     "lo": 9824,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.423,
+     "hi": 9887,
+     "lo": 9856,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.419,
+     "hi": 9919,
+     "lo": 9888,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 85,
+     "execution_ms": 0.24,
+     "hi": 10000,
+     "lo": 9984,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 622,
+     "shared_read": 0
+    }
+   ],
+   "examples": [
+    {
+     "Execution Time": 4.301,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 350,
+      "Actual Startup Time": 4.211,
+      "Actual Total Time": 4.226,
+      "Async Capable": false,
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Sort",
+      "Parallel Aware": false,
+      "Plan Rows": 2930,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 350,
+        "Actual Startup Time": 3.899,
+        "Actual Total Time": 4.108,
+        "Async Capable": false,
+        "Hash Cond": "(v.digest = c.digest)",
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Hash Join",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 2930,
+        "Plan Width": 156,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 350,
+          "Actual Startup Time": 2.615,
+          "Actual Total Time": 2.762,
+          "Async Capable": false,
+          "Hash Cond": "(v.asset_id = a.asset_id)",
+          "Inner Unique": true,
+          "Join Type": "Left",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Hash Join",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 1687,
+          "Plan Width": 142,
+          "Plans": [
+           {
+            "Actual Loops": 1,
+            "Actual Rows": 350,
+            "Actual Startup Time": 0.02,
+            "Actual Total Time": 0.089,
+            "Alias": "v",
+            "Async Capable": false,
+            "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (seq >= '0'::bigint) AND (seq <= '31'::bigint))",
+            "Index Name": "asset_versions_revision_idx",
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Node Type": "Index Scan",
+            "Parallel Aware": false,
+            "Parent Relationship": "Outer",
+            "Plan Rows": 1687,
+            "Plan Width": 107,
+            "Relation Name": "asset_versions",
+            "Rows Removed by Index Recheck": 0,
+            "Scan Direction": "Forward",
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 160,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 0.42,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 2725.78
+           },
+           {
+            "Actual Loops": 1,
+            "Actual Rows": 10199,
+            "Actual Startup Time": 2.549,
+            "Actual Total Time": 2.549,
+            "Async Capable": false,
+            "Hash Batches": 1,
+            "Hash Buckets": 16384,
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Node Type": "Hash",
+            "Original Hash Batches": 1,
+            "Original Hash Buckets": 16384,
+            "Parallel Aware": false,
+            "Parent Relationship": "Inner",
+            "Peak Memory Usage": 1324,
+            "Plan Rows": 10145,
+            "Plan Width": 83,
+            "Plans": [
+             {
+              "Actual Loops": 1,
+              "Actual Rows": 10199,
+              "Actual Startup Time": 0.198,
+              "Actual Total Time": 1.102,
+              "Alias": "a",
+              "Async Capable": false,
+              "Exact Heap Blocks": 146,
+              "Local Dirtied Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Written Blocks": 0,
+              "Lossy Heap Blocks": 0,
+              "Node Type": "Bitmap Heap Scan",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 10145,
+              "Plan Width": 83,
+              "Plans": [
+               {
+                "Actual Loops": 1,
+                "Actual Rows": 10199,
+                "Actual Startup Time": 0.181,
+                "Actual Total Time": 0.181,
+                "Async Capable": false,
+                "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+                "Index Name": "assets_path_idx",
+                "Local Dirtied Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Written Blocks": 0,
+                "Node Type": "Bitmap Index Scan",
+                "Parallel Aware": false,
+                "Parent Relationship": "Outer",
+                "Plan Rows": 10145,
+                "Plan Width": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Hit Blocks": 18,
+                "Shared Read Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Startup Cost": 0.0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Total Cost": 233.87
+               }
+              ],
+              "Recheck Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+              "Relation Name": "assets",
+              "Rows Removed by Index Recheck": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Hit Blocks": 164,
+              "Shared Read Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Startup Cost": 236.4,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Total Cost": 1423.58
+             }
+            ],
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 164,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 1423.58,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 1423.58
+           }
+          ],
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 324,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 1550.81,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 4280.6
+         },
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 2976,
+          "Actual Startup Time": 1.265,
+          "Actual Total Time": 1.266,
+          "Async Capable": false,
+          "Hash Batches": 1,
+          "Hash Buckets": 4096,
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Hash",
+          "Original Hash Batches": 1,
+          "Original Hash Buckets": 4096,
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Peak Memory Usage": 358,
+          "Plan Rows": 2965,
+          "Plan Width": 73,
+          "Plans": [
+           {
+            "Actual Loops": 1,
+            "Actual Rows": 2976,
+            "Actual Startup Time": 0.291,
+            "Actual Total Time": 0.773,
+            "Alias": "c",
+            "Async Capable": false,
+            "Exact Heap Blocks": 184,
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Lossy Heap Blocks": 0,
+            "Node Type": "Bitmap Heap Scan",
+            "Parallel Aware": false,
+            "Parent Relationship": "Outer",
+            "Plan Rows": 2965,
+            "Plan Width": 73,
+            "Plans": [
+             {
+              "Actual Loops": 1,
+              "Actual Rows": 2976,
+              "Actual Startup Time": 0.264,
+              "Actual Total Time": 0.264,
+              "Async Capable": false,
+              "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+              "Index Name": "contents_pkey",
+              "Local Dirtied Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Written Blocks": 0,
+              "Node Type": "Bitmap Index Scan",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 2965,
+              "Plan Width": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Hit Blocks": 45,
+              "Shared Read Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Startup Cost": 0.0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Total Cost": 214.06
+             }
+            ],
+            "Recheck Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+            "Relation Name": "contents",
+            "Rows Removed by Index Recheck": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 229,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 214.8,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 1907.84
+           }
+          ],
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 229,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 1907.84,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 1907.84
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 553,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 3495.72,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 6244.6
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 559,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Sort Key": [
+       "v.seq",
+       "v.asset_id"
+      ],
+      "Sort Method": "quicksort",
+      "Sort Space Type": "Memory",
+      "Sort Space Used": 83,
+      "Startup Cost": 6413.32,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 6420.65
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 417,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.742,
+     "Settings": {},
+     "Triggers": []
+    },
+    {
+     "Execution Time": 0.502,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 160,
+      "Actual Startup Time": 0.023,
+      "Actual Total Time": 0.482,
+      "Async Capable": false,
+      "Inner Unique": true,
+      "Join Type": "Left",
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Nested Loop",
+      "Parallel Aware": false,
+      "Plan Rows": 25,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 160,
+        "Actual Startup Time": 0.019,
+        "Actual Total Time": 0.271,
+        "Async Capable": false,
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Nested Loop",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 25,
+        "Plan Width": 142,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 160,
+          "Actual Startup Time": 0.008,
+          "Actual Total Time": 0.031,
+          "Alias": "v",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (seq >= $3) AND (seq <= $4))",
+          "Index Name": "asset_versions_revision_idx",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 25,
+          "Plan Width": 107,
+          "Relation Name": "asset_versions",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 16,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 51.05
+         },
+         {
+          "Actual Loops": 160,
+          "Actual Rows": 1,
+          "Actual Startup Time": 0.001,
+          "Actual Total Time": 0.001,
+          "Alias": "a",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (asset_id = v.asset_id))",
+          "Index Name": "assets_pkey",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Plan Rows": 1,
+          "Plan Width": 83,
+          "Relation Name": "assets",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 640,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 8.44
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 656,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.84,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 262.3
+       },
+       {
+        "Actual Loops": 160,
+        "Actual Rows": 1,
+        "Actual Startup Time": 0.001,
+        "Actual Total Time": 0.001,
+        "Alias": "c",
+        "Async Capable": false,
+        "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (digest = v.digest))",
+        "Index Name": "contents_pkey",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Index Scan",
+        "Parallel Aware": false,
+        "Parent Relationship": "Inner",
+        "Plan Rows": 1,
+        "Plan Width": 73,
+        "Relation Name": "contents",
+        "Rows Removed by Index Recheck": 0,
+        "Scan Direction": "Forward",
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 512,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.41,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 8.43
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 1168,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Startup Cost": 1.25,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 473.55
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 0,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.257,
+     "Settings": {},
+     "Triggers": []
+    }
+   ],
+   "max_ms": 4.301,
+   "median_ms": 0.433,
+   "min_ms": 0.24,
+   "n": 31,
+   "nodes": [
+    {
+     "count": 5,
+     "plan": [
+      "Sort",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 10,
+     "plan": [
+      "Hash Join",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "asset_versions_revision_idx",
+      "asset_versions"
+     ]
+    },
+    {
+     "count": 10,
+     "plan": [
+      "Hash",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 5,
+     "plan": [
+      "Bitmap Heap Scan",
+      null,
+      "assets"
+     ]
+    },
+    {
+     "count": 5,
+     "plan": [
+      "Bitmap Index Scan",
+      "assets_path_idx",
+      null
+     ]
+    },
+    {
+     "count": 5,
+     "plan": [
+      "Bitmap Heap Scan",
+      null,
+      "contents"
+     ]
+    },
+    {
+     "count": 5,
+     "plan": [
+      "Bitmap Index Scan",
+      "contents_pkey",
+      null
+     ]
+    },
+    {
+     "count": 52,
+     "plan": [
+      "Nested Loop",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 26,
+     "plan": [
+      "Index Scan",
+      "assets_pkey",
+      "assets"
+     ]
+    },
+    {
+     "count": 26,
+     "plan": [
+      "Index Scan",
+      "contents_pkey",
+      "contents"
+     ]
+    }
+   ],
+   "prepared_tail": [
+    "]",
+    "transition_read|26|5",
+    "COMMIT",
+    "RESET"
+   ],
+   "raw_sha256": "900c2cc59b50a4739f7c8a7cdc671f09b9c2379ec3f7d8046f5ea7c922de4fbe",
+   "total_ms": 27.552999999999994
+  },
+  "after-analyze-force_custom_plan": {
+   "batches": [
+    {
+     "actual_rows": 350,
+     "execution_ms": 4.194,
+     "hi": 31,
+     "lo": 0,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.721,
+     "shared_hit": 559,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.039,
+     "hi": 63,
+     "lo": 32,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.282,
+     "shared_hit": 406,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.016,
+     "hi": 95,
+     "lo": 64,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.272,
+     "shared_hit": 407,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.015,
+     "hi": 127,
+     "lo": 96,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.258,
+     "shared_hit": 403,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 2.996,
+     "hi": 159,
+     "lo": 128,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.277,
+     "shared_hit": 406,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.013,
+     "hi": 191,
+     "lo": 160,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.254,
+     "shared_hit": 409,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 2.989,
+     "hi": 223,
+     "lo": 192,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.269,
+     "shared_hit": 403,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 2.994,
+     "hi": 255,
+     "lo": 224,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.254,
+     "shared_hit": 409,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.015,
+     "hi": 287,
+     "lo": 256,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.268,
+     "shared_hit": 409,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 3.004,
+     "hi": 319,
+     "lo": 288,
+     "nodes": [
+      [
+       "Sort",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Hash Join",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "assets"
+      ],
+      [
+       "Bitmap Index Scan",
+       "assets_path_idx",
+       null
+      ],
+      [
+       "Hash",
+       null,
+       null
+      ],
+      [
+       "Bitmap Heap Scan",
+       null,
+       "contents"
+      ],
+      [
+       "Bitmap Index Scan",
+       "contents_pkey",
+       null
+      ]
+     ],
+     "planning_ms": 0.255,
+     "shared_hit": 403,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.51,
+     "hi": 4831,
+     "lo": 4800,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.264,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.467,
+     "hi": 4863,
+     "lo": 4832,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.228,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.462,
+     "hi": 4895,
+     "lo": 4864,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.223,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.442,
+     "hi": 4927,
+     "lo": 4896,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.22,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.426,
+     "hi": 4959,
+     "lo": 4928,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.233,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 4991,
+     "lo": 4960,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.252,
+     "shared_hit": 1167,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.455,
+     "hi": 5023,
+     "lo": 4992,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.235,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.467,
+     "hi": 5055,
+     "lo": 5024,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.212,
+     "shared_hit": 1169,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.445,
+     "hi": 5087,
+     "lo": 5056,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.423,
+     "hi": 5119,
+     "lo": 5088,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.214,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.44,
+     "hi": 9631,
+     "lo": 9600,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.233,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.453,
+     "hi": 9663,
+     "lo": 9632,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.225,
+     "shared_hit": 1161,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.452,
+     "hi": 9695,
+     "lo": 9664,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.434,
+     "hi": 9727,
+     "lo": 9696,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.207,
+     "shared_hit": 1160,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.427,
+     "hi": 9759,
+     "lo": 9728,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.212,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.422,
+     "hi": 9791,
+     "lo": 9760,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.221,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.439,
+     "hi": 9823,
+     "lo": 9792,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.214,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.453,
+     "hi": 9855,
+     "lo": 9824,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.21,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.443,
+     "hi": 9887,
+     "lo": 9856,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.216,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.431,
+     "hi": 9919,
+     "lo": 9888,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.208,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 85,
+     "execution_ms": 0.236,
+     "hi": 10000,
+     "lo": 9984,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.215,
+     "shared_hit": 622,
+     "shared_read": 0
+    }
+   ],
+   "examples": [
+    {
+     "Execution Time": 4.194,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 350,
+      "Actual Startup Time": 4.095,
+      "Actual Total Time": 4.11,
+      "Async Capable": false,
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Sort",
+      "Parallel Aware": false,
+      "Plan Rows": 2930,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 350,
+        "Actual Startup Time": 3.804,
+        "Actual Total Time": 4.002,
+        "Async Capable": false,
+        "Hash Cond": "(v.digest = c.digest)",
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Hash Join",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 2930,
+        "Plan Width": 156,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 350,
+          "Actual Startup Time": 2.637,
+          "Actual Total Time": 2.774,
+          "Async Capable": false,
+          "Hash Cond": "(v.asset_id = a.asset_id)",
+          "Inner Unique": true,
+          "Join Type": "Left",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Hash Join",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 1687,
+          "Plan Width": 142,
+          "Plans": [
+           {
+            "Actual Loops": 1,
+            "Actual Rows": 350,
+            "Actual Startup Time": 0.022,
+            "Actual Total Time": 0.082,
+            "Alias": "v",
+            "Async Capable": false,
+            "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (seq >= '0'::bigint) AND (seq <= '31'::bigint))",
+            "Index Name": "asset_versions_revision_idx",
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Node Type": "Index Scan",
+            "Parallel Aware": false,
+            "Parent Relationship": "Outer",
+            "Plan Rows": 1687,
+            "Plan Width": 107,
+            "Relation Name": "asset_versions",
+            "Rows Removed by Index Recheck": 0,
+            "Scan Direction": "Forward",
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 160,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 0.42,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 2725.78
+           },
+           {
+            "Actual Loops": 1,
+            "Actual Rows": 10199,
+            "Actual Startup Time": 2.569,
+            "Actual Total Time": 2.57,
+            "Async Capable": false,
+            "Hash Batches": 1,
+            "Hash Buckets": 16384,
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Node Type": "Hash",
+            "Original Hash Batches": 1,
+            "Original Hash Buckets": 16384,
+            "Parallel Aware": false,
+            "Parent Relationship": "Inner",
+            "Peak Memory Usage": 1324,
+            "Plan Rows": 10145,
+            "Plan Width": 83,
+            "Plans": [
+             {
+              "Actual Loops": 1,
+              "Actual Rows": 10199,
+              "Actual Startup Time": 0.192,
+              "Actual Total Time": 1.048,
+              "Alias": "a",
+              "Async Capable": false,
+              "Exact Heap Blocks": 146,
+              "Local Dirtied Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Written Blocks": 0,
+              "Lossy Heap Blocks": 0,
+              "Node Type": "Bitmap Heap Scan",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 10145,
+              "Plan Width": 83,
+              "Plans": [
+               {
+                "Actual Loops": 1,
+                "Actual Rows": 10199,
+                "Actual Startup Time": 0.162,
+                "Actual Total Time": 0.162,
+                "Async Capable": false,
+                "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+                "Index Name": "assets_path_idx",
+                "Local Dirtied Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Written Blocks": 0,
+                "Node Type": "Bitmap Index Scan",
+                "Parallel Aware": false,
+                "Parent Relationship": "Outer",
+                "Plan Rows": 10145,
+                "Plan Width": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Hit Blocks": 18,
+                "Shared Read Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Startup Cost": 0.0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Total Cost": 233.87
+               }
+              ],
+              "Recheck Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+              "Relation Name": "assets",
+              "Rows Removed by Index Recheck": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Hit Blocks": 164,
+              "Shared Read Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Startup Cost": 236.4,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Total Cost": 1423.58
+             }
+            ],
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 164,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 1423.58,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 1423.58
+           }
+          ],
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 324,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 1550.81,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 4280.6
+         },
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 2976,
+          "Actual Startup Time": 1.15,
+          "Actual Total Time": 1.15,
+          "Async Capable": false,
+          "Hash Batches": 1,
+          "Hash Buckets": 4096,
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Hash",
+          "Original Hash Batches": 1,
+          "Original Hash Buckets": 4096,
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Peak Memory Usage": 358,
+          "Plan Rows": 2965,
+          "Plan Width": 73,
+          "Plans": [
+           {
+            "Actual Loops": 1,
+            "Actual Rows": 2976,
+            "Actual Startup Time": 0.273,
+            "Actual Total Time": 0.681,
+            "Alias": "c",
+            "Async Capable": false,
+            "Exact Heap Blocks": 184,
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Lossy Heap Blocks": 0,
+            "Node Type": "Bitmap Heap Scan",
+            "Parallel Aware": false,
+            "Parent Relationship": "Outer",
+            "Plan Rows": 2965,
+            "Plan Width": 73,
+            "Plans": [
+             {
+              "Actual Loops": 1,
+              "Actual Rows": 2976,
+              "Actual Startup Time": 0.254,
+              "Actual Total Time": 0.254,
+              "Async Capable": false,
+              "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+              "Index Name": "contents_pkey",
+              "Local Dirtied Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Written Blocks": 0,
+              "Node Type": "Bitmap Index Scan",
+              "Parallel Aware": false,
+              "Parent Relationship": "Outer",
+              "Plan Rows": 2965,
+              "Plan Width": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Hit Blocks": 45,
+              "Shared Read Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Startup Cost": 0.0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Total Cost": 214.06
+             }
+            ],
+            "Recheck Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid))",
+            "Relation Name": "contents",
+            "Rows Removed by Index Recheck": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 229,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 214.8,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 1907.84
+           }
+          ],
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 229,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 1907.84,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 1907.84
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 553,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 3495.72,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 6244.6
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 559,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Sort Key": [
+       "v.seq",
+       "v.asset_id"
+      ],
+      "Sort Method": "quicksort",
+      "Sort Space Type": "Memory",
+      "Sort Space Used": 83,
+      "Startup Cost": 6413.32,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 6420.65
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 391,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.721,
+     "Settings": {
+      "plan_cache_mode": "force_custom_plan"
+     },
+     "Triggers": []
+    },
+    {
+     "Execution Time": 0.51,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 160,
+      "Actual Startup Time": 0.033,
+      "Actual Total Time": 0.491,
+      "Async Capable": false,
+      "Inner Unique": true,
+      "Join Type": "Left",
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Nested Loop",
+      "Parallel Aware": false,
+      "Plan Rows": 222,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 160,
+        "Actual Startup Time": 0.032,
+        "Actual Total Time": 0.289,
+        "Async Capable": false,
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Nested Loop",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 128,
+        "Plan Width": 142,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 160,
+          "Actual Startup Time": 0.023,
+          "Actual Total Time": 0.045,
+          "Alias": "v",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (seq >= '4800'::bigint) AND (seq <= '4831'::bigint))",
+          "Index Name": "asset_versions_revision_idx",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 128,
+          "Plan Width": 107,
+          "Relation Name": "asset_versions",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 14,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 241.25
+         },
+         {
+          "Actual Loops": 160,
+          "Actual Rows": 1,
+          "Actual Startup Time": 0.001,
+          "Actual Total Time": 0.001,
+          "Alias": "a",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (asset_id = v.asset_id))",
+          "Index Name": "assets_pkey",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Plan Rows": 1,
+          "Plan Width": 83,
+          "Relation Name": "assets",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 640,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 7.91
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 654,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.84,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 1254.85
+       },
+       {
+        "Actual Loops": 160,
+        "Actual Rows": 1,
+        "Actual Startup Time": 0.001,
+        "Actual Total Time": 0.001,
+        "Alias": "c",
+        "Async Capable": false,
+        "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (digest = v.digest))",
+        "Index Name": "contents_pkey",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Index Scan",
+        "Parallel Aware": false,
+        "Parent Relationship": "Inner",
+        "Plan Rows": 1,
+        "Plan Width": 73,
+        "Relation Name": "contents",
+        "Rows Removed by Index Recheck": 0,
+        "Scan Direction": "Forward",
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 512,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.41,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 7.78
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 1166,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Startup Cost": 1.25,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 2252.92
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 0,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.264,
+     "Settings": {
+      "plan_cache_mode": "force_custom_plan"
+     },
+     "Triggers": []
+    }
+   ],
+   "max_ms": 4.194,
+   "median_ms": 0.453,
+   "min_ms": 0.236,
+   "n": 31,
+   "nodes": [
+    {
+     "count": 10,
+     "plan": [
+      "Sort",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 20,
+     "plan": [
+      "Hash Join",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "asset_versions_revision_idx",
+      "asset_versions"
+     ]
+    },
+    {
+     "count": 20,
+     "plan": [
+      "Hash",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 10,
+     "plan": [
+      "Bitmap Heap Scan",
+      null,
+      "assets"
+     ]
+    },
+    {
+     "count": 10,
+     "plan": [
+      "Bitmap Index Scan",
+      "assets_path_idx",
+      null
+     ]
+    },
+    {
+     "count": 10,
+     "plan": [
+      "Bitmap Heap Scan",
+      null,
+      "contents"
+     ]
+    },
+    {
+     "count": 10,
+     "plan": [
+      "Bitmap Index Scan",
+      "contents_pkey",
+      null
+     ]
+    },
+    {
+     "count": 42,
+     "plan": [
+      "Nested Loop",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 21,
+     "plan": [
+      "Index Scan",
+      "assets_pkey",
+      "assets"
+     ]
+    },
+    {
+     "count": 21,
+     "plan": [
+      "Index Scan",
+      "contents_pkey",
+      "contents"
+     ]
+    }
+   ],
+   "prepared_tail": [
+    "]",
+    "transition_read|0|31",
+    "COMMIT",
+    "RESET"
+   ],
+   "raw_sha256": "80f2bc7a7ae1656a54bcf2cb59ee137415834c226e2d4d671bce18189588b962",
+   "total_ms": 40.427
+  },
+  "after-analyze-force_generic_plan": {
+   "batches": [
+    {
+     "actual_rows": 350,
+     "execution_ms": 1.273,
+     "hi": 31,
+     "lo": 0,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.682,
+     "shared_hit": 2840,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.452,
+     "hi": 63,
+     "lo": 32,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.009,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.431,
+     "hi": 95,
+     "lo": 64,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.423,
+     "hi": 127,
+     "lo": 96,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 159,
+     "lo": 128,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.412,
+     "hi": 191,
+     "lo": 160,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 223,
+     "lo": 192,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.418,
+     "hi": 255,
+     "lo": 224,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.439,
+     "hi": 287,
+     "lo": 256,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.411,
+     "hi": 319,
+     "lo": 288,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.441,
+     "hi": 4831,
+     "lo": 4800,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.414,
+     "hi": 4863,
+     "lo": 4832,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.422,
+     "hi": 4895,
+     "lo": 4864,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.428,
+     "hi": 4927,
+     "lo": 4896,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.429,
+     "hi": 4959,
+     "lo": 4928,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.426,
+     "hi": 4991,
+     "lo": 4960,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1167,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.418,
+     "hi": 5023,
+     "lo": 4992,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.435,
+     "hi": 5055,
+     "lo": 5024,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1169,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.416,
+     "hi": 5087,
+     "lo": 5056,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 5119,
+     "lo": 5088,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.43,
+     "hi": 9631,
+     "lo": 9600,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.439,
+     "hi": 9663,
+     "lo": 9632,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1161,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.414,
+     "hi": 9695,
+     "lo": 9664,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 9727,
+     "lo": 9696,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1160,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.427,
+     "hi": 9759,
+     "lo": 9728,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.428,
+     "hi": 9791,
+     "lo": 9760,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 9823,
+     "lo": 9792,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.429,
+     "hi": 9855,
+     "lo": 9824,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.432,
+     "hi": 9887,
+     "lo": 9856,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.412,
+     "hi": 9919,
+     "lo": 9888,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 85,
+     "execution_ms": 0.24,
+     "hi": 10000,
+     "lo": 9984,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 622,
+     "shared_read": 0
+    }
+   ],
+   "examples": [
+    {
+     "Execution Time": 1.273,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 350,
+      "Actual Startup Time": 0.066,
+      "Actual Total Time": 1.226,
+      "Async Capable": false,
+      "Inner Unique": true,
+      "Join Type": "Left",
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Nested Loop",
+      "Parallel Aware": false,
+      "Plan Rows": 25,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 350,
+        "Actual Startup Time": 0.042,
+        "Actual Total Time": 0.631,
+        "Async Capable": false,
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Nested Loop",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 25,
+        "Plan Width": 142,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 350,
+          "Actual Startup Time": 0.022,
+          "Actual Total Time": 0.082,
+          "Alias": "v",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (seq >= $3) AND (seq <= $4))",
+          "Index Name": "asset_versions_revision_idx",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 25,
+          "Plan Width": 107,
+          "Relation Name": "asset_versions",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 160,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 51.05
+         },
+         {
+          "Actual Loops": 350,
+          "Actual Rows": 1,
+          "Actual Startup Time": 0.001,
+          "Actual Total Time": 0.001,
+          "Alias": "a",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (asset_id = v.asset_id))",
+          "Index Name": "assets_pkey",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Plan Rows": 1,
+          "Plan Width": 83,
+          "Relation Name": "assets",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 1400,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 8.44
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1560,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.84,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 262.3
+       },
+       {
+        "Actual Loops": 350,
+        "Actual Rows": 1,
+        "Actual Startup Time": 0.001,
+        "Actual Total Time": 0.001,
+        "Alias": "c",
+        "Async Capable": false,
+        "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (digest = v.digest))",
+        "Index Name": "contents_pkey",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Index Scan",
+        "Parallel Aware": false,
+        "Parent Relationship": "Inner",
+        "Plan Rows": 1,
+        "Plan Width": 73,
+        "Relation Name": "contents",
+        "Rows Removed by Index Recheck": 0,
+        "Scan Direction": "Forward",
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1280,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.41,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 8.43
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 2840,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Startup Cost": 1.25,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 473.55
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 391,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.682,
+     "Settings": {
+      "plan_cache_mode": "force_generic_plan"
+     },
+     "Triggers": []
+    }
+   ],
+   "max_ms": 1.273,
+   "median_ms": 0.428,
+   "min_ms": 0.24,
+   "n": 31,
+   "nodes": [
+    {
+     "count": 62,
+     "plan": [
+      "Nested Loop",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "asset_versions_revision_idx",
+      "asset_versions"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "assets_pkey",
+      "assets"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "contents_pkey",
+      "contents"
+     ]
+    }
+   ],
+   "prepared_tail": [
+    "]",
+    "transition_read|31|0",
+    "COMMIT",
+    "RESET"
+   ],
+   "raw_sha256": "1bf931a01f0cd98ba4fcbcd32a223bb2b2f402c3de37d6ca59f1528d583870f0",
+   "total_ms": 13.893000000000002
+  },
+  "as-loaded-auto": {
+   "batches": [
+    {
+     "actual_rows": 350,
+     "execution_ms": 1.497,
+     "hi": 31,
+     "lo": 0,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.743,
+     "shared_hit": 2840,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.516,
+     "hi": 63,
+     "lo": 32,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.253,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.468,
+     "hi": 95,
+     "lo": 64,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.222,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.458,
+     "hi": 127,
+     "lo": 96,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.222,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 159,
+     "lo": 128,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.478,
+     "hi": 191,
+     "lo": 160,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.415,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.452,
+     "hi": 223,
+     "lo": 192,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.244,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.456,
+     "hi": 255,
+     "lo": 224,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.218,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.471,
+     "hi": 287,
+     "lo": 256,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.217,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.463,
+     "hi": 319,
+     "lo": 288,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.206,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.487,
+     "hi": 4831,
+     "lo": 4800,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.202,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.452,
+     "hi": 4863,
+     "lo": 4832,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.204,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.456,
+     "hi": 4895,
+     "lo": 4864,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.214,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.462,
+     "hi": 4927,
+     "lo": 4896,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.211,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.474,
+     "hi": 4959,
+     "lo": 4928,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.198,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.459,
+     "hi": 4991,
+     "lo": 4960,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.201,
+     "shared_hit": 1167,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.449,
+     "hi": 5023,
+     "lo": 4992,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.201,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.443,
+     "hi": 5055,
+     "lo": 5024,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1169,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.466,
+     "hi": 5087,
+     "lo": 5056,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.476,
+     "hi": 5119,
+     "lo": 5088,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.199,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.503,
+     "hi": 9631,
+     "lo": 9600,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.203,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.464,
+     "hi": 9663,
+     "lo": 9632,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.202,
+     "shared_hit": 1161,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.445,
+     "hi": 9695,
+     "lo": 9664,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.209,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.456,
+     "hi": 9727,
+     "lo": 9696,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.208,
+     "shared_hit": 1160,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.469,
+     "hi": 9759,
+     "lo": 9728,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.199,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.461,
+     "hi": 9791,
+     "lo": 9760,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.201,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.453,
+     "hi": 9823,
+     "lo": 9792,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.197,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.428,
+     "hi": 9855,
+     "lo": 9824,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.21,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.456,
+     "hi": 9887,
+     "lo": 9856,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.206,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.459,
+     "hi": 9919,
+     "lo": 9888,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.199,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 85,
+     "execution_ms": 0.243,
+     "hi": 10000,
+     "lo": 9984,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.196,
+     "shared_hit": 622,
+     "shared_read": 0
+    }
+   ],
+   "examples": [
+    {
+     "Execution Time": 1.497,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 350,
+      "Actual Startup Time": 0.092,
+      "Actual Total Time": 1.447,
+      "Async Capable": false,
+      "Inner Unique": true,
+      "Join Type": "Left",
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Nested Loop",
+      "Parallel Aware": false,
+      "Plan Rows": 1,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 350,
+        "Actual Startup Time": 0.057,
+        "Actual Total Time": 0.726,
+        "Async Capable": false,
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Nested Loop",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 1,
+        "Plan Width": 142,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 350,
+          "Actual Startup Time": 0.027,
+          "Actual Total Time": 0.101,
+          "Alias": "v",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (seq >= '0'::bigint) AND (seq <= '31'::bigint))",
+          "Index Name": "asset_versions_revision_idx",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 1,
+          "Plan Width": 107,
+          "Relation Name": "asset_versions",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 160,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 6.2
+         },
+         {
+          "Actual Loops": 350,
+          "Actual Rows": 1,
+          "Actual Startup Time": 0.002,
+          "Actual Total Time": 0.002,
+          "Alias": "a",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (asset_id = v.asset_id))",
+          "Index Name": "assets_pkey",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Plan Rows": 1,
+          "Plan Width": 83,
+          "Relation Name": "assets",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 1400,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 8.44
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1560,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.84,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 14.65
+       },
+       {
+        "Actual Loops": 350,
+        "Actual Rows": 1,
+        "Actual Startup Time": 0.002,
+        "Actual Total Time": 0.002,
+        "Alias": "c",
+        "Async Capable": false,
+        "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (digest = v.digest))",
+        "Index Name": "contents_pkey",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Index Scan",
+        "Parallel Aware": false,
+        "Parent Relationship": "Inner",
+        "Plan Rows": 1,
+        "Plan Width": 73,
+        "Relation Name": "contents",
+        "Rows Removed by Index Recheck": 0,
+        "Scan Direction": "Forward",
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1280,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.41,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 8.43
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 2840,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Startup Cost": 1.25,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 23.1
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 387,
+      "Shared Read Blocks": 3,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.743,
+     "Settings": {},
+     "Triggers": []
+    }
+   ],
+   "max_ms": 1.497,
+   "median_ms": 0.459,
+   "min_ms": 0.243,
+   "n": 31,
+   "nodes": [
+    {
+     "count": 62,
+     "plan": [
+      "Nested Loop",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "asset_versions_revision_idx",
+      "asset_versions"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "assets_pkey",
+      "assets"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "contents_pkey",
+      "contents"
+     ]
+    }
+   ],
+   "prepared_tail": [
+    "]",
+    "transition_read|0|31",
+    "COMMIT",
+    "RESET"
+   ],
+   "raw_sha256": "026df14532df66222866e6357a5e65e6fee68676a5685d4bbd82ec5da497c5ea",
+   "total_ms": 15.157999999999998
+  },
+  "as-loaded-force_custom_plan": {
+   "batches": [
+    {
+     "actual_rows": 350,
+     "execution_ms": 1.275,
+     "hi": 31,
+     "lo": 0,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.719,
+     "shared_hit": 2840,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.473,
+     "hi": 63,
+     "lo": 32,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.251,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 95,
+     "lo": 64,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.221,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.43,
+     "hi": 127,
+     "lo": 96,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.237,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.449,
+     "hi": 159,
+     "lo": 128,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.218,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.444,
+     "hi": 191,
+     "lo": 160,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.21,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 223,
+     "lo": 192,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.206,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.435,
+     "hi": 255,
+     "lo": 224,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.204,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.444,
+     "hi": 287,
+     "lo": 256,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 319,
+     "lo": 288,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.213,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.481,
+     "hi": 4831,
+     "lo": 4800,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.204,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.444,
+     "hi": 4863,
+     "lo": 4832,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.208,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.428,
+     "hi": 4895,
+     "lo": 4864,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.205,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.453,
+     "hi": 4927,
+     "lo": 4896,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.212,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.455,
+     "hi": 4959,
+     "lo": 4928,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.208,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.448,
+     "hi": 4991,
+     "lo": 4960,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.203,
+     "shared_hit": 1167,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 5023,
+     "lo": 4992,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.201,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.43,
+     "hi": 5055,
+     "lo": 5024,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.21,
+     "shared_hit": 1169,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.44,
+     "hi": 5087,
+     "lo": 5056,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.212,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.449,
+     "hi": 5119,
+     "lo": 5088,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.199,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.461,
+     "hi": 9631,
+     "lo": 9600,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.202,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.436,
+     "hi": 9663,
+     "lo": 9632,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.203,
+     "shared_hit": 1161,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.427,
+     "hi": 9695,
+     "lo": 9664,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.211,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.448,
+     "hi": 9727,
+     "lo": 9696,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.208,
+     "shared_hit": 1160,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.459,
+     "hi": 9759,
+     "lo": 9728,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.205,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.43,
+     "hi": 9791,
+     "lo": 9760,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.203,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 9823,
+     "lo": 9792,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.211,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.434,
+     "hi": 9855,
+     "lo": 9824,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.211,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.446,
+     "hi": 9887,
+     "lo": 9856,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.204,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 9919,
+     "lo": 9888,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.203,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 85,
+     "execution_ms": 0.236,
+     "hi": 10000,
+     "lo": 9984,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.202,
+     "shared_hit": 622,
+     "shared_read": 0
+    }
+   ],
+   "examples": [
+    {
+     "Execution Time": 1.275,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 350,
+      "Actual Startup Time": 0.081,
+      "Actual Total Time": 1.228,
+      "Async Capable": false,
+      "Inner Unique": true,
+      "Join Type": "Left",
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Nested Loop",
+      "Parallel Aware": false,
+      "Plan Rows": 1,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 350,
+        "Actual Startup Time": 0.045,
+        "Actual Total Time": 0.601,
+        "Async Capable": false,
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Nested Loop",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 1,
+        "Plan Width": 142,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 350,
+          "Actual Startup Time": 0.022,
+          "Actual Total Time": 0.085,
+          "Alias": "v",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (seq >= '0'::bigint) AND (seq <= '31'::bigint))",
+          "Index Name": "asset_versions_revision_idx",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 1,
+          "Plan Width": 107,
+          "Relation Name": "asset_versions",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 160,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 6.2
+         },
+         {
+          "Actual Loops": 350,
+          "Actual Rows": 1,
+          "Actual Startup Time": 0.001,
+          "Actual Total Time": 0.001,
+          "Alias": "a",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (asset_id = v.asset_id))",
+          "Index Name": "assets_pkey",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Plan Rows": 1,
+          "Plan Width": 83,
+          "Relation Name": "assets",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 1400,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 8.44
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1560,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.84,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 14.65
+       },
+       {
+        "Actual Loops": 350,
+        "Actual Rows": 1,
+        "Actual Startup Time": 0.001,
+        "Actual Total Time": 0.001,
+        "Alias": "c",
+        "Async Capable": false,
+        "Index Cond": "((repository_id = '2e3c679b-b6a2-4329-bd9c-d39bb7e30fd2'::uuid) AND (strand_id = '448c7fb0-22ce-47ed-a28d-bd17fe0b81f7'::uuid) AND (digest = v.digest))",
+        "Index Name": "contents_pkey",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Index Scan",
+        "Parallel Aware": false,
+        "Parent Relationship": "Inner",
+        "Plan Rows": 1,
+        "Plan Width": 73,
+        "Relation Name": "contents",
+        "Rows Removed by Index Recheck": 0,
+        "Scan Direction": "Forward",
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1280,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.41,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 8.43
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 2840,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Startup Cost": 1.25,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 23.1
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 390,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.719,
+     "Settings": {
+      "plan_cache_mode": "force_custom_plan"
+     },
+     "Triggers": []
+    }
+   ],
+   "max_ms": 1.275,
+   "median_ms": 0.44,
+   "min_ms": 0.236,
+   "n": 31,
+   "nodes": [
+    {
+     "count": 62,
+     "plan": [
+      "Nested Loop",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "asset_versions_revision_idx",
+      "asset_versions"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "assets_pkey",
+      "assets"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "contents_pkey",
+      "contents"
+     ]
+    }
+   ],
+   "prepared_tail": [
+    "]",
+    "transition_read|0|31",
+    "COMMIT",
+    "RESET"
+   ],
+   "raw_sha256": "ba236ad3a30d621966f860048b16b633f3143235b5acdd1a7dec4deb4e5eddb1",
+   "total_ms": 14.341999999999999
+  },
+  "as-loaded-force_generic_plan": {
+   "batches": [
+    {
+     "actual_rows": 350,
+     "execution_ms": 1.33,
+     "hi": 31,
+     "lo": 0,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.684,
+     "shared_hit": 2840,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.468,
+     "hi": 63,
+     "lo": 32,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.008,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.436,
+     "hi": 95,
+     "lo": 64,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.439,
+     "hi": 127,
+     "lo": 96,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.425,
+     "hi": 159,
+     "lo": 128,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.429,
+     "hi": 191,
+     "lo": 160,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.424,
+     "hi": 223,
+     "lo": 192,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.433,
+     "hi": 255,
+     "lo": 224,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.453,
+     "hi": 287,
+     "lo": 256,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.423,
+     "hi": 319,
+     "lo": 288,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.463,
+     "hi": 4831,
+     "lo": 4800,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.427,
+     "hi": 4863,
+     "lo": 4832,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 4895,
+     "lo": 4864,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.426,
+     "hi": 4927,
+     "lo": 4896,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.436,
+     "hi": 4959,
+     "lo": 4928,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.435,
+     "hi": 4991,
+     "lo": 4960,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1167,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 5023,
+     "lo": 4992,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1163,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.437,
+     "hi": 5055,
+     "lo": 5024,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1169,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.427,
+     "hi": 5087,
+     "lo": 5056,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1162,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.43,
+     "hi": 5119,
+     "lo": 5088,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.444,
+     "hi": 9631,
+     "lo": 9600,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1166,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.456,
+     "hi": 9663,
+     "lo": 9632,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 1161,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 9695,
+     "lo": 9664,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.437,
+     "hi": 9727,
+     "lo": 9696,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.005,
+     "shared_hit": 1160,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.429,
+     "hi": 9759,
+     "lo": 9728,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1168,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.438,
+     "hi": 9791,
+     "lo": 9760,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.437,
+     "hi": 9823,
+     "lo": 9792,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.426,
+     "hi": 9855,
+     "lo": 9824,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.431,
+     "hi": 9887,
+     "lo": 9856,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1165,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 160,
+     "execution_ms": 0.422,
+     "hi": 9919,
+     "lo": 9888,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.004,
+     "shared_hit": 1164,
+     "shared_read": 0
+    },
+    {
+     "actual_rows": 85,
+     "execution_ms": 0.243,
+     "hi": 10000,
+     "lo": 9984,
+     "nodes": [
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Nested Loop",
+       null,
+       null
+      ],
+      [
+       "Index Scan",
+       "asset_versions_revision_idx",
+       "asset_versions"
+      ],
+      [
+       "Index Scan",
+       "assets_pkey",
+       "assets"
+      ],
+      [
+       "Index Scan",
+       "contents_pkey",
+       "contents"
+      ]
+     ],
+     "planning_ms": 0.003,
+     "shared_hit": 622,
+     "shared_read": 0
+    }
+   ],
+   "examples": [
+    {
+     "Execution Time": 1.33,
+     "Plan": {
+      "Actual Loops": 1,
+      "Actual Rows": 350,
+      "Actual Startup Time": 0.076,
+      "Actual Total Time": 1.28,
+      "Async Capable": false,
+      "Inner Unique": true,
+      "Join Type": "Left",
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Node Type": "Nested Loop",
+      "Parallel Aware": false,
+      "Plan Rows": 29,
+      "Plan Width": 156,
+      "Plans": [
+       {
+        "Actual Loops": 1,
+        "Actual Rows": 350,
+        "Actual Startup Time": 0.05,
+        "Actual Total Time": 0.641,
+        "Async Capable": false,
+        "Inner Unique": true,
+        "Join Type": "Left",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Nested Loop",
+        "Parallel Aware": false,
+        "Parent Relationship": "Outer",
+        "Plan Rows": 29,
+        "Plan Width": 142,
+        "Plans": [
+         {
+          "Actual Loops": 1,
+          "Actual Rows": 350,
+          "Actual Startup Time": 0.025,
+          "Actual Total Time": 0.089,
+          "Alias": "v",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (seq >= $3) AND (seq <= $4))",
+          "Index Name": "asset_versions_revision_idx",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Outer",
+          "Plan Rows": 29,
+          "Plan Width": 107,
+          "Relation Name": "asset_versions",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 160,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 58.15
+         },
+         {
+          "Actual Loops": 350,
+          "Actual Rows": 1,
+          "Actual Startup Time": 0.001,
+          "Actual Total Time": 0.001,
+          "Alias": "a",
+          "Async Capable": false,
+          "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (asset_id = v.asset_id))",
+          "Index Name": "assets_pkey",
+          "Local Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Written Blocks": 0,
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Parent Relationship": "Inner",
+          "Plan Rows": 1,
+          "Plan Width": 83,
+          "Relation Name": "assets",
+          "Rows Removed by Index Recheck": 0,
+          "Scan Direction": "Forward",
+          "Shared Dirtied Blocks": 0,
+          "Shared Hit Blocks": 1400,
+          "Shared Read Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Startup Cost": 0.42,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Total Cost": 8.44
+         }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1560,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.84,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 303.2
+       },
+       {
+        "Actual Loops": 350,
+        "Actual Rows": 1,
+        "Actual Startup Time": 0.001,
+        "Actual Total Time": 0.001,
+        "Alias": "c",
+        "Async Capable": false,
+        "Index Cond": "((repository_id = $1) AND (strand_id = $2) AND (digest = v.digest))",
+        "Index Name": "contents_pkey",
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Index Scan",
+        "Parallel Aware": false,
+        "Parent Relationship": "Inner",
+        "Plan Rows": 1,
+        "Plan Width": 73,
+        "Relation Name": "contents",
+        "Rows Removed by Index Recheck": 0,
+        "Scan Direction": "Forward",
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 1280,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Startup Cost": 0.41,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 8.3
+       }
+      ],
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 2840,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Startup Cost": 1.25,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Total Cost": 544.25
+     },
+     "Planning": {
+      "Local Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Written Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Hit Blocks": 390,
+      "Shared Read Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+     },
+     "Planning Time": 0.684,
+     "Settings": {
+      "plan_cache_mode": "force_generic_plan"
+     },
+     "Triggers": []
+    }
+   ],
+   "max_ms": 1.33,
+   "median_ms": 0.436,
+   "min_ms": 0.243,
+   "n": 31,
+   "nodes": [
+    {
+     "count": 62,
+     "plan": [
+      "Nested Loop",
+      null,
+      null
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "asset_versions_revision_idx",
+      "asset_versions"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "assets_pkey",
+      "assets"
+     ]
+    },
+    {
+     "count": 31,
+     "plan": [
+      "Index Scan",
+      "contents_pkey",
+      "contents"
+     ]
+    }
+   ],
+   "prepared_tail": [
+    "]",
+    "transition_read|31|0",
+    "COMMIT",
+    "RESET"
+   ],
+   "raw_sha256": "1d7f5cf199501ae07923ffa57d823fdaa03586ce8cb03e28916ce85698108572",
+   "total_ms": 14.217999999999998
+  }
+ },
+ "profile": "isolated EXPLAIN diagnostic",
+ "table_stats_after": [
+  {
+   "idx_scan": 580883,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.2196+00:00",
+   "n_dead_tup": 1,
+   "n_live_tup": 63273,
+   "relname": "revisions",
+   "seq_scan": 7
+  },
+  {
+   "idx_scan": 701,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 0,
+   "n_live_tup": 3,
+   "relname": "repositories",
+   "seq_scan": 27
+  },
+  {
+   "idx_scan": 479,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 4,
+   "n_live_tup": 0,
+   "relname": "strand_grants",
+   "seq_scan": 4
+  },
+  {
+   "idx_scan": 272,
+   "last_analyze": "2026-12-15T10:26:10.33339+00:00",
+   "last_autoanalyze": "2026-12-15T10:25:52.622879+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 321780,
+   "relname": "asset_versions",
+   "seq_scan": 7
+  },
+  {
+   "idx_scan": 190582,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 0,
+   "n_live_tup": 2,
+   "relname": "principals",
+   "seq_scan": 1
+  },
+  {
+   "idx_scan": 63751,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.896347+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 63238,
+   "relname": "request_results",
+   "seq_scan": 9
+  },
+  {
+   "idx_scan": 89795,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.073177+00:00",
+   "n_dead_tup": 2,
+   "n_live_tup": 39,
+   "relname": "strands",
+   "seq_scan": 132719
+  },
+  {
+   "idx_scan": 526,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 1,
+   "n_live_tup": 3,
+   "relname": "repository_admins",
+   "seq_scan": 2
+  },
+  {
+   "idx_scan": 337504,
+   "last_analyze": "2026-12-15T10:26:10.27481+00:00",
+   "last_autoanalyze": "2026-12-15T10:25:52.307432+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 69012,
+   "relname": "assets",
+   "seq_scan": 2
+  },
+  {
+   "idx_scan": 271382,
+   "last_analyze": "2026-12-15T10:26:10.360144+00:00",
+   "last_autoanalyze": "2026-12-15T10:25:52.796216+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 26309,
+   "relname": "contents",
+   "seq_scan": 2
+  }
+ ],
+ "table_stats_before": [
+  {
+   "idx_scan": 580883,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.2196+00:00",
+   "n_dead_tup": 1,
+   "n_live_tup": 63273,
+   "relname": "revisions",
+   "seq_scan": 7
+  },
+  {
+   "idx_scan": 701,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 0,
+   "n_live_tup": 3,
+   "relname": "repositories",
+   "seq_scan": 27
+  },
+  {
+   "idx_scan": 479,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 4,
+   "n_live_tup": 0,
+   "relname": "strand_grants",
+   "seq_scan": 4
+  },
+  {
+   "idx_scan": 179,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.622879+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 321780,
+   "relname": "asset_versions",
+   "seq_scan": 7
+  },
+  {
+   "idx_scan": 190582,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 0,
+   "n_live_tup": 2,
+   "relname": "principals",
+   "seq_scan": 1
+  },
+  {
+   "idx_scan": 63751,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.896347+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 63238,
+   "relname": "request_results",
+   "seq_scan": 9
+  },
+  {
+   "idx_scan": 89795,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.073177+00:00",
+   "n_dead_tup": 2,
+   "n_live_tup": 39,
+   "relname": "strands",
+   "seq_scan": 132719
+  },
+  {
+   "idx_scan": 526,
+   "last_analyze": null,
+   "last_autoanalyze": null,
+   "n_dead_tup": 1,
+   "n_live_tup": 3,
+   "relname": "repository_admins",
+   "seq_scan": 2
+  },
+  {
+   "idx_scan": 322279,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.307432+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 69012,
+   "relname": "assets",
+   "seq_scan": 2
+  },
+  {
+   "idx_scan": 259082,
+   "last_analyze": null,
+   "last_autoanalyze": "2026-12-15T10:25:52.796216+00:00",
+   "n_dead_tup": 0,
+   "n_live_tup": 26309,
+   "relname": "contents",
+   "seq_scan": 2
+  }
+ ],
+ "wait_events": [
+  {
+   "count": 1,
+   "event": null,
+   "state": "active",
+   "wait_type": null
+  }
+ ],
+ "wait_samples": 3
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"io"
 	"os"
 	"os/exec"
@@ -62,7 +63,7 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 		in.Close()
 		return zero, err
 	}
-	in, out = idle.Writer(in), idle.Reader(out)
+	in, out = idle.Writer(e4metrics.TransportWriter(in)), idle.Reader(e4metrics.TransportReader(out))
 	if err := cmd.Start(); err != nil {
 		in.Close()
 		out.Close()

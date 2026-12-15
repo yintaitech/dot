@@ -133,3 +133,12 @@ for repo, strand, genesis, rev, tx, req, aid, vid in [(1,81,82,83,84,85,86,87),(
     print(f"INSERT INTO dot.contents VALUES ({pfx},{blob(h(b))},{len(b)},{blob(b)});")
     print(f"INSERT INTO dot.asset_versions VALUES ({pfx},{u(aid)},1,{u(vid)},1,{blob(h(b))});")
     print(f"UPDATE dot.strands SET head_seq=1 WHERE repository_id={u(repo)} AND strand_id={u(strand)}; COMMIT; RESET ROLE;")
+
+# Independent E4 fixture smoke piggybacks the existing isolated PG gate.
+# Compare the generated manifest against the frozen test-only oracle.
+from e4_fixture import sql_fixture
+import json
+import sys
+from pathlib import Path
+e4_summary = sql_fixture(20, 12, UUID(bytes=uid(1)), UUID(bytes=uid(3)), "e4-foundation-smoke", sys.stdout, None)
+assert e4_summary == json.loads((Path(__file__).parents[2] / "internal/store/testdata/e4_fixture_smoke.json").read_text())

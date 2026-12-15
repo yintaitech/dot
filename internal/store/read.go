@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/yintaitech/dot/internal/e4metrics"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -73,6 +74,7 @@ func head(ctx context.Context, tx pgx.Tx, s history.Scope) (Pin, error) {
 }
 
 func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) ([]history.Revision, error) {
+	defer e4metrics.Start("db_revisions").Done()
 	args := append(scopeArgs(s), int64(lo), int64(hi))
 	rows, e := tx.Query(ctx, `SELECT r.seq,r.revision_id,r.base_seq,r.transaction_id,r.owner_principal_id,r.request_id,CASE WHEN octet_length(r.metadata)<=36928 THEN r.metadata ELSE NULL END,octet_length(r.metadata),r.change_count,r.change_digest,
  q.outcome,q.base_seq,q.accepted_seq,q.input_digest,q.decided_by,q.reason,
@@ -87,6 +89,7 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 	defer rows.Close()
 	out := make([]history.Revision, 0, hi-lo+1)
 	for rows.Next() {
+		e4metrics.Row("db_prefix", rows.RawValues())
 		var seq, count int64
 		var rid, tid, owner, req, actor, principal pgtype.UUID
 		var base, qbase, qseq pgtype.Int8
@@ -137,6 +140,7 @@ func revisions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (
 }
 
 func transitions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64) (map[uint64][]history.Transition, error) {
+	defer e4metrics.Start("db_transitions").Done()
 	args := append(scopeArgs(s), int64(lo), int64(hi))
 	rows, e := tx.Query(ctx, `SELECT v.seq,v.asset_id,v.version_id,v.kind,v.digest,CASE WHEN octet_length(a.path)<=1024 THEN a.path ELSE NULL END,a.created_seq,c.digest,c.byte_length
  FROM dot.asset_versions v
@@ -149,6 +153,7 @@ func transitions(ctx context.Context, tx pgx.Tx, s history.Scope, lo, hi uint64)
 	defer rows.Close()
 	out := map[uint64][]history.Transition{}
 	for rows.Next() {
+		e4metrics.Row("db_prefix", rows.RawValues())
 		var seq int64
 		var aid, vid pgtype.UUID
 		var kind int16
@@ -209,6 +214,7 @@ func checkHistoryTail(ctx context.Context, tx pgx.Tx, s history.Scope, seq uint6
 // from that same validation pass; nothing is returned until the full requested
 // prefix and both identities have been checked.
 func load(ctx context.Context, tx pgx.Tx, s history.Scope, p Pin, earlier *Pin) (*history.Verifier, map[string]history.Entry, error) {
+	defer e4metrics.Start("prefix_validation").Done()
 	current, e := head(ctx, tx, s)
 	if e != nil {
 		return nil, nil, e
@@ -325,6 +331,7 @@ func (r Reader) Diff(ctx context.Context, s history.Scope, from, to Pin) ([]hist
 }
 
 func readBytes(ctx context.Context, tx pgx.Tx, s history.Scope, c history.Content) ([]byte, error) {
+	defer e4metrics.Start("db_content_read").Done()
 	args := append(scopeArgs(s), c.Digest[:])
 	var size int64
 	var data []byte
@@ -338,6 +345,8 @@ func readBytes(ctx context.Context, tx pgx.Tx, s history.Scope, c history.Conten
 	if e != nil {
 		return nil, e
 	}
+	e4metrics.Count("db_content_rows", 1)
+	e4metrics.Count("db_content_value_bytes", uint64(len(data))+8)
 	if data == nil || size < 0 || uint64(size) != c.Length {
 		return nil, corrupt("content length")
 	}

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"os"
 	"time"
 
@@ -100,7 +101,7 @@ func runServe(args []string) int {
 		return 3
 	}
 	a := store.Authority{Conn: conn, Actor: store.Actor{Principal: principal}}
-	if err = a.ServeSession(ctx, idle.Reader(in), idle.Writer(out), id, hostconfig.SpoolPath, bindings...); err != nil {
+	if err = a.ServeSession(ctx, idle.Reader(e4metrics.TransportReader(in)), idle.Writer(e4metrics.TransportWriter(out)), id, hostconfig.SpoolPath, bindings...); err != nil {
 		// Never print database/configuration errors or protected data.
 		fmt.Fprintln(os.Stderr, "INCOMPLETE")
 		return 5

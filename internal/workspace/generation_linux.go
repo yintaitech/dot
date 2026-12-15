@@ -233,6 +233,8 @@ func stageInitialBase(ctx context.Context, d *RecordDir, selected []byte, pin hi
 	plan.file(uint64(len(raw)))
 	plan.file(history.MaxAssetBytes)
 	plan.file(history.MaxAssetBytes)
+	// Bounded directory journal (including a possible in-flight record).
+	plan.file(uint64(history.MaxEntries) * checkoutLogEntryBytes)
 	var livePlan storagePlan
 	livePlan.tree(files)
 	if err := preflightProtected(ctx, d, plan, livePlan); err != nil {

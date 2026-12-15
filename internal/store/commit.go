@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"maps"
 
 	"github.com/jackc/pgx/v5"
@@ -322,7 +323,9 @@ func acceptLocked(ctx context.Context, tx pgx.Tx, in Input, payloads map[binding
 	if e != nil {
 		return Outcome{}, e
 	}
+	beforePrefix := e4metrics.Start("accept_prefix_validation")
 	v, _, e := load(ctx, tx, s, p, nil)
+	beforePrefix.Done()
 	if e != nil {
 		return Outcome{}, e
 	}
@@ -434,7 +437,9 @@ func acceptLocked(ctx context.Context, tx pgx.Tx, in Input, payloads map[binding
 		return Outcome{}, corrupt("expected header/readback mismatch")
 	}
 	pin := Pin{rid, seq}
+	afterPrefix := e4metrics.Start("accept_prefix_validation")
 	rebuilt, _, e := load(ctx, tx, s, pin, nil)
+	afterPrefix.Done()
 	if e != nil {
 		return Outcome{}, e
 	}

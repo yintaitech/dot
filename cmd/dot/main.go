@@ -3,12 +3,15 @@ package main
 
 import (
 	"fmt"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"os"
 )
 
+func measuredExit(code int) { e4metrics.Finish(code); os.Exit(code) }
+
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "serve" {
-		os.Exit(runServe(os.Args[2:]))
+		measuredExit(runServe(os.Args[2:]))
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println("dot 0.0.0-e3")
@@ -20,32 +23,32 @@ func main() {
 		return
 	}
 	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
-		os.Exit(runOfflineVerify(os.Args[1:]))
+		measuredExit(runOfflineVerify(os.Args[1:]))
 	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
-		os.Exit(runRepositoryCreate(os.Args[1:]))
+		measuredExit(runRepositoryCreate(os.Args[1:]))
 	}
 	args := os.Args[1:]
 	switch commandRoute(args) {
 	case "catalog":
-		os.Exit(runCatalog(args))
+		measuredExit(runCatalog(args))
 	case "log":
-		os.Exit(runLog(args))
+		measuredExit(runLog(args))
 	case "commit":
-		os.Exit(runCommit(args))
+		measuredExit(runCommit(args))
 	case "recovery":
-		os.Exit(runRecovery(args))
+		measuredExit(runRecovery(args))
 	case "freeze":
-		os.Exit(runFreeze(args))
+		measuredExit(runFreeze(args))
 	case "detail":
-		os.Exit(runDetail(args))
+		measuredExit(runDetail(args))
 	case "observe":
-		os.Exit(runObserve(args))
+		measuredExit(runObserve(args))
 	case "checkout":
-		os.Exit(runCheckout(args))
+		measuredExit(runCheckout(args))
 	}
 	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
-	os.Exit(2)
+	measuredExit(2)
 }
 
 // Only options with a value can precede the public command. Consume their

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/yintaitech/dot/internal/e4metrics"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yintaitech/dot/internal/history"
@@ -38,6 +39,7 @@ func beginAuthority(ctx context.Context, conn *pgx.Conn) (pgx.Tx, error) {
 	return tx, nil
 }
 func lockRepository(ctx context.Context, tx pgx.Tx, repo history.UUID, exclusive bool) error {
+	defer e4metrics.Start("repository_lock_acquire").Done()
 	q := "SELECT 1 FROM dot.repositories WHERE repository_id=$1 FOR SHARE"
 	if exclusive {
 		q = "SELECT 1 FROM dot.repositories WHERE repository_id=$1 FOR UPDATE"
@@ -50,6 +52,7 @@ func lockRepository(ctx context.Context, tx pgx.Tx, repo history.UUID, exclusive
 	return e
 }
 func lockStrand(ctx context.Context, tx pgx.Tx, s history.Scope, exclusive bool) error {
+	defer e4metrics.Start("strand_lock_acquire").Done()
 	q := "SELECT 1 FROM dot.strands WHERE repository_id=$1 AND strand_id=$2 FOR SHARE"
 	if exclusive {
 		q = "SELECT 1 FROM dot.strands WHERE repository_id=$1 AND strand_id=$2 FOR UPDATE"
@@ -65,6 +68,7 @@ func lockStrand(ctx context.Context, tx pgx.Tx, s history.Scope, exclusive bool)
 // Called only after scope locks, in a separate statement at READ COMMITTED.
 // A repository Admin is inherited; direct role cannot override it.
 func effectiveRole(ctx context.Context, tx pgx.Tx, s history.Scope, actor Actor) (Role, error) {
+	defer e4metrics.Start("authorization").Done()
 	var exists, repoAdmin bool
 	var direct int16
 	e := tx.QueryRow(ctx, `SELECT
@@ -90,10 +94,16 @@ func (a Authority) locked(ctx context.Context, s history.Scope, exclusive bool, 
 	if e != nil {
 		return e
 	}
-	defer tx.Rollback(ctx)
+	var hold e4metrics.Span
+	defer func() { tx.Rollback(ctx); hold.Done() }()
 	// Never upgrade: parent first, separate child statement, then fresh role.
 	if e = lockRepository(ctx, tx, s.Repository, false); e != nil {
 		return e
+	}
+	if exclusive {
+		hold = e4metrics.Start("scope_write_hold")
+	} else {
+		hold = e4metrics.Start("scope_read_hold")
 	}
 	if e = lockStrand(ctx, tx, s, exclusive); e != nil {
 		return e

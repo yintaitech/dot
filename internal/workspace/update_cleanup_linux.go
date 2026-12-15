@@ -17,10 +17,11 @@ import (
 // base. It authorizes only these now-unreachable protected artifacts,
 // never the live tree or an unrecognized generation.
 type updateCleanup struct {
-	Kind    string       `json:"kind"`
-	Journal artifactRef  `json:"journal"`
-	Old     *baseRef     `json:"old"`
-	Retired *artifactRef `json:"retired"`
+	Kind     string          `json:"kind"`
+	Journal  artifactRef     `json:"journal"`
+	Old      *baseRef        `json:"old"`
+	Retired  *artifactRef    `json:"retired"`
+	Progress *checkoutLogRef `json:"directory_progress,omitempty"`
 }
 
 func (c *updateCleanup) valid(s stateRecord) bool {
@@ -28,7 +29,7 @@ func (c *updateCleanup) valid(s stateRecord) bool {
 		return true
 	}
 	return s.Phase == "READY" && s.Base != nil && c.Journal.valid() && c.Journal.ID == s.Base.Generation.ID &&
-		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && c.Retired.valid() &&
+		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && c.Retired.valid() && c.Progress.valid() && (c.Progress == nil || c.Kind == "checkout") &&
 		(c.Kind == "checkout" && c.Old == nil && c.Retired == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
 			c.Old.Generation.ID != s.Base.Generation.ID)
 }
@@ -130,12 +131,25 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 	if err != nil {
 		return err
 	}
-	var hasJournal bool
+	var hasJournal, hasProgress bool
 	if stage != nil {
 		defer stage.Close()
-		names, err := stage.List(".", 1)
+		names, err := stage.List(".", 2)
 		if err != nil {
 			return err
+		}
+		if len(names) == 2 {
+			if c.Kind != "checkout" || c.Progress == nil || names[0] != checkoutLogName || names[1] != "intent" {
+				return ErrUnsafe
+			}
+			n, _ := parseDecimal(c.Progress.Count)
+			j, _, err := openCheckoutLog(stage, c.Journal.Digest, n, c.Progress.Digest, false)
+			if err != nil {
+				return err
+			}
+			j.close()
+			hasProgress = true
+			names = names[1:]
 		}
 		if len(names) == 1 {
 			if names[0] != "intent" {
@@ -213,6 +227,11 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 	}
 	if stage != nil {
 		if hasJournal {
+			if hasProgress {
+				if err := removeProtected(stage, checkoutLogName, 0); err != nil {
+					return err
+				}
+			}
 			if err := removeProtected(stage, "intent", 0); err != nil {
 				return err
 			}

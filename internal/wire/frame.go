@@ -65,7 +65,10 @@ func WriteFrame(w io.Writer, f Frame) error {
 	if err := writeExact(w, h[:]); err != nil {
 		return err
 	}
-	return writeExact(w, f.Payload)
+	if err := writeExact(w, f.Payload); err != nil {
+		return err
+	}
+	return nil
 }
 
 func writeExact(w io.Writer, p []byte) error {
