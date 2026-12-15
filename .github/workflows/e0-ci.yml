@@ -43,7 +43,7 @@ jobs:
           # Only module retrieval needs network. Committed sources stay read-only.
           docker run --rm -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; cp -a /src/. /tmp/source; cd /tmp/source; go mod tidy; cmp /src/go.mod go.mod; cmp /src/go.sum go.sum; go mod verify'
           # Actual compilation and test execution have no network or writable source.
-          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy'
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
       - name: Record host filesystem support
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           name="dot-e0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           e1_dir="$RUNNER_TEMP/dot-e1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy"; rmdir "$e1_dir" || true' EXIT
+          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller"; rmdir "$e1_dir" || true' EXIT
           docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
           for i in $(seq 1 60); do
             if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
@@ -85,7 +85,7 @@ jobs:
           # Use a separate disposable image with OpenSSH installed; no host ports,
           # secrets or production endpoint. Package retrieval occurs before test.
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" "${name}-ssh" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy"; rmdir "$e1_dir" || true' EXIT
+          trap 'docker rm -fv "$name" "${name}-ssh" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller"; rmdir "$e1_dir" || true' EXIT
           docker build -t "$ssh_image" -f tests/ssh/Dockerfile tests/ssh
           docker run -d --init --name "${name}-ssh" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" -v /client-fs "$ssh_image"
           for i in $(seq 1 60); do
@@ -100,10 +100,11 @@ jobs:
           docker cp "$e1_dir/dot" "${name}-ssh:/fixture/dot"
           docker cp "$e1_dir/ssh.test" "${name}-ssh:/fixture/ssh.test"
           docker cp "$e1_dir/faultproxy" "${name}-ssh:/fixture/faultproxy"
+          docker cp "$e1_dir/approvalcaller" "${name}-ssh:/fixture/approvalcaller"
           docker cp "$e1_dir/store.test" "${name}-ssh:/fixture/store.test"
           docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl libssl3 procps python3
           docker inspect --format '{{.Image}}' "${name}-ssh"
-          for script in tests/ssh/fixture.sh tests/ssh/checkout_fixture.sh tests/ssh/agent_fixture.sh tests/ssh/succession_fixture.sh tests/ssh/lost_ack_fixture.sh; do bash -n "$script"; done
+          for script in tests/ssh/fixture.sh tests/ssh/checkout_fixture.sh tests/ssh/agent_fixture.sh tests/ssh/succession_fixture.sh tests/ssh/lost_ack_fixture.sh tests/ssh/approval_fixture.sh; do bash -n "$script"; done
           docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh prepare
           docker restart --time 30 "${name}-ssh"
           for i in $(seq 1 60); do
