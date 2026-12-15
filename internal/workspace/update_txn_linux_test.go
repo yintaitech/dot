@@ -69,7 +69,34 @@ func TestUpdateTransactionRollForward(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := decodeState(raw)
-	if err != nil || s.Phase != "READY" || s.Base.Revision != uuidText(pin) || s.UpdateCursor != nil {
+	if err != nil || s.Phase != "READY" || s.Base.Revision != uuidText(pin) || s.UpdateCursor != nil || s.Cleanup != nil {
 		t.Fatal(s, err)
+	}
+	gens, err := openChild(d.root, "generations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gens.Close()
+	names, err := gens.List(".", 1)
+	if err != nil || len(names) != 1 || names[0] != s.Base.Generation.ID {
+		t.Fatal(names, err)
+	}
+	if err := absentUpdatePath(d.root, "update"); err != nil {
+		t.Fatal(err)
+	}
+	if err := absentUpdatePath(d.root, "checkout"); err != nil {
+		t.Fatal(err)
+	}
+	// A second transition uses only the new selected baseline.
+	back := snapshot.Manifest
+	original := map[string]store.File{}
+	for p, e := range back.Entries {
+		original[p] = store.File{Entry: e, Bytes: snapshot.Contents[e.Content.Digest]}
+	}
+	if err := beginUpdate(ctx, d, live, back.Revision, back.Sequence, back.Digest, original); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := resumeUpdate(ctx, d, live, -1); err != nil || !done {
+		t.Fatal(done, err)
 	}
 }

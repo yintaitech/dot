@@ -571,6 +571,7 @@ func resumeInitialCheckout(ctx context.Context, d *RecordDir, live *Root, limit 
 	}
 	s.Phase = "READY"
 	s.Base = &target
+	s.Cleanup = &updateCleanup{Kind: "checkout", Journal: *s.Transition}
 	s.Transition = nil
 	s.Checkout = nil
 	raw, err := encodeState(s)
@@ -580,6 +581,8 @@ func resumeInitialCheckout(ctx context.Context, d *RecordDir, live *Root, limit 
 	if err := d.ReplaceRecord(raw); err != nil {
 		return false, err
 	}
-	// Retain the now-unreferenced journal until bounded cleanup is implemented.
+	if err := finishUpdateCleanup(ctx, d, s); err != nil {
+		return false, err
+	}
 	return true, nil
 }

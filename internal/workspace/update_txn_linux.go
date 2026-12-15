@@ -295,7 +295,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	}
 	s, err := decodeState(selected)
 	if err != nil || s.Phase != "READY" || s.Base == nil || s.Package != nil ||
-		s.Rejected != nil || s.Deferred != nil || s.Disposition != nil ||
+		s.Rejected != nil || s.Deferred != nil || s.Disposition != nil || s.Cleanup != nil ||
 		s.Root != rootRecord(live.id) || s.RootPath != live.path {
 		return ErrUnsafe
 	}
@@ -627,6 +627,7 @@ func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (boo
 	s.Phase = "READY"
 	s.Base = &in.Target
 	s.Carry = in.Plan.Carry
+	s.Cleanup = &updateCleanup{Kind: "update", Journal: *s.Transition, Old: &in.Old}
 	s.Transition, s.UpdateCursor = nil, nil
 	raw, err := encodeState(s)
 	if err != nil {
@@ -635,7 +636,8 @@ func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (boo
 	if err := d.ReplaceRecord(raw); err != nil {
 		return false, err
 	}
-	// Old generation and exact journal remain protected. Bounded
-	// postpublication cleanup is a separate gate before the next Update.
+	if err := finishUpdateCleanup(ctx, d, s); err != nil {
+		return false, err
+	}
 	return true, nil
 }

@@ -115,30 +115,34 @@ type checkoutProgress struct {
 }
 
 type stateRecord struct {
-	Version     int               `json:"version"`
-	Workspace   string            `json:"workspace_uuid"`
-	RootPath    string            `json:"root_path"`
-	Root        diskRoot          `json:"root"`
-	Repository  string            `json:"repository"`
-	Strand      string            `json:"strand"`
-	Principal   string            `json:"principal"`
-	Authority   string            `json:"authority_binding"`
-	Profile     string            `json:"profile_hint"`
-	Phase       string            `json:"phase"`
-	Base        *baseRef          `json:"base"`
-	Package     *artifactRef      `json:"package"`
-	Pending     *artifactRef      `json:"pending"`
-	Transition  *artifactRef      `json:"transition"`
-	Disposition *artifactRef      `json:"disposition"`
-	Rejected    *artifactRef      `json:"rejected"`
-	Carry       []string          `json:"carry"`
-	Deferred    *artifactRef      `json:"deferred"`
-	Checkout    *checkoutProgress `json:"checkout"`
+	Version      int               `json:"version"`
+	Workspace    string            `json:"workspace_uuid"`
+	RootPath     string            `json:"root_path"`
+	Root         diskRoot          `json:"root"`
+	Repository   string            `json:"repository"`
+	Strand       string            `json:"strand"`
+	Principal    string            `json:"principal"`
+	Authority    string            `json:"authority_binding"`
+	Profile      string            `json:"profile_hint"`
+	Phase        string            `json:"phase"`
+	Base         *baseRef          `json:"base"`
+	Package      *artifactRef      `json:"package"`
+	Pending      *artifactRef      `json:"pending"`
+	Transition   *artifactRef      `json:"transition"`
+	Disposition  *artifactRef      `json:"disposition"`
+	Rejected     *artifactRef      `json:"rejected"`
+	Carry        []string          `json:"carry"`
+	Deferred     *artifactRef      `json:"deferred"`
+	Checkout     *checkoutProgress `json:"checkout"`
 	InitTarget   *baseRef          `json:"init_target"`
 	UpdateCursor *string           `json:"update_cursor"`
+	Cleanup      *updateCleanup    `json:"cleanup"`
 }
 
 func (s stateRecord) valid() bool {
+	if !s.Cleanup.valid(s) {
+		return false
+	}
 	if s.UpdateCursor != nil {
 		n, ok := parseDecimal(*s.UpdateCursor)
 		if !ok || n > 2*history.MaxEntries || s.Phase != "MATERIALIZING" || s.Base == nil || s.Checkout != nil || s.Transition == nil || s.Deferred != nil || s.Rejected != nil || s.Disposition != nil {
