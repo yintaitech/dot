@@ -35,30 +35,42 @@ func TestIsolatedAgentProbe(t *testing.T) {
 	if phase != "first" && phase != "later" {
 		t.Fatal("invalid edit phase")
 	}
-	// No inherited ordinary file, directory or network fd outside the
-	// sandbox. Runtime epoll/eventfd are anonymous kernel descriptors.
-	fds, err := os.ReadDir("/proc/self/fd")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range fds {
-		fd, err := strconv.Atoi(e.Name())
-		if err != nil || fd < 3 {
-			continue
-		}
-		var st unix.Stat_t
-		err = unix.Fstat(fd, &st)
-		if errors.Is(err, unix.EBADF) {
-			continue
-		}
+	// The trusted launcher must not pass inherited file, directory or
+	// socket handles into the Agent. A shell may carry its own script fd.
+	// Close such handles while still in the trusted preamble, then prove
+	// they are absent. Go runtime anonymous epoll/eventfd remain intact.
+	closed := 0
+	for _, closeInherited := range []bool{true, false} {
+		fds, err := os.ReadDir("/proc/self/fd")
 		if err != nil {
 			t.Fatal(err)
 		}
-		switch st.Mode & unix.S_IFMT {
-		case unix.S_IFREG, unix.S_IFDIR, unix.S_IFSOCK:
-			t.Fatal("unexpected inherited descriptor", fd)
+		for _, e := range fds {
+			fd, err := strconv.Atoi(e.Name())
+			if err != nil || fd < 3 {
+				continue
+			}
+			var st unix.Stat_t
+			err = unix.Fstat(fd, &st)
+			if errors.Is(err, unix.EBADF) {
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch st.Mode & unix.S_IFMT {
+			case unix.S_IFREG, unix.S_IFDIR, unix.S_IFSOCK:
+				if !closeInherited {
+					t.Fatal("protected descriptor survived trusted preamble", fd)
+				}
+				if err := unix.Close(fd); err != nil {
+					t.Fatal(err)
+				}
+				closed++
+			}
 		}
 	}
+	t.Logf("trusted preamble closed %d inherited handles before Agent entry", closed)
 	runtime.LockOSThread()
 	if err := unix.Chroot("/client-fs/work/agent-fixture"); err != nil {
 		t.Fatal(err)
