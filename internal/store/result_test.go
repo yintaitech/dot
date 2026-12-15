@@ -228,13 +228,13 @@ func TestPostgresRequestRecovery(t *testing.T) {
 		t.Fatal(e)
 	}
 	expect(2, 4)
-	// Read-only role cannot recover or resolve even with exact request key.
+	// No role cannot recover; Operator can recover only its own key.
 	user := fixtureID(95) // created by authority test; create idempotently for independent execution
 	if _, e = admin.Exec(ctx, "INSERT INTO dot.principals VALUES($1,'recovery fixture user') ON CONFLICT DO NOTHING", sqlID(user)); e != nil {
 		t.Fatal(e)
 	}
 	u := Authority{Conn: c2, Actor: Actor{Principal: user}}
-	if e = a.SetStrandGrant(ctx, s, user, Read); e != nil {
+	if e = a.SetRepositoryGrant(ctx, s.Repository, user, NoRole); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = u.Result(ctx, s, actor.Principal, k4); !errors.Is(e, ErrUnavailable) {
@@ -243,7 +243,7 @@ func TestPostgresRequestRecovery(t *testing.T) {
 	if _, e = u.Resolve(ctx, s, user, fixtureID(117)); !errors.Is(e, ErrUnavailable) {
 		t.Fatal(e)
 	}
-	if e = a.SetStrandGrant(ctx, s, user, Write); e != nil {
+	if e = a.SetRepositoryGrant(ctx, s.Repository, user, Operator); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = u.Result(ctx, s, actor.Principal, k4); !errors.Is(e, ErrUnavailable) {

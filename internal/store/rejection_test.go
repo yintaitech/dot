@@ -143,7 +143,7 @@ func TestPostgresRejectedTerminalReadback(t *testing.T) {
 				}
 				// Actual late commit by original owner must encounter the recovered
 				// barrier, rather than silently accepting after a false rejection.
-				if e = a.SetStrandGrant(ctx, s, target, Write); e != nil {
+				if e = a.SetRepositoryGrant(ctx, s.Repository, target, Operator); e != nil {
 					t.Fatal(e)
 				}
 				u := Authority{Conn: conn, Actor: Actor{Principal: target}}

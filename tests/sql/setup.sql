@@ -20,3 +20,14 @@ INSERT INTO dot.repositories(repository_id,name) VALUES ('00000000-0000-4000-800
 INSERT INTO dot.repository_admins VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003');
 COMMIT;
 RESET ROLE;
+
+-- Exercise actual upgrade on disposable existing Admin fixture, never elevate
+-- legacy Strand ACL in migration. Runtime starts only after this succeeds.
+SET ROLE dot_owner;
+\ir ../../migrations/0003_repository_roles.sql
+RESET ROLE;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM dot.repository_grants WHERE repository_id='00000000-0000-4000-8000-000000000001' AND principal_id='00000000-0000-4000-8000-000000000003' AND role=3)
+ OR to_regclass('dot.strand_grants') IS NOT NULL OR to_regclass('dot.repository_admins') IS NOT NULL THEN
+  RAISE EXCEPTION 'repository ACL migration incomplete'; END IF;
+END $$;

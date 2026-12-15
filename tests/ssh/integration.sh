@@ -77,9 +77,9 @@ chmod 0640 /etc/dot/authority.json
 /usr/sbin/sshd -t -f /etc/dot/sshd_config
 /usr/sbin/sshd -f /etc/dot/sshd_config -E /fixture-client/sshd.log
 DOT_E3_SSH_FIXTURE=1 /e3/sshtransport.test -test.v -test.run '^TestOpenSSHLog$'
-psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DELETE FROM dot.repository_admins WHERE repository_id='00000000-0000-4000-8000-000000000001' AND principal_id='00000000-0000-4000-8000-000000000003';"
+psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DELETE FROM dot.repository_grants WHERE repository_id='00000000-0000-4000-8000-000000000001' AND principal_id='00000000-0000-4000-8000-000000000003';"
 DOT_E3_SSH_FIXTURE=1 DOT_E3_SSH_EXPECT_DENIED=1 /e3/sshtransport.test -test.v -test.run '^TestOpenSSHLog$'
-psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "INSERT INTO dot.repository_admins VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003');"
+psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c "INSERT INTO dot.repository_grants VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003',3);"
 cp /etc/dot/rds-ca.pem /fixture-client/tls/original-ca.pem
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Wrong synthetic CA' -keyout /fixture-client/tls/wrong-ca.key -out /etc/dot/rds-ca.pem >/dev/null 2>&1
 chmod 0644 /etc/dot/rds-ca.pem

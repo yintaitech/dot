@@ -18,7 +18,7 @@ func TestCatalogGrammar(t *testing.T) {
 		{"strand", "list"}, {"strand", "create", "--repository", r, "--name", "same name"},
 		{"verify", "--repository", r, "--strand", s},
 		{"admin", "grant", "--repository", r, "--principal", p, "--role", "admin"},
-		{"admin", "grant", "--repository", r, "--strand", s, "--principal", p, "--role", "write"},
+		{"admin", "grant", "--repository", r, "--principal", p, "--role", "operator"},
 		{"admin", "list", "--repository", r}, {"admin", "revoke", "--repository", r, "--principal", p},
 	} {
 		if _, err := parseCatalogArgs(args); err != nil {
@@ -29,6 +29,10 @@ func TestCatalogGrammar(t *testing.T) {
 		{"strand", "list", "--strand", s}, {"strand", "create", "--name", "x"},
 		{"verify", "--authority"}, {"verify", "--repository", r},
 		{"admin", "grant", "--repository", r, "--principal", p, "--role", "write"},
+		{"admin", "grant", "--repository", r, "--principal", p, "--role", "read"},
+		{"admin", "grant", "--repository", r, "--strand", s, "--principal", p, "--role", "admin"},
+		{"admin", "list", "--repository", r, "--strand", s},
+		{"admin", "revoke", "--repository", r, "--strand", s, "--principal", p},
 		{"admin", "list", "--repository", r, "--principal", p},
 		{"admin", "revoke", "--repository", r, "--principal", p, "--role", "admin"},
 	} {

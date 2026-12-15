@@ -14,42 +14,24 @@ import (
 
 func roleText(role Role) string {
 	switch role {
-	case Read:
-		return "read"
-	case Write:
-		return "write"
+	case Operator:
+		return "operator"
 	case Admin:
 		return "admin"
 	}
 	return ""
 }
 
-func repoAdmin(ctx context.Context, tx pgx.Tx, repo, principal history.UUID) error {
-	var allowed bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.repository_admins a
- JOIN dot.principals p USING(principal_id) WHERE a.repository_id=$1 AND a.principal_id=$2)`,
-		sqlID(repo), sqlID(principal)).Scan(&allowed); err != nil {
-		return err
-	}
-	if !allowed {
-		return ErrUnavailable
-	}
-	return nil
-}
-
-func (a Authority) catalogAdmin(ctx context.Context, s history.Scope, hasStrand bool, f func(pgx.Tx) error) error {
-	if hasStrand {
-		return a.locked(ctx, s, false, Admin, func(tx pgx.Tx, _ Role) error { return f(tx) })
-	}
+func (a Authority) catalogAdmin(ctx context.Context, repo history.UUID, f func(pgx.Tx) error) error {
 	tx, err := beginAuthority(ctx, a.Conn)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := lockRepository(ctx, tx, s.Repository, false); err != nil {
+	if err := lockRepository(ctx, tx, repo, false); err != nil {
 		return err
 	}
-	if err := repoAdmin(ctx, tx, s.Repository, a.Actor.Principal); err != nil {
+	if err := requireRepositoryRole(ctx, tx, repo, a.Actor, Admin); err != nil {
 		return err
 	}
 	if err := f(tx); err != nil {
@@ -75,8 +57,7 @@ func (a Authority) listStrands(ctx context.Context, repo string) ([]wire.Catalog
 	rows, err := tx.Query(ctx, `SELECT s.repository_id,s.strand_id FROM dot.strands s
  WHERE ($2::uuid IS NULL OR s.repository_id=$2)
  AND EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)
- AND (EXISTS(SELECT 1 FROM dot.repository_admins a WHERE a.repository_id=s.repository_id AND a.principal_id=$1)
- OR EXISTS(SELECT 1 FROM dot.strand_grants g WHERE (g.repository_id,g.strand_id)=(s.repository_id,s.strand_id) AND g.principal_id=$1 AND g.role>=1))
+ AND EXISTS(SELECT 1 FROM dot.repository_grants g WHERE g.repository_id=s.repository_id AND g.principal_id=$1 AND g.role IN(2,3))
  ORDER BY s.repository_id,s.strand_id LIMIT $3`, sqlID(a.Actor.Principal), filter, wire.MaxCatalogRows+1)
 	if err != nil {
 		return nil, err
@@ -106,7 +87,7 @@ func (a Authority) listStrands(ctx context.Context, repo string) ([]wire.Catalog
 		if err := lockRepository(ctx, tx, id, false); err != nil {
 			return nil, err
 		}
-		if err := repoAdmin(ctx, tx, id, a.Actor.Principal); err != nil {
+		if err := requireRepositoryRole(ctx, tx, id, a.Actor, Operator); err != nil {
 			return nil, err
 		}
 	}
@@ -121,7 +102,7 @@ func (a Authority) listStrands(ctx context.Context, repo string) ([]wire.Catalog
 		if err != nil {
 			return nil, err
 		}
-		if role < Read {
+		if role < Operator {
 			return nil, ErrUnavailable
 		}
 		p, err := head(ctx, tx, s)
@@ -156,7 +137,7 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 	case "verify":
 		return a.AdmitRead(ctx, s)
 	case "admin_list", "admin_grant", "admin_revoke":
-		return a.catalogAdmin(ctx, s, q.StrandID != "", func(pgx.Tx) error { return nil })
+		return a.catalogAdmin(ctx, repo, func(pgx.Tx) error { return nil })
 	case "strand_create", "strand_list":
 		// Reauthorize the entire selected result for every protected
 		// frame, including END. No lock is retained during transmission.
@@ -169,7 +150,7 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 			if err := lockRepository(ctx, tx, repo, false); err != nil {
 				return err
 			}
-			if err := repoAdmin(ctx, tx, repo, a.Actor.Principal); err != nil {
+			if err := requireRepositoryRole(ctx, tx, repo, a.Actor, Operator); err != nil {
 				return err
 			}
 		}
@@ -187,13 +168,8 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 			if err != nil {
 				return err
 			}
-			if role < Read || roleText(role) != row.Role {
+			if role < Operator || roleText(role) != row.Role {
 				return ErrUnavailable
-			}
-			if q.Operation == "strand_create" {
-				if err := repoAdmin(ctx, tx, rid, a.Actor.Principal); err != nil {
-					return err
-				}
 			}
 		}
 		return tx.Commit(ctx)
@@ -201,16 +177,11 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 	return ErrInvalidInput
 }
 
-func (a Authority) listGrants(ctx context.Context, s history.Scope, hasStrand bool) ([]wire.CatalogGrant, error) {
+func (a Authority) listGrants(ctx context.Context, repo history.UUID) ([]wire.CatalogGrant, error) {
 	out := []wire.CatalogGrant{}
-	err := a.catalogAdmin(ctx, s, hasStrand, func(tx pgx.Tx) error {
-		query := `SELECT principal_id,3::smallint AS role,'repository' AS source FROM dot.repository_admins WHERE repository_id=$1`
-		args := []any{sqlID(s.Repository)}
-		if hasStrand {
-			query += ` UNION ALL SELECT principal_id,role,'strand' FROM dot.strand_grants WHERE repository_id=$1 AND strand_id=$2`
-			args = append(args, sqlID(s.Strand))
-		}
-		query += ` ORDER BY principal_id,source LIMIT 100001`
+	err := a.catalogAdmin(ctx, repo, func(tx pgx.Tx) error {
+		query := `SELECT principal_id,role,'repository' AS source FROM dot.repository_grants WHERE repository_id=$1 ORDER BY principal_id LIMIT 100001`
+		args := []any{sqlID(repo)}
 		rows, err := tx.Query(ctx, query, args...)
 		if err != nil {
 			return err
@@ -252,8 +223,8 @@ func (a Authority) runCatalog(ctx context.Context, q wire.CatalogRequest) (wire.
 		}
 		// Mutation is committed. Any later failure is incomplete, not
 		// a statement that the Strand was not created.
-		err = a.catalogAdmin(ctx, created, false, func(tx pgx.Tx) error {
-			row, e := catalogStrand(ctx, tx, created, p, Admin)
+		err = a.locked(ctx, created, false, Operator, func(tx pgx.Tx, role Role) error {
+			row, e := catalogStrand(ctx, tx, created, p, role)
 			if e == nil {
 				out.Strands = append(out.Strands, row)
 			}
@@ -278,18 +249,14 @@ func (a Authority) runCatalog(ctx context.Context, q wire.CatalogRequest) (wire.
 			return nil
 		})
 	case "admin_list":
-		out.Grants, err = a.listGrants(ctx, s, q.StrandID != "")
+		out.Grants, err = a.listGrants(ctx, repo)
 	case "admin_grant", "admin_revoke":
 		target, _ := history.ParseUUID(q.PrincipalID)
 		role := NoRole
 		if q.Operation == "admin_grant" {
-			role = map[string]Role{"read": Read, "write": Write, "admin": Admin}[q.Role]
+			role = map[string]Role{"operator": Operator, "admin": Admin}[q.Role]
 		}
-		if q.StrandID == "" {
-			err = a.SetRepositoryAdmin(ctx, repo, target, role == Admin)
-		} else {
-			err = a.SetStrandGrant(ctx, s, target, role)
-		}
+		err = a.SetRepositoryGrant(ctx, repo, target, role)
 	default:
 		return out, ErrInvalidInput
 	}

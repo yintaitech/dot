@@ -88,7 +88,7 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 	s := history.Scope{Repository: repo, Strand: strand}
 	admit := func(ctx context.Context) error {
 		if q.Initialize {
-			return a.locked(ctx, s, false, Write, func(pgx.Tx, Role) error { return nil })
+			return a.locked(ctx, s, false, Operator, func(pgx.Tx, Role) error { return nil })
 		}
 		return a.AdmitRead(ctx, s)
 	}
@@ -105,7 +105,7 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 	var p Pin
 	var missing bool
 	if q.Initialize {
-		err = a.locked(ctx, s, false, Write, func(tx pgx.Tx, _ Role) error {
+		err = a.locked(ctx, s, false, Operator, func(tx pgx.Tx, _ Role) error {
 			var e error
 			p, e = head(ctx, tx, s)
 			if e != nil {

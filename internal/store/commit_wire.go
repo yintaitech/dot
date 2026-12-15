@@ -18,7 +18,7 @@ import (
 // content is verified against this exact authorized Strand.
 func (a Authority) commitNeed(ctx context.Context, in Input) ([]binding.Digest, error) {
 	need := []binding.Digest{}
-	err := a.locked(ctx, in.Scope, false, Write, func(tx pgx.Tx, _ Role) error {
+	err := a.locked(ctx, in.Scope, false, Operator, func(tx pgx.Tx, _ Role) error {
 		out, found, err := lookupTerminal(ctx, tx, in.Scope, in.Owner, in.Request)
 		if err != nil {
 			return err
@@ -105,7 +105,7 @@ func (a Authority) ServeCommit(ctx context.Context, input io.Reader, output io.W
 	sender := wire.NewProtectedSender(ctx, output, func(ctx context.Context) error {
 		return a.AdmitResult(ctx, scope, owner)
 	})
-	// Only an authenticated current Write owner can receive this code;
+	// Only an authenticated current Operator owner can receive this code;
 	// use the same fresh per-frame admission as the protected need stream.
 	fail := func(err error) error {
 		if errors.Is(err, ErrBindingMismatch) {

@@ -38,7 +38,7 @@ func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner
 	if _, e = tx.Exec(ctx, "INSERT INTO dot.repositories(repository_id,name) VALUES($1,$2)", sqlID(id), name); e != nil {
 		return history.UUID{}, e
 	}
-	if _, e = tx.Exec(ctx, "INSERT INTO dot.repository_admins(repository_id,principal_id) VALUES($1,$2)", sqlID(id), sqlID(owner)); e != nil {
+	if _, e = tx.Exec(ctx, "INSERT INTO dot.repository_grants(repository_id,principal_id,role) VALUES($1,$2,3)", sqlID(id), sqlID(owner)); e != nil {
 		return history.UUID{}, e
 	}
 	if e = tx.Commit(ctx); e != nil {
@@ -47,7 +47,7 @@ func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner
 	return id, nil
 }
 
-// CreateStrand requires current Repository Admin, not Strand Admin.
+// CreateStrand requires current Repository Operator or Admin.
 // Parent FOR UPDATE precedes a fresh authorization statement. Genesis and
 // head are published atomically; no global history or child ACL is synthesized.
 func (a Authority) CreateStrand(ctx context.Context, repo history.UUID, name string) (history.Scope, Pin, error) {
@@ -62,12 +62,8 @@ func (a Authority) CreateStrand(ctx context.Context, repo history.UUID, name str
 	if e = lockRepository(ctx, tx, repo, true); e != nil {
 		return history.Scope{}, Pin{}, e
 	}
-	var allowed bool
-	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.repository_admins a JOIN dot.principals p ON p.principal_id=a.principal_id WHERE a.repository_id=$1 AND a.principal_id=$2)`, sqlID(repo), sqlID(a.Actor.Principal)).Scan(&allowed); e != nil {
+	if e = requireRepositoryRole(ctx, tx, repo, a.Actor, Operator); e != nil {
 		return history.Scope{}, Pin{}, e
-	}
-	if !allowed {
-		return history.Scope{}, Pin{}, ErrUnavailable
 	}
 	strand, e := history.AllocateUUID()
 	if e != nil {

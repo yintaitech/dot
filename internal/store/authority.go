@@ -15,10 +15,9 @@ type Actor struct{ Principal history.UUID }
 type Role int16
 
 const (
-	NoRole Role = iota
-	Read
-	Write
-	Admin
+	NoRole   Role = 0
+	Operator Role = 2
+	Admin    Role = 3
 )
 
 type Authority struct {
@@ -65,29 +64,35 @@ func lockStrand(ctx context.Context, tx pgx.Tx, s history.Scope, exclusive bool)
 	return e
 }
 
-// Called only after scope locks, in a separate statement at READ COMMITTED.
-// A repository Admin is inherited; direct role cannot override it.
-func effectiveRole(ctx context.Context, tx pgx.Tx, s history.Scope, actor Actor) (Role, error) {
+// Called only after the Repository lock, in a separate READ COMMITTED
+// statement. One repository grant covers every existing and future Strand.
+func repositoryRole(ctx context.Context, tx pgx.Tx, repo history.UUID, actor Actor) (Role, error) {
 	defer e4metrics.Start("authorization").Done()
-	var exists, repoAdmin bool
-	var direct int16
-	e := tx.QueryRow(ctx, `SELECT
- EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$3),
- EXISTS(SELECT 1 FROM dot.repository_admins WHERE repository_id=$1 AND principal_id=$3),
- COALESCE((SELECT role FROM dot.strand_grants WHERE repository_id=$1 AND strand_id=$2 AND principal_id=$3),0)`, append(scopeArgs(s), sqlID(actor.Principal))...).Scan(&exists, &repoAdmin, &direct)
+	var role int16
+	e := tx.QueryRow(ctx, `SELECT COALESCE((SELECT g.role FROM dot.repository_grants g
+ JOIN dot.principals p USING(principal_id) WHERE g.repository_id=$1 AND g.principal_id=$2),0)`, sqlID(repo), sqlID(actor.Principal)).Scan(&role)
 	if e != nil {
 		return NoRole, e
 	}
-	if !exists {
-		return NoRole, nil
+	if role != int16(NoRole) && role != int16(Operator) && role != int16(Admin) {
+		return NoRole, corrupt("repository grant role")
 	}
-	if direct < 0 || direct > 3 {
-		return NoRole, corrupt("grant role")
+	return Role(role), nil
+}
+
+func effectiveRole(ctx context.Context, tx pgx.Tx, s history.Scope, actor Actor) (Role, error) {
+	return repositoryRole(ctx, tx, s.Repository, actor)
+}
+
+func requireRepositoryRole(ctx context.Context, tx pgx.Tx, repo history.UUID, actor Actor, minimum Role) error {
+	role, err := repositoryRole(ctx, tx, repo, actor)
+	if err != nil {
+		return err
 	}
-	if repoAdmin {
-		return Admin, nil
+	if role < minimum {
+		return ErrUnavailable
 	}
-	return Role(direct), nil
+	return nil
 }
 func (a Authority) locked(ctx context.Context, s history.Scope, exclusive bool, minimum Role, fn func(pgx.Tx, Role) error) error {
 	tx, e := beginAuthority(ctx, a.Conn)
@@ -124,13 +129,13 @@ func (a Authority) locked(ctx context.Context, s history.Scope, exclusive bool, 
 // AdmitRead authorizes one short admission only. It never caches a grant,
 // performs network I/O or authorizes subsequent frames.
 func (a Authority) AdmitRead(ctx context.Context, s history.Scope) error {
-	return a.locked(ctx, s, false, Read, func(pgx.Tx, Role) error { return nil })
+	return a.locked(ctx, s, false, Operator, func(pgx.Tx, Role) error { return nil })
 }
 
 // AdmitResult checks current owner/role for one result admission. Actual
 // result lookup and pin/verification must still be integrated in E2.
 func (a Authority) AdmitResult(ctx context.Context, s history.Scope, owner history.UUID) error {
-	return a.locked(ctx, s, false, Write, func(_ pgx.Tx, role Role) error {
+	return a.locked(ctx, s, false, Operator, func(_ pgx.Tx, role Role) error {
 		if owner != a.Actor.Principal && role != Admin {
 			return ErrUnavailable
 		}
@@ -138,31 +143,13 @@ func (a Authority) AdmitResult(ctx context.Context, s history.Scope, owner histo
 	})
 }
 
-// SetStrandGrant supports direct grants/revoke. NoRole deletes only a direct
-// grant; inherited Admin remains effective. Actor identity is host-controlled.
-func (a Authority) SetStrandGrant(ctx context.Context, s history.Scope, target history.UUID, role Role) error {
-	if role < NoRole || role > Admin {
+// SetRepositoryGrant is the only public authorization mutation. Repository
+// exclusive lock serializes grants with all current Strand operations.
+// An Operator cannot grant, revoke, or promote itself or another principal.
+func (a Authority) SetRepositoryGrant(ctx context.Context, repo, target history.UUID, role Role) error {
+	if role != NoRole && role != Operator && role != Admin {
 		return ErrInvalidInput
 	}
-	return a.locked(ctx, s, true, Admin, func(tx pgx.Tx, _ Role) error {
-		var exists bool
-		if e := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)", sqlID(target)).Scan(&exists); e != nil {
-			return e
-		}
-		if !exists {
-			return ErrUnavailable
-		}
-		args := append(scopeArgs(s), sqlID(target))
-		if role == NoRole {
-			_, e := tx.Exec(ctx, "DELETE FROM dot.strand_grants WHERE repository_id=$1 AND strand_id=$2 AND principal_id=$3", args...)
-			return e
-		}
-		_, e := tx.Exec(ctx, `INSERT INTO dot.strand_grants(repository_id,strand_id,principal_id,role) VALUES($1,$2,$3,$4)
- ON CONFLICT(repository_id,strand_id,principal_id) DO UPDATE SET role=EXCLUDED.role`, append(args, int16(role))...)
-		return e
-	})
-}
-func (a Authority) SetRepositoryAdmin(ctx context.Context, repo, target history.UUID, grant bool) error {
 	tx, e := beginAuthority(ctx, a.Conn)
 	if e != nil {
 		return e
@@ -171,18 +158,21 @@ func (a Authority) SetRepositoryAdmin(ctx context.Context, repo, target history.
 	if e = lockRepository(ctx, tx, repo, true); e != nil {
 		return e
 	}
-	var allowed, exists bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.repository_admins WHERE repository_id=$1 AND principal_id=$2 AND EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$2)), EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$3)`, sqlID(repo), sqlID(a.Actor.Principal), sqlID(target)).Scan(&allowed, &exists)
-	if e != nil {
+	if e = requireRepositoryRole(ctx, tx, repo, a.Actor, Admin); e != nil {
 		return e
 	}
-	if !allowed || !exists {
+	var exists bool
+	if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)", sqlID(target)).Scan(&exists); e != nil {
+		return e
+	}
+	if !exists {
 		return ErrUnavailable
 	}
-	if grant {
-		_, e = tx.Exec(ctx, "INSERT INTO dot.repository_admins(repository_id,principal_id) VALUES($1,$2) ON CONFLICT DO NOTHING", sqlID(repo), sqlID(target))
+	if role == NoRole {
+		_, e = tx.Exec(ctx, "DELETE FROM dot.repository_grants WHERE repository_id=$1 AND principal_id=$2", sqlID(repo), sqlID(target))
 	} else {
-		_, e = tx.Exec(ctx, "DELETE FROM dot.repository_admins WHERE repository_id=$1 AND principal_id=$2", sqlID(repo), sqlID(target))
+		_, e = tx.Exec(ctx, `INSERT INTO dot.repository_grants(repository_id,principal_id,role) VALUES($1,$2,$3)
+ ON CONFLICT(repository_id,principal_id) DO UPDATE SET role=EXCLUDED.role`, sqlID(repo), sqlID(target), int16(role))
 	}
 	if e != nil {
 		return e

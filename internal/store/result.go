@@ -36,7 +36,7 @@ func (a Authority) Result(ctx context.Context, s history.Scope, owner, request h
 	}
 	var out Outcome
 	var found bool
-	e := a.locked(ctx, s, false, Write, func(tx pgx.Tx, role Role) error {
+	e := a.locked(ctx, s, false, Operator, func(tx pgx.Tx, role Role) error {
 		if e := checkOwner(ctx, tx, a, role, owner); e != nil {
 			return e
 		}
@@ -92,7 +92,7 @@ func (a Authority) Resolve(ctx context.Context, s history.Scope, owner, request 
 		return Outcome{}, ErrInvalidInput
 	}
 	var out Outcome
-	e := a.locked(ctx, s, true, Write, func(tx pgx.Tx, role Role) error {
+	e := a.locked(ctx, s, true, Operator, func(tx pgx.Tx, role Role) error {
 		if e := checkOwner(ctx, tx, a, role, owner); e != nil {
 			return e
 		}

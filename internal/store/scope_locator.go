@@ -18,8 +18,7 @@ func findScope(ctx context.Context, tx pgx.Tx, actor Actor, repo, strand string)
  FROM dot.strands s JOIN dot.repositories r ON r.repository_id=s.repository_id
  WHERE r.name COLLATE "C"=$1 AND s.name COLLATE "C"=$2
  AND EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$3)
- AND (EXISTS(SELECT 1 FROM dot.repository_admins a WHERE a.repository_id=s.repository_id AND a.principal_id=$3)
- OR EXISTS(SELECT 1 FROM dot.strand_grants g WHERE g.repository_id=s.repository_id AND g.strand_id=s.strand_id AND g.principal_id=$3 AND g.role>=1))
+ AND EXISTS(SELECT 1 FROM dot.repository_grants g WHERE g.repository_id=s.repository_id AND g.principal_id=$3 AND g.role IN(2,3))
  LIMIT 2`, repo, strand, sqlID(actor.Principal))
 	if err != nil {
 		return s, err
@@ -69,7 +68,7 @@ func (a Authority) ResolveScope(ctx context.Context, repo, strand string) (histo
 }
 
 func (a Authority) admitResolvedScope(ctx context.Context, s history.Scope, repo, strand string) error {
-	return a.locked(ctx, s, false, Read, func(tx pgx.Tx, _ Role) error {
+	return a.locked(ctx, s, false, Operator, func(tx pgx.Tx, _ Role) error {
 		actual, err := findScope(ctx, tx, a.Actor, repo, strand)
 		if err != nil {
 			return err

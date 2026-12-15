@@ -9,7 +9,7 @@ func TestCatalogCompleteAndScope(t *testing.T) {
 	q := CatalogRequest{Operation: "strand_list", AuthorityID: "11111111-1111-4111-8111-111111111111",
 		ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
 	row := CatalogStrand{RepositoryID: q.RepositoryID, RepositoryName: "repo", StrandID: "00000000-0000-4000-8000-000000000002",
-		Name: "strand", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "read"}
+		Name: "strand", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator"}
 	r := CatalogResult{Query: q, Strands: []CatalogStrand{row}, Grants: []CatalogGrant{}}
 	var b bytes.Buffer
 	send := func(f Frame) error { return WriteFrame(&b, f) }

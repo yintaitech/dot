@@ -139,7 +139,7 @@ func TestPostgresResolveAndRevocationRaces(t *testing.T) {
 		if _, e := observer.Exec(ctx, "INSERT INTO dot.principals VALUES($1,'race user') ON CONFLICT DO NOTHING", sqlID(user)); e != nil {
 			t.Fatal(e)
 		}
-		if e = a.SetStrandGrant(ctx, s, user, Write); e != nil {
+		if e = a.SetRepositoryGrant(ctx, s.Repository, user, Operator); e != nil {
 			t.Fatal(e)
 		}
 		u := Authority{Conn: c2, Actor: Actor{Principal: user}}
@@ -150,16 +150,13 @@ func TestPostgresResolveAndRevocationRaces(t *testing.T) {
 			t.Fatal(e)
 		}
 		defer gate.Rollback(ctx)
-		if e = lockRepository(ctx, gate, s.Repository, false); e != nil {
-			t.Fatal(e)
-		}
-		if e = lockStrand(ctx, gate, s, true); e != nil {
+		if e = lockRepository(ctx, gate, s.Repository, true); e != nil {
 			t.Fatal(e)
 		}
 		ch := make(chan raceResponse, 1)
 		go func() { o, e := u.Commit(ctx, s, raw, m, d, payload); ch <- raceResponse{o, e} }()
 		awaitSQLWait(t, ctx, observer, int32(c2.PgConn().PID()))
-		if _, e = gate.Exec(ctx, "DELETE FROM dot.strand_grants WHERE repository_id=$1 AND strand_id=$2 AND principal_id=$3", append(scopeArgs(s), sqlID(user))...); e != nil {
+		if _, e = gate.Exec(ctx, "DELETE FROM dot.repository_grants WHERE repository_id=$1 AND principal_id=$2", sqlID(s.Repository), sqlID(user)); e != nil {
 			t.Fatal(e)
 		}
 		if e = gate.Commit(ctx); e != nil {
@@ -173,14 +170,14 @@ func TestPostgresResolveAndRevocationRaces(t *testing.T) {
 		if o, e := a.Result(ctx, s, user, key); e != nil || o.Status != "UNKNOWN" {
 			t.Fatal(o, e)
 		}
-		if e = a.SetStrandGrant(ctx, s, user, Write); e != nil {
+		if e = a.SetRepositoryGrant(ctx, s.Repository, user, Operator); e != nil {
 			t.Fatal(e)
 		}
 		o, e := u.Commit(ctx, s, raw, m, d, payload)
 		if e != nil || o.Status != "ACCEPTED" {
 			t.Fatal(o, e)
 		}
-		if e = a.SetStrandGrant(ctx, s, user, Read); e != nil {
+		if e = a.SetRepositoryGrant(ctx, s.Repository, user, NoRole); e != nil {
 			t.Fatal(e)
 		}
 		if _, e = u.Result(ctx, s, user, key); !errors.Is(e, ErrUnavailable) {

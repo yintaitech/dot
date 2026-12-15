@@ -31,12 +31,18 @@ BEGIN;
 SELECT strand_id FROM dot.strands FOR SHARE;
 COMMIT;
 BEGIN;
-SELECT repository_id FROM dot.repositories FOR SHARE;
+SELECT repository_id FROM dot.repositories FOR UPDATE;
 SELECT strand_id FROM dot.strands FOR UPDATE;
 UPDATE dot.strands SET head_seq=0;
-INSERT INTO dot.strand_grants VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',1);
-UPDATE dot.strand_grants SET role=2;
-DELETE FROM dot.strand_grants;
+UPDATE dot.repository_grants SET role=2;
+DELETE FROM dot.repository_grants;
+INSERT INTO dot.repository_grants VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003',3);
+DO $$ BEGIN
+ BEGIN
+  UPDATE dot.repository_grants SET role=1;
+  RAISE EXCEPTION 'legacy role accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
 ROLLBACK;
 DO $$ DECLARE tab text; BEGIN
  BEGIN

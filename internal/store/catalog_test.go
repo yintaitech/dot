@@ -58,11 +58,21 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	if _, e = admin.Exec(ctx, "INSERT INTO dot.principals VALUES($1,'catalog user') ON CONFLICT DO NOTHING", sqlID(user)); e != nil {
 		t.Fatal(e)
 	}
-	if e = a.SetStrandGrant(ctx, s, user, Admin); e != nil {
+	if e = a.SetRepositoryGrant(ctx, repo, user, Operator); e != nil {
 		t.Fatal(e)
 	}
 	u := Authority{Conn: conn, Actor: Actor{Principal: user}}
-	if _, _, e = u.CreateStrand(ctx, repo, "forbidden"); !errors.Is(e, ErrUnavailable) {
+	created, p3, e := u.CreateStrand(ctx, repo, "operator-created")
+	if e != nil || created.Repository != repo || p3.Sequence != 0 {
+		t.Fatal(created, p3, e)
+	}
+	if e = u.AdmitRead(ctx, s2); e != nil {
+		t.Fatal(e)
+	}
+	if e = u.SetRepositoryGrant(ctx, repo, user, Admin); !errors.Is(e, ErrUnavailable) {
+		t.Fatal(e)
+	}
+	if _, _, e = u.CreateStrand(ctx, fixtureID(1), "cross-repo"); !errors.Is(e, ErrUnavailable) {
 		t.Fatal(e)
 	}
 	// Real SQL failure of genesis insertion after the Strand insert; both
@@ -79,7 +89,7 @@ func TestPostgresCatalogCreation(t *testing.T) {
 		t.Fatal("genesis failure accepted")
 	}
 	var strands, revisions int
-	if e = admin.QueryRow(ctx, "SELECT (SELECT count(*) FROM dot.strands WHERE repository_id=$1),(SELECT count(*) FROM dot.revisions WHERE repository_id=$1)", sqlID(repo)).Scan(&strands, &revisions); e != nil || strands != 2 || revisions != 2 {
+	if e = admin.QueryRow(ctx, "SELECT (SELECT count(*) FROM dot.strands WHERE repository_id=$1),(SELECT count(*) FROM dot.revisions WHERE repository_id=$1)", sqlID(repo)).Scan(&strands, &revisions); e != nil || strands != 3 || revisions != 3 {
 		t.Fatal(strands, revisions, e)
 	}
 	if e = r.VerifyAuthorityOffline(ctx); e != nil {

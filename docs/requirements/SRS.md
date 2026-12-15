@@ -1,7 +1,7 @@
 # Dot · System Requirements Specification
 
-Version: V0.10 — Approved limited recovery-policy amendment
-Status: Owner approved limited recovery-policy amendment on 2026-12-14 in joint PR #9/#24 review. V0.9 initial CLI baseline and V0.7 predecessor remain historical. 39 Must; no implementation evidence.
+Version: V0.11 — Repository authorization amendment candidate
+Status: Owner confirmed repository-level Admin/Operator roles on 2026-12-15; independent review pending. Prior V0.10 recovery amendment and other frozen requirements retained. 39 Must; no new formal credit.
 Definition source: approved Definition V1.0 / Roadmap V0.10 at e9922c0; this PR proposes [Definition V1.1](../../DEFINITION.md) and [Roadmap V0.11](../ROADMAP.md); previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §§9–10 record the proposed scope change, overriding the historical scope for this candidate only.
 
 ## 1. Purpose and boundaries
@@ -42,10 +42,10 @@ Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-H01 | Must | §5.1; §5.7 | **授权发现与目录**：CLI 列举获权 Repository/Strand、当前 Revision、固定 Revision 的完整资产目录及版本身份；Strand 内无资产级隐藏或部分可见。无需应用后台浏览接口。 | AT-H01：不同 Strand 权限主体所得目录严格符合授权；获权完整目录与 oracle 一致；未授权存在性不泄漏。 |
+| BR-H01 | Must | §5.1; §5.7 | **授权发现与目录**：CLI 列举获权 Repository/Strand、当前 Revision、固定 Revision 的完整资产目录及版本身份；Strand 内无资产级隐藏或部分可见。无需应用后台浏览接口。 | AT-H01：不同 Repository 权限主体所得目录严格符合授权；获权完整目录与 oracle 一致；未授权存在性不泄漏。 |
 | BR-H02 | Must | §5.1; §5.6 | **精确内容获取**：支持按稳定身份读取当前或指定历史版本内容、下载及可用元数据；返回实际版本身份；不可用、损坏、拒绝不得回退到当前或空内容。 | AT-H02：提交新版本后取旧版，逐字节相同；注入缺失、损坏与拒绝得到明确安全结果。 |
 | BR-H03 | Must | §4; §5.1 | **精确引用**：可精确引用并解析资产、资产版本、Revision、已接受 Transaction；引用的含义不随新提交改变；引用由可信逻辑权威命名空间与既有作用域身份共同限定，受控损失新基线不自动解析旧引用；不能用引用绕过授权。 | AT-H03：旧引用在更新/删除后解析原目标；错误作用域、未授权与不存在不能泄漏受保护信息。 |
-| BR-H04 | Must | §5.1; §5.5 | **固定快照**：单命令固定 Revision 的一致逻辑视图，精确读取当前或历史路径/版本；Read 同时授权当前及历史内容，Write/Admin 继承。其他提交不改变固定视图，失权停止后续输出，不换版、不假空、不将截断当完整。 | AT-H04：Read 读取 R1 时远端推进 R2，持续 Read 则完整 R1；撤权于下个输出检查边界停止；缺失/中断不换版或报告完整。 |
+| BR-H04 | Must | §5.1; §5.5 | **固定快照**：单命令固定 Revision 的一致逻辑视图，精确读取当前或历史路径/版本；Operator/Admin 同时授权仓库内所有 Strand 的当前及历史内容。其他提交不改变固定视图，失权停止后续输出，不换版、不假空、不将截断当完整。 | AT-H04：Operator 读取 R1 时远端推进 R2，持续获权 则完整 R1；撤权于下个输出检查边界停止；缺失/中断不换版或报告完整。 |
 | BR-H05 | Must | §5.1 | **事务与历史查询**：查询已接受事务、Revision、受影响资产版本、实际变化与顺序关系；未接受候选不进入正式历史；应用提供的来源、理由、证据与结果元数据如实保存且可授权检索。 | AT-H05：三次提交加一次拒绝，历史只含三次接受；元数据与对应事务一致，缺失标为缺失。 |
 | BR-H06 | Must | §5.1 | **差异**：支持获权 Revision 或 Asset Version 的实际新增、修改、删除、不变；不支持内容级比较时明确说明。正式接受前，Dot 提供完整工作区固定基准与冻结候选的机器可读实际差异、原身份/版本、准确新内容绑定；不完整/不可判定不得冒充完整。无部分选定范围，不产生正式历史。 | AT-H06：完整工作区 A 改 B 删 C 增 D 不变，预览准确且不推进历史；新输入须重新冻结审核；不可信扫描或不完整工作区拒绝；跨 Strand 不泄漏。 |
 | BR-H07 | Deferred | §5.5; §5.7 | **延期：有界增量查询（分页/跨请求续读）**。保留 V0.7 的固定视图分页、稳定续读和授权重验要求及编号，待应用后台实际需要再设计；首期不支持游标、跨请求会话或分页协议。CLI 单次命令固定视图、限量及流式输出检查由 H04/A03/A06 保留，不是 H07 已实现。 | AT-H07（延期，原 V0.7）：100 项分页、并发新版本、历史授权持续/撤销、仅当前读、无效续读及截断区别；完整授权集合对照 oracle。 |
@@ -59,7 +59,7 @@ Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号
 | BR-T03 | Must | §3; §5.2; §5.3; Q02 | **自动基准版本检查**：工作空间保存固定基准 Revision，常规提交无需调用者手动构造版本条件或依赖集合；权威端在接受边界核验 Dot 写权限、版本及完整性。首期采用同 Strand 基准 Revision 一致性检查作为候选方案，过期基准不得静默覆盖。 | AT-T03：常规提交无显式条件参数；有效基准及授权可接受，过期基准、损坏内容及失效 Dot 权限不得产生正式版本；并发核验与接受无失效窗口。 |
 | BR-T06 | Must | §5.3 | **独立并发**：不同 Strand 独立推进，不受其他 Strand 的业务内容或版本影响；同一 Strand 的过期基准不得静默覆盖；不自动合并。首期 Strand 级冲突检测为候选方案，待 Q01-B 确认。 | AT-T06：不同 Strand 的有效提交独立成功，即使内容相同也不触发业务唯一性检查；同一基准并发修改不同资产，按候选方案仅先接受者推进，后提交者收到版本冲突并保留候选；核验全部历史。 |
 | BR-T07 | Must | §5.2; §5.4 | **事务身份与幂等**：完整请求键为 Repository ID、Strand ID、Principal ID、Request ID；主体由服务端可信身份映射确定，不能由提交者自报。已知请求绑定基准、内容、范围、元数据、证据等实际输入；绑定不一致拒绝且不改原结果。先识别原键终局，再检查新请求基准与空变化。未收到请求时形成的无输入绑定终局屏障永久禁止同键接受。结果按当前角色及归属检查；重启/可信连续恢复不允许旧键重放；BR-I03 的受控损失恢复使用独立权威命名空间，原键及冻结输入不得改绑或重放。 | AT-T07：不同主体同 Request ID 互不影响；原键重放在后续版本推进后返回原结果；输入各维度不符拒绝；无绑定屏障后的迟到请求永不接受；并发、重启、恢复、身份变更不重解释原键。 |
-| BR-T08 | Must | §5.4; §5.5 | **结果与不确定性**：result 始终只读；Write 仅查询/解析自己的完整请求键，Admin 可在授权范围内明确指定原始主体查询/解析，Read 不可。ACCEPTED 返回原键、Transaction、Revision、基准及准确输入绑定；NOT_ACCEPTED 保证原键永久不可接受。获权 resolve 对从未到达的原键可建立无候选输入绑定的永久屏障，不伪造内容绑定；若已有绑定则保留。接受与解析按原键串行竞争，仅一个终局，已接受不可撤销。查无记录、超时、失权、拒绝解析或保留期不是终局；未知保留 pending。BR-I03 经批准退役旧权威并建立新命名空间时，旧 pending/未知记录隔离保留，不生成旧终局；新工作仅使用独立新基准及新键。现行角色、归属和作用域在有效边界核验，无权不改变终局、不泄漏。 | AT-T08：持久 pending 后发送前崩溃；result 查无返回未知；获权 resolve 建立无绑定屏障、同键迟到拒绝；接受与解析竞争、重启及恢复终局稳定。核对接受的原键和输入；本地解除无绑定屏障只需可信原键与不可接受终局；他人同号、Read、降级或越范围不可查/解析原请求，Admin 获权恢复。丢回执且本地日志失败可取原接受结果。 |
+| BR-T08 | Must | §5.4; §5.5 | **结果与不确定性**：result 始终只读；Operator 仅查询/解析自己的完整请求键，Admin 可在对应仓库内明确指定原始主体查询/解析，无授权不可。ACCEPTED 返回原键、Transaction、Revision、基准及准确输入绑定；NOT_ACCEPTED 保证原键永久不可接受。获权 resolve 对从未到达的原键可建立无候选输入绑定的永久屏障，不伪造内容绑定；若已有绑定则保留。接受与解析按原键串行竞争，仅一个终局，已接受不可撤销。查无记录、超时、失权、拒绝解析或保留期不是终局；未知保留 pending。BR-I03 经批准退役旧权威并建立新命名空间时，旧 pending/未知记录隔离保留，不生成旧终局；新工作仅使用独立新基准及新键。现行角色、归属和作用域在有效边界核验，无权不改变终局、不泄漏。 | AT-T08：持久 pending 后发送前崩溃；result 查无返回未知；获权 resolve 建立无绑定屏障、同键迟到拒绝；接受与解析竞争、重启及恢复终局稳定。核对接受的原键和输入；本地解除无绑定屏障只需可信原键与不可接受终局；他人同号、Read、降级或越范围不可查/解析原请求，Admin 获权恢复。丢回执且本地日志失败可取原接受结果。 |
 | BR-T09 | Must | §5.2; §7 | **应用责任边界**：Dot 只执行自身访问控制、存储契约、版本检查与原子接受；业务授权、外部状态协调、跨 Strand 依赖、共享业务约束、领域合法性及外部副作用由应用承担。应用可把控制信息作为普通 Asset 管理，Dot 不解释其语义。 | AT-T09：以普通资产保存不同领域的控制信息；Dot 不执行其中的业务规则或跨 Strand 唯一性；应用自行拦截业务非法候选，外部执行不被声称与 Dot 提交原子生效。 |
 | BR-T10 | Must | §4; §5.2; Q01-A | **单 Strand 资产写入边界**：首期一个事务只能原子修改一个 Strand 的资产，不支持跨 Strand 或跨 Repository 资产写入。超出边界须明确拒绝，不得拆分为多次提交。跨 Strand 业务依赖与共享业务约束由应用负责（T09）；不限制按授权读取其他 Strand 或保存历史引用。 | AT-T10：同 Strand 多资产提交成功；尝试在一个事务中修改两个 Strand 的资产（同 Repository 及跨 Repository），均明确拒绝，无资产、Revision 或接受结果的部分生效。 |
 
@@ -76,9 +76,9 @@ Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-A01 | Must | §3; §5.7 | **真实主体与作用域**：仅 Read、Write、Admin 三级继承式角色，Strand 为最小数据授权边界，无资产 ACL。Read 列举、checkout/update、读取当前及历史（含逻辑删除前）、log/show/diff；Write 继承 Read，可 commit 及 result/resolve 自己请求；Admin 继承 Write，可在范围内管理授权并 result/resolve 他人请求。Repository 管理由对应 Repository Admin 执行，Strand Admin 不得越权至 Repository 或其他 Strand。无独立 History、Commit、Resolve、结果披露配置；默认拒绝。 | AT-A01：P01–P05/P08–P10，验证三级继承、自/他人请求、可信 SSH 主体、同号隔离、降级、Repository/Strand 管理隔离及跨范围拒绝。 |
-| BR-A02 | Must | §5.7; §5.1 | **读取不泄漏**：按当前有效角色、作用域及请求归属检查发现、完整目录、历史、Diff、引用、下载、结果及缓存输出。Read 不得读取未接受请求结果；获权历史事务元数据仍可读。越权不得经存在性、摘要、错误或缓存泄漏。 | AT-A02：存在/不存在的未获权 Strand/引用/请求不可区分受保护存在性；Write 查他人请求拒绝，Admin 仅获权范围；跨范围摘要及缓存不绕过。 |
-| BR-A03 | Must | §5.2; §5.7 | **授权变更、接受及流式顺序**：命令开始及每个有界输出批次前检查现行有效 Read（请求结果还须角色/归属）；HLD 最大 64 KiB 编码负载批次。固定 Revision 不因新提交切换权限或版本。撤权后禁止放行新批次，已放行/在途字节不可召回；中断无完整成功。提交、解析及授权管理在权威生效边界重验角色和范围。 | AT-A03：P06/P07/P09，固定读取中新提交不影响原视图；撤权停止新批次，降级阻断提交/解析及请求结果但可继续获权普通读取；测试竞争、缓存、终止标记和已放行字节边界。 |
+| BR-A01 | Must | §3; §5.7 | **真实主体与作用域**：Repository 为最小授权边界，只有 Operator（经营者）和 Admin（管理员）；无 Strand 或资产 ACL。Operator 可发现、checkout/update、读取当前及历史、log/show/diff、commit 及 result/resolve 自己请求，并创建 Strand；所有现有和未来 Strand 均覆盖。Admin 继承 Operator、管理仓库授权及 result/resolve 仓库内他人请求。跨 Repo 不继承，默认拒绝。 | AT-A01：新版 P01–P10 验证全仓库读写及新建、权限变更、可信 SSH 主体、自/他人请求、同号隔离、无旧 Strand ACL、跨 Repo 拒绝。 |
+| BR-A02 | Must | §5.7; §5.1 | **读取不泄漏**：按当前有效角色、作用域及请求归属检查发现、完整目录、历史、Diff、引用、下载、结果及缓存输出。Operator 不得读取其他主体未接受请求结果；获权历史事务元数据仍可读。越权不得经存在性、摘要、错误或缓存泄漏。 | AT-A02：存在/不存在的未获权 Repository/Strand/引用/请求不可区分受保护存在性；Operator 查他人请求拒绝，Admin 仅获权范围；跨范围摘要及缓存不绕过。 |
+| BR-A03 | Must | §5.2; §5.7 | **授权变更、接受及流式顺序**：命令开始及每个有界输出批次前检查现行有效 Repository Operator/Admin（请求结果还须角色/归属）；HLD 最大 64 KiB 编码负载批次。固定 Revision 不因新提交切换权限或版本。撤权后禁止放行新批次，已放行/在途字节不可召回；中断无完整成功。提交、解析及授权管理在权威生效边界重验角色和范围。 | AT-A03：P06/P07/P09，固定读取中新提交不影响原视图；撤权停止新批次，撤销阻断全部远端读取和写入；Admin 降为 Operator 后保留自身经营但失去授权及他人请求恢复；测试竞争、缓存、终止标记和已放行字节边界。 |
 | BR-A04 | Must | §2; §5.7 | **CLI 唯一外部接口**：外部集成通过版本化 CLI；机器可读结果、明确退出状态、非交互能力、标准输入/文件/流；诊断与正式结果分开；无外部 SDK/API/MCP 依赖。 | AT-A04：两个不同语言调用方及普通 shell 完成读写和结果查询；未知/拒绝/错误可程序化区分。 |
 | BR-A05 | Must | §5.7; §6 | **远端可信边界**：支持受控远端权威访问；调用方无需底层数据库凭据或任意命令执行权限；可信提交和普通读取分离；协议、身份绑定及部署方式留待 HLD。 | AT-A05：读取者及提交者仅凭受支持权限操作；尝试越权写入和任意执行均被拒绝。 |
 | BR-A06 | Must | §5.7; §8 | **可诊断与兼容**：授权范围内区分空结果、有效结果、不可访问/不可用、冲突、无效输入、可重试失败、完整性问题及未知结果；兼容版本和限制可发现，不泄漏秘密。 | AT-A06：契约测试覆盖每类结果与版本不兼容；机器结果可解析，诊断不混入数据或受保护信息。 |
@@ -203,3 +203,5 @@ R01–R07: BR-H03/T07/T08/W04/I02/I03 and their existing AT cases gain the expli
 ## Joint limited recovery-policy approval (2026-12-14)
 
 Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewed technical head `c4f7efa778115d3432c6e5e8a05cbf15bd324f3c` and Business PR #24 reviewed technical head `4335c9dea55837650b03c094ca56889d42e9b557`. Definition V1.2, SRS V0.10, HLD V0.4 and DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2 approved as a single limited recovery-policy baseline. R01–R07 and P1-01/P2-01 closed at design level. P2-02 long-history measurements carried to DD-05, not executed. Earlier candidate/pending and previous-version status notes are historical; this decision controls current status. Normal acceptance, roles, exact input binding and history commitments unchanged except reviewed limited recovery policy. DD-05 next; G-DD OPEN. No implementation, paid testing, cloud provisioning, production or consumer DD authorization.
+
+2026-12-15 change: [repository-only authorization amendment](../dd/Repository-roles-amendment.md) supersedes earlier role/partial-recovery clauses; other requirement IDs and prior evidence retained.

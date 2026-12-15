@@ -104,9 +104,9 @@ func TestPostgresRevokeBeforeDisclosure(t *testing.T) {
 				t.Fatal(e)
 			}
 			if tc.repo {
-				e = a.SetRepositoryAdmin(ctx, s.Repository, user, true)
+				e = a.SetRepositoryGrant(ctx, s.Repository, user, Admin)
 			} else {
-				e = a.SetStrandGrant(ctx, s, user, Write)
+				e = a.SetRepositoryGrant(ctx, s.Repository, user, Operator)
 			}
 			if e != nil {
 				t.Fatal(e)
@@ -176,9 +176,9 @@ func TestPostgresRevokeBeforeDisclosure(t *testing.T) {
 				t.Fatal(durable)
 			}
 			if tc.repo {
-				e = a.SetRepositoryAdmin(ctx, s.Repository, user, false)
+				e = a.SetRepositoryGrant(ctx, s.Repository, user, NoRole)
 			} else {
-				e = a.SetStrandGrant(ctx, s, user, NoRole)
+				e = a.SetRepositoryGrant(ctx, s.Repository, user, NoRole)
 			}
 			if e != nil {
 				t.Fatal(e)

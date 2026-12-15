@@ -61,29 +61,26 @@ func TestPostgresAuthorityAdmission(t *testing.T) {
 		}
 	}
 	deny(u.AdmitRead(ctx, s))
-	ok(a.SetStrandGrant(ctx, s, user.Principal, Read))
+	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Operator))
 	ok(u.AdmitRead(ctx, s))
-	deny(u.AdmitResult(ctx, s, user.Principal))
-	deny(u.SetStrandGrant(ctx, s, owner.Principal, NoRole))
-	deny(u.AdmitRead(ctx, sibling))
-	ok(a.SetStrandGrant(ctx, s, user.Principal, Write))
+	ok(u.AdmitRead(ctx, sibling))
 	ok(u.AdmitResult(ctx, s, user.Principal))
+	ok(u.AdmitResult(ctx, sibling, user.Principal))
 	deny(u.AdmitResult(ctx, s, owner.Principal))
-	ok(a.SetStrandGrant(ctx, s, user.Principal, Admin))
+	deny(u.SetRepositoryGrant(ctx, s.Repository, user.Principal, Admin))
+	deny(u.SetRepositoryGrant(ctx, s.Repository, owner.Principal, NoRole))
+	deny(u.SetRepositoryGrant(ctx, s.Repository, user.Principal, NoRole))
+	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Admin))
 	ok(u.AdmitResult(ctx, s, owner.Principal))
-	deny(u.SetRepositoryAdmin(ctx, s.Repository, user.Principal, true))
-	deny(u.SetStrandGrant(ctx, sibling, user.Principal, Admin))
-	// Inherited repository Admin is not removed by deleting a direct grant.
-	ok(a.SetRepositoryAdmin(ctx, s.Repository, user.Principal, true))
-	ok(a.SetStrandGrant(ctx, s, user.Principal, NoRole))
 	ok(u.AdmitResult(ctx, sibling, owner.Principal))
-	ok(a.SetRepositoryAdmin(ctx, s.Repository, user.Principal, false))
+	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Operator))
+	deny(u.AdmitResult(ctx, s, owner.Principal))
+	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, NoRole))
 	deny(u.AdmitRead(ctx, s))
 	deny(u.AdmitRead(ctx, sibling))
 
 	// Independent Strand admissions can run while the main Strand is locked.
-	ok(a.SetStrandGrant(ctx, s, user.Principal, Write))
-	ok(a.SetStrandGrant(ctx, sibling, user.Principal, Write))
+	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Operator))
 	tx, e := beginAuthority(ctx, c1)
 	if e != nil {
 		t.Fatal(e)
@@ -94,8 +91,15 @@ func TestPostgresAuthorityAdmission(t *testing.T) {
 	short, stop := context.WithTimeout(ctx, 3*time.Second)
 	ok(u.AdmitResult(short, sibling, user.Principal))
 	stop()
-	// Simulate a revocation while a fresh admission waits for the same Strand.
-	// Confirm the actual waiting SQL backend, then commit the grant change.
+	ok(tx.Commit(ctx))
+	// Repository revocation serializes with all Strand admissions. Hold
+	// the parent exclusively, then prove the waiting caller sees the new ACL.
+	tx, e = beginAuthority(ctx, c1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tx.Rollback(ctx)
+	ok(lockRepository(ctx, tx, s.Repository, true))
 	done := make(chan error, 1)
 	go func() { done <- u.AdmitResult(ctx, s, user.Principal) }()
 	waitCtx, stopWait := context.WithTimeout(ctx, 5*time.Second)
@@ -117,7 +121,7 @@ func TestPostgresAuthorityAdmission(t *testing.T) {
 			t.Fatal("wait not observed")
 		}
 	}
-	if _, e = tx.Exec(ctx, "DELETE FROM dot.strand_grants WHERE repository_id=$1 AND strand_id=$2 AND principal_id=$3", append(scopeArgs(s), sqlID(user.Principal))...); e != nil {
+	if _, e = tx.Exec(ctx, "DELETE FROM dot.repository_grants WHERE repository_id=$1 AND principal_id=$2", sqlID(s.Repository), sqlID(user.Principal)); e != nil {
 		t.Fatal(e)
 	}
 	ok(tx.Commit(ctx))
@@ -127,6 +131,5 @@ func TestPostgresAuthorityAdmission(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("admission did not complete")
 	}
-	ok(u.AdmitResult(ctx, sibling, user.Principal))
-	ok(a.SetStrandGrant(ctx, sibling, user.Principal, NoRole))
+	deny(u.AdmitResult(ctx, sibling, user.Principal))
 }
