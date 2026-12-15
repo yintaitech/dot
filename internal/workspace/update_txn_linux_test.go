@@ -154,3 +154,58 @@ func TestUpdateCoordinatorPinAndDirtyRejection(t *testing.T) {
 		t.Fatal("clean same-head update failed", got, err, calls)
 	}
 }
+
+func TestUpdateRetiresReviewAtDurableIntent(t *testing.T) {
+	h, q, live, snapshot := checkoutHostFixture(t)
+	ctx := context.Background()
+	fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+		return snapshot, nil
+	}
+	if _, err := checkoutInitial(ctx, h, q, fetch, -1); err != nil {
+		t.Fatal(err)
+	}
+	d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	s, err := loadSelectedState(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := localFreeze(ctx, d, live, s.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, _ := history.ParseUUID(testUUID(60))
+	target := map[string]store.File{"nested/fact": updateFile(61, "next")}
+	repo, _ := history.ParseUUID(q.Repository)
+	strand, _ := history.ParseUUID(q.Strand)
+	entries := map[string]history.Entry{"nested/fact": target["nested/fact"].Entry}
+	digest, err := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, pin, 2, entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := beginUpdate(ctx, d, live, pin, 2, digest, target); err != nil {
+		t.Fatal(err)
+	}
+	s, err = loadSelectedState(d)
+	if err != nil || s.Phase != "MATERIALIZING" || s.Package != nil {
+		t.Fatal(s, err)
+	}
+	if _, err := os.Stat(view.CandidatePath); err != nil {
+		t.Fatal("retired package lost before READY", err)
+	}
+	d.Close()
+	d, err = openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if done, err := resumeUpdate(ctx, d, live, -1); err != nil || !done {
+		t.Fatal(done, err)
+	}
+	if _, err := os.Stat(view.CandidatePath); !os.IsNotExist(err) {
+		t.Fatal("retired review retained after cleanup", err)
+	}
+}

@@ -343,3 +343,81 @@ test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a0' AND outcome=2")" = 2
 test -z "$(ls -A /client-fs/stage)"
 echo 'COMMIT_CLI_FIXTURE complete'
+
+# Update must invalidate a clean unsubmitted review only when selecting
+# the durable transition; it also consumes deferred rule provenance on
+# successful publication, including a same-pin update.
+local_dot freeze --format json > /fixture/preupdate-freeze.json
+prior_view=$(sed -n 's/.*"candidate_path":"\([^"]*\)".*/\1/p' /fixture/preupdate-freeze.json)
+prior_asset=$(sed -n 's/.*"asset_digest":"\([^"]*\)".*/\1/p' /fixture/preupdate-freeze.json)
+test -d "$prior_view"
+printf 'dirty before update' > /client-fs/work/local/binary.dat
+rc=0
+local_dot update --format json > /fixture/frozen-dirty-update.json || rc=$?
+test "$rc" = 7
+test -d "$prior_view"
+printf 'third accepted' > /client-fs/work/local/binary.dat
+local_dot update --format json > /fixture/frozen-clean-update.json
+grep -F '"sequence":"3"' /fixture/frozen-clean-update.json
+test ! -e "$prior_view"
+rc=0
+local_dot commit -m 'obsolete review' --expect "$prior_asset" --format json > /fixture/obsolete-review.json || rc=$?
+test "$rc" = 2
+grep -F '"reason":"REVIEW_MISMATCH"' /fixture/obsolete-review.json
+local_dot commit --format json > /fixture/update-rejected-package.json
+grep -F '"reason":"NO_CHANGES"' /fixture/update-rejected-package.json
+local_dot update --format json > /fixture/rejected-clean-update.json
+grep -F '"sequence":"3"' /fixture/rejected-clean-update.json
+
+# Change the rule, but create the newly exposed file AFTER freeze.
+# Guarded acceptance must not scan/accept it; Q warns about it afterwards.
+printf 'cache/\nold/\n' > /client-fs/work/local/.dotignore
+local_dot commit -m 'old ignore rule' --format json > /fixture/rule-4.json
+grep -F '"sequence":"4"' /fixture/rule-4.json
+printf 'cache/\n' > /client-fs/work/local/.dotignore
+local_dot freeze --format json > /fixture/rule-freeze.json
+asset=$(sed -n 's/.*"asset_digest":"\([^"]*\)".*/\1/p' /fixture/rule-freeze.json)
+message='rule change'
+{
+  printf 'DOT-COMMIT-METADATA-V1\000'
+  be64 "${#message}"
+  printf '%s\000' "$message"
+} > /fixture/approved-metadata
+{
+  printf 'DOT-METADATA-BINDING-V1\000\001'
+  be64 "$(stat -c %s /fixture/approved-metadata)"
+  openssl dgst -sha256 -binary /fixture/approved-metadata
+} > /fixture/approved-metadata-binding
+full=$({
+  printf 'DOT-INPUT-BINDING-V2\000'
+  hex_bytes "$asset"
+  openssl dgst -sha256 -binary /fixture/approved-metadata-binding
+} | sha256sum | cut -d' ' -f1)
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local/old
+runuser -u dotfixture -- sh -c "printf 'late ignored origin' > /client-fs/work/local/old/late"
+local_dot commit -m "$message" --expect "$full" --format json > /fixture/rule-5.json
+grep -F '"sequence":"5"' /fixture/rule-5.json
+local_dot status --format json > /fixture/q-warning.json
+grep -F '"ignore_expansion":["old/late"]' /fixture/q-warning.json
+rc=0
+local_dot update --format json > /fixture/q-dirty-update.json || rc=$?
+test "$rc" = 7
+local_dot status --format json > /fixture/q-retained.json
+grep -F '"ignore_expansion":["old/late"]' /fixture/q-retained.json
+printf 'late ignored origin' | cmp - /client-fs/work/local/old/late
+# Re-ignore at the verified historical base, then update to the newer
+# rule: the untracked ignored file must survive and become carried E.
+runuser -u dotfixture -- rm /client-fs/work/local/old/late
+local_dot update --format json > /fixture/q-clean-update.json
+grep -F '"sequence":"5"' /fixture/q-clean-update.json
+rev4=$(sed -n 's/.*"revision_id":"\([^"]*\)".*/\1/p' /fixture/rule-4.json)
+test -n "$rev4"
+local_dot checkout --revision "$rev4" --format json > /fixture/rule-back.json
+grep -F '"sequence":"4"' /fixture/rule-back.json
+runuser -u dotfixture -- sh -c "printf 'preserved ignored' > /client-fs/work/local/old/late"
+local_dot update --format json > /fixture/rule-forward.json
+grep -F '"sequence":"5"' /fixture/rule-forward.json
+printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
+local_dot status --format json > /fixture/e-warning.json
+grep -F '"ignore_expansion":["old/late"]' /fixture/e-warning.json
+echo 'UPDATE_REVIEW_RULE_FIXTURE complete'
