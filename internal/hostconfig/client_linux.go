@@ -4,6 +4,7 @@ package hostconfig
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -318,4 +319,26 @@ func selectClientProfile(selector string) (string, error) {
 		return "", ErrConfig
 	}
 	return match, nil
+}
+
+func ObserveLocalWorkspace(ctx context.Context, path string, implicit bool) (workspace.WorkspaceObservation, error) {
+	var zero workspace.WorkspaceObservation
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return zero, ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
+		return zero, ErrConfig
+	}
+	q, _, found, err := workspace.LocateRegisteredWorkspace(c.Registry, c.RegistryID, path, implicit)
+	if err != nil {
+		return zero, err
+	}
+	if !found {
+		return zero, workspace.ErrUnsafe
+	}
+	// No remote profile or key load: local reads are still available
+	// when the original authority is offline or revokes remote access.
+	return workspace.ObserveWorkspace(ctx, c.Registry, c.RegistryID, q.Root)
 }

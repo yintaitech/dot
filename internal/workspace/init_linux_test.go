@@ -54,6 +54,10 @@ func TestInitExistingGenesisPreservesBytes(t *testing.T) {
 	if err != nil || st.Mode().Perm() != 0640 {
 		t.Fatal("live mode modified", err)
 	}
+	observation, err := ObserveWorkspace(ctx, h.RegistryPath, h.RegistryID, live.path)
+	if err != nil || !observation.Dirty || len(observation.Changes) != 1 || observation.Changes[0].Operation != "ADD" || observation.Changes[0].Old != nil || observation.Changes[0].New.Digest != digestText(b) {
+		t.Fatal(observation, err)
+	}
 	reg, err := LockRecords(h.RegistryPath, h.RegistryID, false)
 	if err != nil {
 		t.Fatal(err)
