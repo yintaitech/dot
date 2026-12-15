@@ -362,3 +362,30 @@ func FreezeLocalWorkspace(ctx context.Context, path string, implicit bool) (work
 	}
 	return workspace.FreezeWorkspace(ctx, c.Registry, c.RegistryID, q.Root)
 }
+
+// LoadRecoveryClient needs no workspace or existing registry. Only a
+// trusted configured profile, private stage and credential are selected.
+func LoadRecoveryClient(alias string) (sshtransport.Profile, string, error) {
+	var zero sshtransport.Profile
+	if !profileName(alias) {
+		return zero, "", ErrConfig
+	}
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return zero, "", ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Stage, c.UID, true) != nil {
+		return zero, "", ErrConfig
+	}
+	raw, err = readClientFile("/etc/dot/profiles", alias+".json")
+	if err != nil {
+		return zero, "", ErrConfig
+	}
+	p, err := parseClientProfile(raw)
+	if err != nil || checkPrivateClientPath(p.IdentityFile, c.UID, false) != nil ||
+		!separateClientPaths(p.IdentityFile, c.WorkspaceParent) {
+		return zero, "", ErrConfig
+	}
+	return p, c.Stage, nil
+}

@@ -221,3 +221,47 @@ test ! -e "$first_view"
 if grep -F "$first_key" /fixture/refreeze.jsonl; then exit 1; fi
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 0
 echo 'FREEZE_CLI_FIXTURE complete'
+
+# Detached original-key recovery. Synthetic R6 remains accepted after R7.
+original=$(sed -n 's/.*"authority_binding":"\([^"]*\)".*/\1/p' /fixture/freeze.json)
+test -n "$original"
+repo_id=00000000-0000-4000-8000-000000000001
+strand_id=00000000-0000-4000-8000-000000000002
+owner_id=00000000-0000-4000-8000-000000000003
+request_id=00000000-0000-4000-8000-00000000003e
+recover() {
+  runuser -u dotfixture -- /opt/dot/bin/dot "$1" --remote fixture --authority "$original" --repository "$repo_id" --strand "$strand_id" --owner "$owner_id" --request "$2" --format json
+}
+recover result "$request_id" > /fixture/result.json
+grep -F '"authority_outcome":"ACCEPTED"' /fixture/result.json
+grep -F '"revision_id":"00000000-0000-4000-8000-00000000003c"' /fixture/result.json
+grep -F '"transaction_id":"00000000-0000-4000-8000-00000000003d"' /fixture/result.json
+grep -F '"base_revision_id":"00000000-0000-4000-8000-000000000032"' /fixture/result.json
+grep -F '"local_state":null' /fixture/result.json
+expected=$(psql -X -U postgres -Atc "SELECT encode(input_digest,'hex') FROM dot.request_results WHERE repository_id='$repo_id' AND strand_id='$strand_id' AND owner_principal_id='$owner_id' AND request_id='$request_id'")
+test -n "$expected"
+grep -F "\"input_digest\":\"$expected\"" /fixture/result.json
+absent=00000000-0000-4000-8000-0000000000ee
+rc=0
+recover result "$absent" > /fixture/unknown.json || rc=$?
+test "$rc" = 5
+grep -F '"authority_outcome":"UNKNOWN"' /fixture/unknown.json
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE request_id='$absent'")" = 0
+recover resolve "$absent" > /fixture/resolved.json
+grep -F '"authority_outcome":"NOT_ACCEPTED"' /fixture/resolved.json
+grep -F '"input_digest":null' /fixture/resolved.json
+recover result "$absent" > /fixture/barrier.json
+grep -F '"reason":"RESOLVED"' /fixture/barrier.json
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE request_id='$absent' AND outcome=2 AND reason='RESOLVED' AND input_digest IS NULL")" = 1
+recover resolve "$request_id" > /fixture/accepted-resolve.json
+grep -F '"authority_outcome":"ACCEPTED"' /fixture/accepted-resolve.json
+bad=00000000-0000-4000-8000-0000000000ef
+wrong="v1:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222:$(printf '%064d' 0)"
+rc=0
+runuser -u dotfixture -- /opt/dot/bin/dot resolve --remote fixture --authority "$wrong" --repository "$repo_id" --strand "$strand_id" --owner "$owner_id" --request "$bad" --format json > /fixture/wrong-binding.json || rc=$?
+test "$rc" = 5
+grep -F '"reason":"AUTHORITY_UNVERIFIED"' /fixture/wrong-binding.json
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE request_id='$bad'")" = 0
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='$strand_id'")" = 7
+test -z "$(ls -A /client-fs/stage)"
+echo 'DETACHED_RECOVERY_CLI_FIXTURE complete'
