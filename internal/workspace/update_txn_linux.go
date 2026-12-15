@@ -316,6 +316,9 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	if err := d.syncSelectedRecord(selected); err != nil {
 		return err
 	}
+	if err := reclaimReadyRecordTemps(ctx, d, s); err != nil {
+		return err
+	}
 	budget := storagePlan{dirs: 2}
 	budget.tree(target)
 	budget.file(history.MaxAssetBytes)

@@ -250,6 +250,9 @@ func prepareGuardedPending(ctx context.Context, d *RecordDir, live *Root, sessio
 	if err != nil {
 		return nil, err
 	}
+	if err := reclaimReadyRecordTemps(ctx, d, s); err != nil {
+		return nil, err
+	}
 	// Reserve the exact pending payloads and space for the accepted
 	// candidate generation BEFORE an accepting transport may send.
 	pendingPayload, err := json.Marshal(pending.Record)

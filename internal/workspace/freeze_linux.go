@@ -443,6 +443,9 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 			return nil, err
 		}
 	}
+	if err := reclaimReadyRecordTemps(ctx, d, s); err != nil {
+		return nil, err
+	}
 	// Sync the complete referenced base before state advance.
 	g, err := openChild(d.root, "generations/"+s.Base.Generation.ID)
 	if err != nil {
