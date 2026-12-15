@@ -60,6 +60,10 @@ func validDatabaseURL(s string) bool {
 // parse requires an exact field set and rejects duplicate keys, nulls,
 // noncanonical IDs, unknown fields and trailing JSON.
 func parse(p []byte) (Config, error) {
+	return parseAuthority(p, true)
+}
+
+func parseAuthority(p []byte, enabled bool) (Config, error) {
 	if len(p) == 0 || len(p) > 16384 || !utf8.Valid(p) {
 		return Config{}, ErrConfig
 	}
@@ -90,7 +94,7 @@ func parse(p []byte) (Config, error) {
 		fields[key] = value
 	}
 	t, err = d.Token()
-	if err != nil || t != json.Delim('}') || len(fields) != 6 || string(fields["enabled"]) != "true" {
+	if err != nil || t != json.Delim('}') || len(fields) != 6 || string(fields["enabled"]) != strconv.FormatBool(enabled) {
 		return Config{}, ErrConfig
 	}
 	if _, err = d.Token(); err != io.EOF {

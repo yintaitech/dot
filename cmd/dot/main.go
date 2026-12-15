@@ -18,6 +18,9 @@ func main() {
 		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff / show / freeze / commit / log / result / resolve / strand / verify / admin (trusted-editor workspace candidate)")
 		return
 	}
+	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
+		os.Exit(runOfflineVerify(os.Args[1:]))
+	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
 		os.Exit(runRepositoryCreate(os.Args[1:]))
 	}
