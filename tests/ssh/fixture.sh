@@ -106,6 +106,13 @@ done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 bash /src/tests/ssh/checkout_fixture.sh
+/fixture/ssh.test -test.v -test.run '^TestOpenSSHCommitFixture$' | tee /fixture/commit-wire.log
+grep -F -- '--- PASS: TestOpenSSHCommitFixture' /fixture/commit-wire.log
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a3'")" = 2
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff020a','hex')")" = 1
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND outcome=1")" = 2
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND outcome=2 AND reason='RESOLVED'")" = 1
+echo 'COMMIT_WIRE_FIXTURE complete'
 # An arbitrary command must fail, even with the authorized client key.
 printf 'dot-fixture ssh-ed25519 %s\n' "$(awk '{print $2}' /fixture/host.pub)" > /fixture/known
 if /usr/bin/ssh -F /dev/null -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oHostKeyAlias=dot-fixture -oUserKnownHostsFile=/fixture/known -oGlobalKnownHostsFile=/dev/null -i /fixture/client -p 2222 dotfixture@127.0.0.1 'id'; then
