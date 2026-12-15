@@ -8,10 +8,11 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/wire"
 )
 
-func exchangeSnapshot(in io.WriteCloser, out io.Reader, p Profile, q wire.SnapshotRequest) (wire.SnapshotData, error) {
+func exchangeSnapshot(in io.WriteCloser, out io.Reader, p Profile, q wire.SnapshotRequest, reuse ...map[binding.Digest][]byte) (wire.SnapshotData, error) {
 	var zero wire.SnapshotData
 	if q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return zero, ErrAuthority
@@ -26,6 +27,15 @@ func exchangeSnapshot(in io.WriteCloser, out io.Reader, p Profile, q wire.Snapsh
 	if err := wire.WriteSnapshotRequest(in, q); err != nil {
 		return zero, err
 	}
+	if q.BaseManifest != "" {
+		if len(reuse) != 1 {
+			return zero, wire.ErrProtocol
+		}
+		return wire.ReceiveIncrementalSnapshot(out, in, q, reuse[0])
+	}
+	if len(reuse) != 0 {
+		return zero, wire.ErrProtocol
+	}
 	if err := in.Close(); err != nil {
 		return zero, err
 	}
@@ -36,6 +46,17 @@ func exchangeSnapshot(in io.WriteCloser, out io.Reader, p Profile, q wire.Snapsh
 // SSH authentication, typed handshake, verified END/EOF and process exit.
 // The caller must still validate workspace registration and local intent.
 func RunSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.SnapshotRequest, trustedStageDir string) (wire.SnapshotData, error) {
+	return runSnapshot(ctx, p, originalBinding, q, trustedStageDir)
+}
+
+func RunIncrementalSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.SnapshotRequest, trustedStageDir string, reuse map[binding.Digest][]byte) (wire.SnapshotData, error) {
+	if q.BaseManifest == "" {
+		return wire.SnapshotData{}, wire.ErrProtocol
+	}
+	return runSnapshot(ctx, p, originalBinding, q, trustedStageDir, reuse)
+}
+
+func runSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.SnapshotRequest, trustedStageDir string, reuse ...map[binding.Digest][]byte) (wire.SnapshotData, error) {
 	var zero wire.SnapshotData
 	binding, err := p.Binding()
 	if err != nil || binding != originalBinding || !safePath(trustedStageDir) ||
@@ -74,7 +95,7 @@ func RunSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.
 		out.Close()
 		return zero, err
 	}
-	data, exchangeErr := exchangeSnapshot(in, out, p, q)
+	data, exchangeErr := exchangeSnapshot(in, out, p, q, reuse...)
 	if exchangeErr != nil {
 		cancel()
 		in.Close()

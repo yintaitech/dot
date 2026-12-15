@@ -13,8 +13,8 @@ import (
 	"github.com/yintaitech/dot/internal/history"
 )
 
-// SnapshotRequest is the initial checkout read operation. Existing-base
-// transfer hints and incremental negotiation are separate extensions.
+// SnapshotRequest selects a complete immutable target. A base manifest
+// digest opts into the interactive missing-content negotiation.
 type SnapshotRequest struct {
 	AuthorityID  string `json:"authority_id"`
 	ActivationID string `json:"activation_id"`
@@ -22,16 +22,21 @@ type SnapshotRequest struct {
 	StrandID     string `json:"strand_id"`
 	RevisionID   string `json:"revision_id,omitempty"`
 	Initialize   bool   `json:"-"`
+	BaseManifest string `json:"base_manifest_digest,omitempty"`
 }
 
 func (q SnapshotRequest) valid() bool {
 	return uuid(q.AuthorityID) && uuid(q.ActivationID) && uuid(q.RepositoryID) && uuid(q.StrandID) &&
-		(q.RevisionID == "" || uuid(q.RevisionID)) && (!q.Initialize || q.RevisionID == "")
+		(q.RevisionID == "" || uuid(q.RevisionID)) && (!q.Initialize || q.RevisionID == "" && q.BaseManifest == "") &&
+		(q.BaseManifest == "" || hexLower(q.BaseManifest, 64))
 }
 
 func (q SnapshotRequest) operation() string {
 	if q.Initialize {
 		return "init_snapshot"
+	}
+	if q.BaseManifest != "" {
+		return "incremental_snapshot"
 	}
 	return "snapshot"
 }
@@ -56,7 +61,7 @@ func ReadSnapshotRequest(r io.Reader, trusted Identity) (SnapshotRequest, error)
 	if err != nil || f.Type != Control || !trusted.valid() {
 		return q, ErrProtocol
 	}
-	m, err := fields(f.Payload, []string{"operation", "authority_id", "activation_id", "repository_id", "strand_id"}, []string{"revision_id"})
+	m, err := fields(f.Payload, []string{"operation", "authority_id", "activation_id", "repository_id", "strand_id"}, []string{"revision_id", "base_manifest_digest"})
 	if err != nil {
 		return q, err
 	}
@@ -68,6 +73,12 @@ func ReadSnapshotRequest(r io.Reader, trusted Identity) (SnapshotRequest, error)
 	if raw, ok := m["revision_id"]; ok {
 		q.RevisionID, _ = stringValue(raw)
 		if !uuid(q.RevisionID) {
+			return SnapshotRequest{}, ErrProtocol
+		}
+	}
+	if raw, ok := m["base_manifest_digest"]; ok {
+		q.BaseManifest, _ = stringValue(raw)
+		if !hexLower(q.BaseManifest, 64) {
 			return SnapshotRequest{}, ErrProtocol
 		}
 	}
@@ -217,14 +228,23 @@ func SnapshotPaths(m SnapshotManifest) []string {
 }
 
 type SnapshotData struct {
-	Manifest SnapshotManifest
-	Contents map[binding.Digest][]byte
+	Manifest          SnapshotManifest
+	Contents          map[binding.Digest][]byte
+	DownloadedStreams uint64
+	DownloadedBytes   uint64
 }
 
 // SendSnapshot transfers one immutable verified full manifest then one
 // stream per distinct required digest, in first canonical path order.
 // The caller supplies fresh admission for EVERY frame including END.
 func SendSnapshot(send func(Frame) error, q SnapshotRequest, m SnapshotManifest, content map[binding.Digest][]byte) error {
+	return sendSnapshot(send, nil, q, m, content)
+}
+
+func sendSnapshot(send func(Frame) error, input io.Reader, q SnapshotRequest, m SnapshotManifest, content map[binding.Digest][]byte) error {
+	if (q.BaseManifest != "") != (input != nil) {
+		return ErrProtocol
+	}
 	raw, err := EncodeSnapshotManifest(q, m)
 	if err != nil {
 		return err
@@ -246,11 +266,18 @@ func SendSnapshot(send func(Frame) error, q SnapshotRequest, m SnapshotManifest,
 	if err := SendStream(send, bytes.NewReader(raw), SnapshotSpec("snapshot_manifest", raw)); err != nil {
 		return err
 	}
+	var needed map[binding.Digest]bool
+	if input != nil {
+		needed, err = readSnapshotNeed(input, wanted)
+		if err != nil || RequireEOF(input) != nil {
+			return ErrProtocol
+		}
+	}
 	sent := map[binding.Digest]bool{}
 	var size uint64
 	for _, p := range SnapshotPaths(m) {
 		c := m.Entries[p].Content
-		if sent[c.Digest] {
+		if sent[c.Digest] || needed != nil && !needed[c.Digest] {
 			continue
 		}
 		b := content[c.Digest]
@@ -293,6 +320,13 @@ func snapshotEnd(q SnapshotRequest, m SnapshotManifest, streams, size uint64) ([
 // completion and actual EOF have been independently checked. Memory is
 // bounded by manifest and live-byte limits; transport exit is checked above.
 func ReceiveSnapshot(r io.Reader, q SnapshotRequest) (SnapshotData, error) {
+	return receiveSnapshot(r, nil, q, nil)
+}
+
+func receiveSnapshot(r io.Reader, input io.WriteCloser, q SnapshotRequest, reuse map[binding.Digest][]byte) (SnapshotData, error) {
+	if (q.BaseManifest != "") != (input != nil) {
+		return SnapshotData{}, ErrProtocol
+	}
 	var zero SnapshotData
 	var raw bytes.Buffer
 	spec, err := ReceiveStream(r, &raw, "snapshot_manifest", maxSnapshotManifest)
@@ -304,7 +338,12 @@ func ReceiveSnapshot(r io.Reader, q SnapshotRequest) (SnapshotData, error) {
 		return zero, ErrProtocol
 	}
 	out := SnapshotData{Manifest: m, Contents: map[binding.Digest][]byte{}}
-	var size uint64
+	if input != nil {
+		if err := requestSnapshotNeed(input, m, reuse, out.Contents); err != nil {
+			return zero, err
+		}
+	}
+	var size, streams uint64
 	for _, p := range SnapshotPaths(m) {
 		c := m.Entries[p].Content
 		if b, ok := out.Contents[c.Digest]; ok {
@@ -323,14 +362,16 @@ func ReceiveSnapshot(r io.Reader, q SnapshotRequest) (SnapshotData, error) {
 		}
 		out.Contents[c.Digest] = append([]byte{}, stage.Bytes()...)
 		size += c.Length
+		streams++
 	}
 	end, err := ReadFrame(r)
 	if err != nil || end.Type != End {
 		return zero, ErrProtocol
 	}
-	expected, err := snapshotEnd(q, m, uint64(len(out.Contents)), size)
+	expected, err := snapshotEnd(q, m, streams, size)
 	if err != nil || !bytes.Equal(expected, end.Payload) || RequireEOF(r) != nil {
 		return zero, ErrProtocol
 	}
+	out.DownloadedStreams, out.DownloadedBytes = streams, size
 	return out, nil
 }

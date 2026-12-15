@@ -58,7 +58,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 		return a.serveLogWithError(ctx, f, r, output, trusted, spoolDir)
 	case "resolve_scope":
 		return a.ServeScope(ctx, r, output, trusted)
-	case "snapshot", "init_snapshot":
+	case "snapshot", "init_snapshot", "incremental_snapshot":
 		return a.ServeSnapshot(ctx, r, output, trusted)
 	default:
 		return wire.ErrProtocol
@@ -67,8 +67,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 
 // ServeSnapshot admits exact pin under short scope locks, verifies full
 // prefix and all bytes in a read snapshot, then reauthorizes each output.
-// No grant locks are held across network writes. This is initial full
-// checkout only, not Update transfer-hint negotiation.
+// No grant locks are held across network writes or missing-set negotiation.
 func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity) error {
 	if trusted.PrincipalID != wireUUID(a.Actor.Principal) {
 		return wire.ErrProtocol
@@ -77,8 +76,10 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 	if err != nil {
 		return err
 	}
-	if err := wire.RequireEOF(input); err != nil {
-		return err
+	if q.BaseManifest == "" {
+		if err := wire.RequireEOF(input); err != nil {
+			return err
+		}
 	}
 	repo, _ := history.ParseUUID(q.RepositoryID)
 	strand, _ := history.ParseUUID(q.StrandID)
@@ -141,6 +142,9 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 		}
 		return a.AdmitRead(ctx, s)
 	})
+	if q.BaseManifest != "" {
+		return wire.SendIncrementalSnapshot(sender.Send, input, q, m, content)
+	}
 	return wire.SendSnapshot(sender.Send, q, m, content)
 }
 

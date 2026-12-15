@@ -5,6 +5,7 @@ package workspace
 import (
 	"context"
 
+	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
@@ -31,7 +32,7 @@ func readyCheckoutResult(d *RecordDir) (CheckoutResult, error) {
 
 // The caller has already checked the original registration, scope, profile
 // and authority binding under the protected exclusive workspace lock.
-func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int) (CheckoutResult, error) {
+func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int, incremental ...incrementalFetch) (CheckoutResult, error) {
 	var zero CheckoutResult
 	if s.Base == nil || s.CommitCleanup || s.RetiredPackage != nil || s.Pending != nil || s.Disposition != nil {
 		return zero, ErrUnsafe
@@ -67,7 +68,19 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 				AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID,
 				RepositoryID: s.Repository, StrandID: s.Strand, RevisionID: q.Revision,
 			}
-			data, err := fetch(ctx, h.Profile, s.Authority, req, h.StageDir)
+			var data wire.SnapshotData
+			if len(incremental) == 1 && incremental[0] != nil {
+				req.BaseManifest = s.Base.ManifestDigest
+				reuse := make(map[binding.Digest][]byte, len(base))
+				for _, f := range base {
+					reuse[f.Entry.Content.Digest] = f.Bytes
+				}
+				data, err = incremental[0](ctx, h.Profile, s.Authority, req, h.StageDir, reuse)
+			} else if len(incremental) == 0 {
+				data, err = fetch(ctx, h.Profile, s.Authority, req, h.StageDir)
+			} else {
+				return zero, ErrUnsafe
+			}
 			if err != nil {
 				return zero, err
 			}

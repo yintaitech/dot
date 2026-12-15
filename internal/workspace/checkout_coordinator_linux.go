@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
@@ -46,13 +47,15 @@ type CheckoutResult struct {
 	Count      uint64
 }
 
+type incrementalFetch func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string, map[binding.Digest][]byte) (wire.SnapshotData, error)
+
 type snapshotFetch func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error)
 
 // CheckoutInitial connects authenticated full snapshot transport to the
 // protected materializer. Existing registered READY workspaces use the
 // same transaction as Update. No public operation can select a registry.
 func CheckoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection) (CheckoutResult, error) {
-	return checkoutSelected(ctx, h, q, sshtransport.RunSnapshot, -1, true, false)
+	return checkoutSelected(ctx, h, q, sshtransport.RunSnapshot, -1, true, false, sshtransport.RunIncrementalSnapshot)
 }
 
 // UpdateExisting is HEAD-only, and never registers or creates a root.
@@ -60,14 +63,14 @@ func UpdateExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection) (C
 	if q.Revision != "" {
 		return CheckoutResult{}, store.ErrInvalidInput
 	}
-	return checkoutSelected(ctx, h, q, sshtransport.RunSnapshot, -1, true, true)
+	return checkoutSelected(ctx, h, q, sshtransport.RunSnapshot, -1, true, true, sshtransport.RunIncrementalSnapshot)
 }
 
 func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int) (CheckoutResult, error) {
 	return checkoutSelected(ctx, h, q, fetch, limit, false, false)
 }
 
-func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int, allowUpdate, requireExisting bool) (CheckoutResult, error) {
+func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int, allowUpdate, requireExisting bool, incremental ...incrementalFetch) (CheckoutResult, error) {
 	var zero CheckoutResult
 	if fetch == nil || limit < -1 || !validAbsolute(q.Root) ||
 		!validUUID(q.Repository) || !validUUID(q.Strand) ||
@@ -149,7 +152,7 @@ func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, 
 		return zero, ErrUnsafe
 	}
 	if allowUpdate && (s.Phase == "READY" || s.Phase == "MATERIALIZING" && s.UpdateCursor != nil) {
-		return updateSelected(ctx, d, live, s, h, q, fetch, limit)
+		return updateSelected(ctx, d, live, s, h, q, fetch, limit, incremental...)
 	}
 	if requireExisting {
 		return zero, ErrUnsafe
