@@ -17,10 +17,11 @@ import (
 )
 
 const (
-	Version       = 2
-	MaxClaims     = 200000
-	applicationID = 0x444f5452 // DOTR
-	maxPages      = 262144     // 1 GiB at 4096 bytes/page; independent of assets.
+	Version           = 3
+	MaxClaims         = 200000
+	MaxCatalogMembers = 200000
+	applicationID     = 0x444f5452 // DOTR
+	maxPages          = 262144     // 1 GiB at 4096 bytes/page; independent of assets.
 )
 
 var ErrUnsafe = errors.New("unsafe registry database")
@@ -34,10 +35,10 @@ var schema = []string{
 	`CREATE TABLE claim (path TEXT PRIMARY KEY NOT NULL COLLATE BINARY, workspace BLOB NOT NULL UNIQUE CHECK(length(workspace)=16), collection_id BLOB REFERENCES collection(id), strand BLOB CHECK(strand IS NULL OR length(strand)=16), phase TEXT NOT NULL CHECK(phase IN ('RESERVED','CREATING','INITIALIZING','REGISTERED')), body BLOB NOT NULL, CHECK((collection_id IS NULL)=(strand IS NULL)), UNIQUE(collection_id,strand)) STRICT`,
 	`CREATE INDEX claim_collection_phase ON claim(collection_id,phase,path)`,
 	`CREATE TABLE physical_binding (device TEXT NOT NULL, inode TEXT NOT NULL, mount TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('root','staged','slot','collection','collection-staged')), PRIMARY KEY(device,inode), UNIQUE(path,kind)) STRICT`,
-	`CREATE TABLE catalog_observation (path TEXT PRIMARY KEY NOT NULL COLLATE BINARY, attempt BLOB NOT NULL UNIQUE CHECK(length(attempt)=16), scope BLOB NOT NULL, source_digest BLOB CHECK(source_digest IS NULL OR length(source_digest)=32), source_count INTEGER CHECK(source_count BETWEEN 0 AND 100000), CHECK((source_digest IS NULL)=(source_count IS NULL))) STRICT`,
+	`CREATE TABLE catalog_observation (path TEXT PRIMARY KEY NOT NULL COLLATE BINARY, attempt BLOB NOT NULL UNIQUE CHECK(length(attempt)=16), scope BLOB NOT NULL, source_digest BLOB CHECK(source_digest IS NULL OR length(source_digest)=32), source_count INTEGER CHECK(source_count BETWEEN 0 AND 200000), CHECK((source_digest IS NULL)=(source_count IS NULL))) STRICT`,
 	`CREATE TABLE catalog_retirement (path TEXT NOT NULL COLLATE BINARY, attempt BLOB PRIMARY KEY NOT NULL CHECK(length(attempt)=16), device TEXT NOT NULL, inode TEXT NOT NULL, mount TEXT NOT NULL) STRICT`,
 	`CREATE INDEX catalog_retirement_path ON catalog_retirement(path,attempt)`,
-	`CREATE TABLE catalog_generation (id BLOB PRIMARY KEY NOT NULL CHECK(length(id)=16), collection_id BLOB NOT NULL REFERENCES collection(id), count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 100000), digest BLOB NOT NULL CHECK(length(digest)=32), sealed INTEGER NOT NULL CHECK(sealed IN (0,1)), staged_count INTEGER NOT NULL DEFAULT 0 CHECK(staged_count BETWEEN 0 AND count), UNIQUE(collection_id,id)) STRICT`,
+	`CREATE TABLE catalog_generation (id BLOB PRIMARY KEY NOT NULL CHECK(length(id)=16), collection_id BLOB NOT NULL REFERENCES collection(id), count INTEGER NOT NULL CHECK(count BETWEEN 0 AND 200000), digest BLOB NOT NULL CHECK(length(digest)=32), sealed INTEGER NOT NULL CHECK(sealed IN (0,1)), staged_count INTEGER NOT NULL DEFAULT 0 CHECK(staged_count BETWEEN 0 AND count), UNIQUE(collection_id,id)) STRICT`,
 	`CREATE TABLE catalog_member (generation BLOB NOT NULL REFERENCES catalog_generation(id), strand BLOB NOT NULL CHECK(length(strand)=16), revision BLOB NOT NULL CHECK(length(revision)=16), seq INTEGER NOT NULL CHECK(seq BETWEEN 0 AND 100000), name TEXT NOT NULL, PRIMARY KEY(generation,strand)) STRICT, WITHOUT ROWID`,
 }
 
@@ -170,7 +171,18 @@ func (d *DB) check(ctx context.Context, anchor string) error {
 	}
 	return nil
 }
+
+// WithWriteAttempt records the actual call boundary of the driver write
+// transaction. Used by isolated contention calibration; no default hook.
+type writeAttemptKey struct{}
+
+func WithWriteAttempt(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, writeAttemptKey{}, fn)
+}
 func (d *DB) Write(ctx context.Context, fn func(*sql.Tx) error) error {
+	if hook, ok := ctx.Value(writeAttemptKey{}).(func()); ok && hook != nil {
+		hook()
+	}
 	tx, e := d.db.BeginTx(ctx, nil)
 	if e != nil {
 		return e

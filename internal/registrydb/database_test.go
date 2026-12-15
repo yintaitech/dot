@@ -240,3 +240,28 @@ func TestConcurrentAdmissionsShareQuota(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestRegistryOldSchemaVersionRefusedWithoutReset(t *testing.T) {
+	ctx := context.Background()
+	path, d := fixture(t)
+	if e := d.Write(ctx, func(tx *sql.Tx) error {
+		if e := ReserveClaimsLimit(ctx, tx, []Claim{{Path: "/original", Workspace: id(4), Phase: "CREATING", Body: []byte("preserve")}}, MaxClaims); e != nil {
+			return e
+		}
+		_, e := tx.Exec("PRAGMA user_version=2")
+		return e
+	}); e != nil {
+		t.Fatal(e)
+	}
+	if other, e := Open(ctx, path, "anchor"); e == nil {
+		other.Close()
+		t.Fatal("old version accepted")
+	}
+	if other, e := Initialize(ctx, path, id(90), "anchor"); e == nil {
+		other.Close()
+		t.Fatal("old registry overwritten")
+	}
+	if c, e := d.Claim(ctx, "/original"); e != nil || string(c.Body) != "preserve" {
+		t.Fatal(c, e)
+	}
+}

@@ -81,7 +81,7 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 			o.Format = value
 		}
 	}
-	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl") ||
+	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl" && !(o.Command == "update" && o.Format == "summary")) ||
 		(o.Command == "init" && seen["--revision"]) || len(positional) > 2 ||
 		seen["--repository"] != seen["--strand"] {
 		return o, store.ErrInvalidInput
@@ -247,7 +247,7 @@ func runCheckout(args []string) int {
 		if found {
 			return runCollectionUpdate(o, profile)
 		}
-		if o.Refresh {
+		if o.Refresh || o.Format == "summary" {
 			return fail(store.ErrInvalidInput)
 		}
 	}

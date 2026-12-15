@@ -2,6 +2,8 @@ package wire
 
 import (
 	"bytes"
+	"encoding/json"
+	"io"
 	"testing"
 )
 
@@ -105,4 +107,33 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 	r.Strands[0].Role = "operator"
 	r.Repository = nil
 	check(r, false)
+}
+
+func TestRepositoryCatalogStreamCanonical(t *testing.T) {
+	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名\n称", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
+	raw, e := json.Marshal(r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got, e := io.ReadAll(CatalogEncoding(r))
+	if e != nil || !bytes.Equal(raw, got) {
+		t.Fatal(string(raw), string(got), e)
+	}
+	spec, e := RepositoryCatalogSpec(r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	decoded, e := DecodeRepositoryCatalog(bytes.NewReader(raw), q, spec)
+	if e != nil || decoded.Strands[0] != r.Strands[0] {
+		t.Fatal(decoded, e)
+	}
+	for _, bad := range [][]byte{raw[:len(raw)-1], append(bytes.Clone(raw), ' '), bytes.Replace(raw, []byte(`"sequence":"1"`), []byte(`"sequence":"1","sequence":"1"`), 1)} {
+		if _, e = DecodeRepositoryCatalog(bytes.NewReader(bad), q, SnapshotSpec("catalog_result", bad)); e == nil {
+			t.Fatal("invalid canonical catalog accepted")
+		}
+	}
+	if catalogRowLimit(q) != 200000 || catalogRowLimit(CatalogRequest{Operation: "strand_list"}) != 100000 {
+		t.Fatal("independent bounds")
+	}
 }

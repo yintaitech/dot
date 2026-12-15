@@ -85,7 +85,16 @@ func RunCatalog(ctx context.Context, p Profile, original string, q wire.CatalogR
 		if err := wire.WriteFrame(&prefix, first); err != nil {
 			return zero, err
 		}
-		r, err := wire.ReceiveCatalog(io.MultiReader(&prefix, out), q)
+		source := io.MultiReader(&prefix, out)
+		if q.Operation == "repository_catalog" {
+			stage, err := os.OpenFile(filepath.Join(dir, "catalog"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+			if err != nil {
+				return zero, err
+			}
+			defer stage.Close()
+			return wire.ReceiveCatalogStaged(source, q, stage)
+		}
+		r, err := wire.ReceiveCatalog(source, q)
 		if err != nil {
 			return zero, err
 		}

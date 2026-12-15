@@ -84,7 +84,7 @@ func validateV2Catalog(s v2ObservationScope, r wire.CatalogResult) error {
 	if len(binding) != 4 || r.Query.Operation != "repository_catalog" || r.Query.AuthorityID != binding[1] || r.Query.ActivationID != binding[2] || r.Query.RepositoryID != s.Repo || r.Query.Name != s.Name || r.Query.StrandID != "" || r.Query.PrincipalID != "" || r.Query.Role != "" || r.Grants == nil {
 		return ErrUnsafe
 	}
-	if !s.valid() || r.Repository == nil || !validUUID(r.Repository.RepositoryID) || r.Repository.Name == "" || r.Repository.Role != "admin" && r.Repository.Role != "operator" || s.Repo != "" && r.Repository.RepositoryID != s.Repo || s.Name != "" && r.Repository.Name != s.Name || r.Strands == nil || len(r.Strands) > wire.MaxCatalogRows || len(r.Grants) != 0 || r.Pin != nil {
+	if !s.valid() || r.Repository == nil || !validUUID(r.Repository.RepositoryID) || r.Repository.Name == "" || r.Repository.Role != "admin" && r.Repository.Role != "operator" || s.Repo != "" && r.Repository.RepositoryID != s.Repo || s.Name != "" && r.Repository.Name != s.Name || r.Strands == nil || len(r.Strands) > wire.MaxRepositoryCatalogRows || len(r.Grants) != 0 || r.Pin != nil {
 		return ErrUnsafe
 	}
 	for _, m := range r.Strands {
@@ -101,12 +101,20 @@ func pinsDigestV2(pins []collectionPin) ([]byte, error) {
 	if !validCollectionPins(pins) {
 		return nil, ErrUnsafe
 	}
-	raw, e := json.Marshal(pins)
-	if e != nil {
-		return nil, e
+	h := sha256.New()
+	h.Write([]byte{'['})
+	for i, p := range pins {
+		if i > 0 {
+			h.Write([]byte{','})
+		}
+		raw, e := json.Marshal(p)
+		if e != nil {
+			return nil, e
+		}
+		h.Write(raw)
 	}
-	hash := sha256.Sum256(raw)
-	return hash[:], nil
+	h.Write([]byte{']'})
+	return h.Sum(nil), nil
 }
 
 func beginV2Observation(ctx context.Context, v *registryV2, scope v2ObservationScope) (registrydb.Observation, error) {
@@ -175,14 +183,21 @@ func sealV2Observation(v *registryV2, o registrydb.Observation, scope v2Observat
 		return e
 	}
 	defer dir.Close()
-	raw, e := json.Marshal(r)
+	spec, e := wire.RepositoryCatalogSpec(r)
 	if e != nil {
 		return e
 	}
-	if len(raw) > wire.MaxSpool {
-		return history.ErrLimit
-	}
-	if e = newGenerationFile(dir, "catalog", raw); e != nil {
+	if e = newGenerationStream(dir, "catalog", func(w io.Writer) error {
+		h := sha256.New()
+		n, e := io.Copy(io.MultiWriter(w, h), wire.CatalogEncoding(r))
+		if e != nil {
+			return e
+		}
+		if uint64(n) != spec.Length || fmtDigest(h.Sum(nil)) != spec.Digest {
+			return ErrUnsafe
+		}
+		return nil
+	}); e != nil {
 		return e
 	}
 	if e = syncDir(dir); e != nil {
@@ -193,7 +208,7 @@ func sealV2Observation(v *registryV2, o registrydb.Observation, scope v2Observat
 	if e != nil {
 		return e
 	}
-	seal := v2ObservationSeal{name, scope, len(raw), digestText(raw), fmtDigest(pinned), len(pins)}
+	seal := v2ObservationSeal{name, scope, int(spec.Length), spec.Digest, fmtDigest(pinned), len(pins)}
 	meta, e := json.Marshal(seal)
 	if e != nil {
 		return e
@@ -239,29 +254,35 @@ func loadV2Observation(ctx context.Context, v *registryV2, o registrydb.Observat
 		return zero, nil, e
 	}
 	defer dir.Close()
-	raw, e := readBoundedRegistryFile(dir, "catalog", wire.MaxSpool)
-	if e != nil {
-		return zero, nil, e
-	}
 	meta, e := readBoundedRegistryFile(dir, "seal", 16384)
 	if e != nil {
 		return zero, nil, e
 	}
 	var seal v2ObservationSeal
-	if e = decodeStrictJSON(meta, &seal); e != nil || seal.Attempt != name || seal.Scope != scope || seal.Bytes != len(raw) || seal.SourceDigest != digestText(raw) {
+	if e = decodeStrictJSON(meta, &seal); e != nil || seal.Attempt != name || seal.Scope != scope || seal.Bytes < 0 || seal.Bytes > wire.MaxSpool || !validDigest(seal.SourceDigest) {
 		return zero, nil, ErrUnsafe
 	}
-	// The spool has a separate explicit 512 MiB bound, not the old Registry
-	// JSON limit. Canonical roundtrip rejects trailing/unknown/duplicate data.
-	var result wire.CatalogResult
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if e = d.Decode(&result); e != nil {
+	fd, e := dir.open("catalog", unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW)
+	if e != nil {
 		return zero, nil, e
 	}
-	canonical, e := json.Marshal(result)
-	if e != nil || !bytes.Equal(canonical, raw) {
+	f := os.NewFile(uintptr(fd), "catalog")
+	defer f.Close()
+	st, e := stat(fd)
+	if e != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0400 || st.Nlink != 1 || st.Size != int64(seal.Bytes) || st.Uid != uint32(os.Geteuid()) {
 		return zero, nil, ErrUnsafe
+	}
+	parts := strings.Split(scope.Authority, ":")
+	if len(parts) != 4 {
+		return zero, nil, ErrUnsafe
+	}
+	query := wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: parts[1], ActivationID: parts[2], RepositoryID: scope.Repo, Name: scope.Name}
+	result, e := wire.DecodeRepositoryCatalog(f, query, wire.StreamSpec{Kind: "catalog_result", Length: uint64(seal.Bytes), Digest: seal.SourceDigest})
+	if e != nil {
+		return zero, nil, e
+	}
+	if e = dir.checkPath("catalog", st); e != nil {
+		return zero, nil, e
 	}
 	if e = validateV2Catalog(scope, result); e != nil {
 		return zero, nil, e

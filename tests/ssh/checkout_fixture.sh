@@ -714,6 +714,7 @@ catalog_dot admin grant --repository "$collection_repo" --principal "$catalog_us
 runuser -u dotfixture -- /opt/dot/bin/dot clone "catalog-reader:$collection_name" "$collection_root" --format json | tee /fixture/collection-clone.json
 grep -F '"local_state":"READY"' /fixture/collection-clone.json
 grep -F '"updated":2' /fixture/collection-clone.json
+grep -F '"batch_sessions":1' /fixture/collection-clone.json
 cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt
 cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/customer.txt
 collection_dot() { (cd "$collection_root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@"); }
@@ -729,6 +730,11 @@ catalog_dot strand create --repository "$collection_repo" --name 'new-customer' 
 c=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND name='new-customer'")
 collection_dot update --format json | tee /fixture/collection-updated.json
 grep -F '"updated":2' /fixture/collection-updated.json
+grep -F '"batch_sessions":1' /fixture/collection-updated.json
+collection_dot status --format jsonl > /fixture/collection-status.jsonl
+test "$(grep -c '"type":"member"' /fixture/collection-status.jsonl)" = 3
+tail -1 /fixture/collection-status.jsonl | grep -F '"type":"complete"'
+collection_dot status --format summary | grep -F '"member_count":3'
 grep -F '"skipped":1' /fixture/collection-updated.json
 test -d "$collection_root/$c"
 cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt

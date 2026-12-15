@@ -60,6 +60,8 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 		return a.serveLogWithError(ctx, f, r, output, trusted, spoolDir)
 	case "resolve_scope":
 		return a.ServeScope(ctx, r, output, trusted)
+	case "snapshot_batch_v1":
+		return a.ServeSnapshotBatch(ctx, r, output, trusted)
 	case "snapshot", "init_snapshot", "incremental_snapshot":
 		return a.ServeSnapshot(ctx, r, output, trusted)
 	default:
@@ -94,11 +96,25 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 	}
 	g := &responseGuard{w: output}
 	defer func() { retErr = g.diagnose(ctx, q.Operation(), retErr, admit) }()
+	m, content, err := a.snapshotData(ctx, s, q)
+	if err != nil {
+		return err
+	}
+	sender := wire.NewProtectedSender(ctx, g, admit)
+	if q.BaseManifest != "" {
+		return wire.SendIncrementalSnapshot(sender.Send, input, q, m, content)
+	}
+	return wire.SendSnapshot(sender.Send, q, m, content)
+}
+
+// snapshotData uses the same exact pin admission, history and content validation in both transports.
+func (a Authority) snapshotData(ctx context.Context, s history.Scope, q wire.SnapshotRequest) (wire.SnapshotManifest, map[binding.Digest][]byte, error) {
+	var err error
 	var explicit *history.UUID
 	if q.RevisionID != "" {
 		id, err := history.ParseUUID(q.RevisionID)
 		if err != nil {
-			return err
+			return wire.SnapshotManifest{}, nil, err
 		}
 		explicit = &id
 	}
@@ -120,37 +136,33 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 		p, missing, err = a.pinLog(ctx, s, explicit)
 	}
 	if err != nil {
-		return err
+		return wire.SnapshotManifest{}, nil, err
 	}
 	files, err := (Reader{Conn: a.Conn}).ReadSnapshotBytes(ctx, s, p)
 	if err != nil {
-		return err
+		return wire.SnapshotManifest{}, nil, err
 	}
 	if missing {
-		return ErrUnavailable
+		return wire.SnapshotManifest{}, nil, ErrUnavailable
 	}
 	if _, err := ParseIgnore(files[".dotignore"].Bytes); err != nil {
-		return history.ErrIntegrity
+		return wire.SnapshotManifest{}, nil, history.ErrIntegrity
 	}
 	entries := make(map[string]history.Entry, len(files))
 	content := make(map[binding.Digest][]byte, len(files))
 	for path, f := range files {
 		entries[path] = f.Entry
 		if old, ok := content[f.Entry.Content.Digest]; ok && !bytes.Equal(old, f.Bytes) {
-			return history.ErrIntegrity
+			return wire.SnapshotManifest{}, nil, history.ErrIntegrity
 		}
 		content[f.Entry.Content.Digest] = f.Bytes
 	}
 	d, err := history.BaseDigest(s, p.ID, p.Sequence, entries)
 	if err != nil {
-		return err
+		return wire.SnapshotManifest{}, nil, err
 	}
 	m := wire.SnapshotManifest{Revision: p.ID, Sequence: p.Sequence, Entries: entries, Digest: d}
-	sender := wire.NewProtectedSender(ctx, g, admit)
-	if q.BaseManifest != "" {
-		return wire.SendIncrementalSnapshot(sender.Send, input, q, m, content)
-	}
-	return wire.SendSnapshot(sender.Send, q, m, content)
+	return m, content, nil
 }
 
 // Preserve the internal adapter's no-output-on-error contract. At the

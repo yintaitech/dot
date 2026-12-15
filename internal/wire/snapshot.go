@@ -242,7 +242,10 @@ func SendSnapshot(send func(Frame) error, q SnapshotRequest, m SnapshotManifest,
 }
 
 func sendSnapshot(send func(Frame) error, input io.Reader, q SnapshotRequest, m SnapshotManifest, content map[binding.Digest][]byte) error {
-	if (q.BaseManifest != "") != (input != nil) {
+	return sendSnapshotMode(send, input, q, m, content, false)
+}
+func sendSnapshotMode(send func(Frame) error, input io.Reader, q SnapshotRequest, m SnapshotManifest, content map[binding.Digest][]byte, member bool) error {
+	if (!member && (q.BaseManifest != "") != (input != nil)) || member && input == nil {
 		return ErrProtocol
 	}
 	raw, err := EncodeSnapshotManifest(q, m)
@@ -267,11 +270,18 @@ func sendSnapshot(send func(Frame) error, input io.Reader, q SnapshotRequest, m 
 		return err
 	}
 	var needed map[binding.Digest]bool
-	if input != nil {
+	if q.BaseManifest != "" {
 		needed, err = readSnapshotNeed(input, wanted)
-		if err != nil || RequireEOF(input) != nil {
+		if err != nil {
 			return ErrProtocol
 		}
+	}
+	if member {
+		if readBatchRequestEnd(input) != nil {
+			return ErrProtocol
+		}
+	} else if input != nil && RequireEOF(input) != nil {
+		return ErrProtocol
 	}
 	sent := map[binding.Digest]bool{}
 	var size uint64
@@ -324,7 +334,10 @@ func ReceiveSnapshot(r io.Reader, q SnapshotRequest) (SnapshotData, error) {
 }
 
 func receiveSnapshot(r io.Reader, input io.WriteCloser, q SnapshotRequest, reuse map[binding.Digest][]byte) (SnapshotData, error) {
-	if (q.BaseManifest != "") != (input != nil) {
+	return receiveSnapshotMode(r, input, q, reuse, false, nil)
+}
+func receiveSnapshotMode(r io.Reader, input io.WriteCloser, q SnapshotRequest, reuse map[binding.Digest][]byte, member bool, admit func(SnapshotManifest, uint64) error) (SnapshotData, error) {
+	if (!member && (q.BaseManifest != "") != (input != nil)) || member && input == nil {
 		return SnapshotData{}, ErrProtocol
 	}
 	var zero SnapshotData
@@ -345,9 +358,19 @@ func receiveSnapshot(r io.Reader, input io.WriteCloser, q SnapshotRequest, reuse
 		return zero, ErrProtocol
 	}
 	out := SnapshotData{Manifest: m, Contents: map[binding.Digest][]byte{}}
-	if input != nil {
-		if err := requestSnapshotNeed(input, m, reuse, out.Contents); err != nil {
-			return zero, err
+	if admit != nil {
+		if e := admit(m, spec.Length); e != nil {
+			return zero, e
+		}
+	}
+	if q.BaseManifest != "" {
+		if e := requestSnapshotNeedMode(input, m, reuse, out.Contents, !member); e != nil {
+			return zero, e
+		}
+	}
+	if member {
+		if e := writeBatchRequestEnd(input); e != nil {
+			return zero, e
 		}
 	}
 	var size, streams uint64
@@ -376,7 +399,7 @@ func receiveSnapshot(r io.Reader, input io.WriteCloser, q SnapshotRequest, reuse
 		return zero, ErrProtocol
 	}
 	expected, err := snapshotEnd(q, m, streams, size)
-	if err != nil || !bytes.Equal(expected, end.Payload) || RequireEOF(r) != nil {
+	if err != nil || !bytes.Equal(expected, end.Payload) || (!member && RequireEOF(r) != nil) {
 		return zero, ErrProtocol
 	}
 	out.DownloadedStreams, out.DownloadedBytes = streams, size

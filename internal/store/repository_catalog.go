@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
+	"strconv"
 )
 
 // A complete authorized catalog, including an empty repository. Parent lock
@@ -57,10 +59,14 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	if role < Operator {
 		return nil, nil, ErrUnavailable
 	}
-	var name string
-	if err = tx.QueryRow(ctx, "SELECT name FROM dot.repositories WHERE repository_id=$1", sqlID(repo)).Scan(&name); err != nil {
+	var nameText pgtype.Text
+	if err = tx.QueryRow(ctx, "SELECT CASE WHEN octet_length(name)<=4096 THEN name ELSE NULL END FROM dot.repositories WHERE repository_id=$1", sqlID(repo)).Scan(&nameText); err != nil {
 		return nil, nil, err
 	}
+	if !nameText.Valid {
+		return &wire.CatalogRepository{RepositoryID: wireUUID(repo), Role: roleText(role)}, nil, history.ErrLimit
+	}
+	name := nameText.String
 	if q.Name != "" {
 		// Recheck exact authorized label resolution after parent lock.
 		var count int
@@ -71,44 +77,55 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 			return nil, nil, ErrUnavailable
 		}
 	}
-	ids, err := tx.Query(ctx, "SELECT strand_id FROM dot.strands WHERE repository_id=$1 ORDER BY strand_id LIMIT $2", sqlID(repo), wire.MaxCatalogRows+1)
+	// One statement's MVCC snapshot binds each membership row to its exact head.
+	// Parent authorization remains locked; concurrent Strand commits need no
+	// artificial repository-wide revision or retained per-member locks.
+	header := &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}
+	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=4096 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
+ FROM dot.strands s LEFT JOIN dot.revisions r
+ ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
+ WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1)
 	if err != nil {
-		return nil, nil, err
+		return header, nil, err
 	}
-	scopes := []history.Scope{}
-	for ids.Next() {
-		var id pgtype.UUID
-		if err = ids.Scan(&id); err != nil || !id.Valid {
-			ids.Close()
-			return nil, nil, history.ErrIntegrity
+	defer rows.Close()
+	out := []wire.CatalogStrand{}
+	// Refuse an unencodable catalogue while collecting the set, before
+	// accumulating more than the bounded canonical response payload.
+	encoded := 0
+	for rows.Next() {
+		if len(out) == wire.MaxRepositoryCatalogRows {
+			return header, nil, history.ErrLimit
 		}
-		scopes = append(scopes, history.Scope{Repository: repo, Strand: uuid(id)})
-	}
-	err = ids.Err()
-	ids.Close()
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(scopes) > wire.MaxCatalogRows {
-		return nil, nil, history.ErrLimit
-	}
-	out := make([]wire.CatalogStrand, 0, len(scopes))
-	for _, s := range scopes {
-		if err = lockStrand(ctx, tx, s, false); err != nil {
-			return nil, nil, err
+		var sid, rid pgtype.UUID
+		var strandName pgtype.Text
+		var seq int64
+		if err = rows.Scan(&sid, &strandName, &seq, &rid); err != nil {
+			return header, nil, err
 		}
-		p, e := head(ctx, tx, s)
+		if !strandName.Valid {
+			return header, nil, history.ErrLimit
+		}
+		if !sid.Valid || !rid.Valid || seq < 0 || seq > history.MaxRevisions {
+			return header, nil, history.ErrIntegrity
+		}
+		row := wire.CatalogStrand{RepositoryID: header.RepositoryID, RepositoryName: header.Name, StrandID: wireUUID(uuid(sid)), Name: strandName.String, RevisionID: wireUUID(uuid(rid)), Sequence: strconv.FormatInt(seq, 10), Role: header.Role}
+		raw, e := json.Marshal(row)
 		if e != nil {
-			return nil, nil, e
+			return header, nil, e
 		}
-		row, e := catalogStrand(ctx, tx, s, p, role)
-		if e != nil {
-			return nil, nil, e
+		if len(raw)+1 > wire.MaxSpool-encoded {
+			return header, nil, history.ErrLimit
 		}
+		encoded += len(raw) + 1
 		out = append(out, row)
 	}
+	if err = rows.Err(); err != nil {
+		return header, nil, err
+	}
+	rows.Close()
 	if err = tx.Commit(ctx); err != nil {
 		return nil, nil, err
 	}
-	return &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}, out, nil
+	return header, out, nil
 }

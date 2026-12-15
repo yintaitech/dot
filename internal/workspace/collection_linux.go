@@ -10,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/sshtransport"
 
 	"github.com/yintaitech/dot/internal/wire"
@@ -46,7 +47,7 @@ func (c collectionRecord) valid() bool {
 	if !validUUID(c.ID) || !validAbsolute(c.Path) || !c.Parent.valid() || !validUUID(c.Repository) || c.Name == "" ||
 		!validUUID(c.Principal) || !validBinding(c.Authority) || c.Profile == "" || len(c.Profile) > 1024 ||
 		c.Root != nil && !c.Root.valid() || c.Staged != nil && !c.Staged.valid() || c.Root != nil && c.Staged != nil ||
-		c.Ready && c.Root == nil || c.CatalogBlocked && !c.RefreshRequired || c.Pins == nil || len(c.Pins) > wire.MaxCatalogRows {
+		c.Ready && c.Root == nil || c.CatalogBlocked && !c.RefreshRequired || c.Pins == nil || len(c.Pins) > wire.MaxRepositoryCatalogRows {
 		return false
 	}
 	if !validCollectionPins(c.Pins) {
@@ -64,7 +65,7 @@ func (c collectionRecord) valid() bool {
 	return true
 }
 func validCollectionPins(pins []collectionPin) bool {
-	if pins == nil || len(pins) > wire.MaxCatalogRows {
+	if pins == nil || len(pins) > wire.MaxRepositoryCatalogRows {
 		return false
 	}
 	for i, p := range pins {
@@ -146,6 +147,7 @@ type CollectionResult struct {
 	Members         []CollectionMember `json:"members"`
 	Updated         int                `json:"updated"`
 	Skipped         int                `json:"skipped"`
+	BatchSessions   int                `json:"batch_sessions,omitempty"`
 	RefreshRequired bool               `json:"refresh_required"`
 }
 
@@ -206,7 +208,7 @@ func CollectionProfile(regPath string, regID RootIdentity, path string) (string,
 }
 
 func checkCollectionChildren(c collectionRecord, r *Root, complete bool) error {
-	names, err := r.List(".", history.MaxEntries)
+	names, err := r.listBounded(".", wire.MaxRepositoryCatalogRows, wire.MaxRepositoryCatalogRows)
 	if err != nil {
 		return err
 	}
@@ -230,7 +232,7 @@ func checkCollectionChildren(c collectionRecord, r *Root, complete bool) error {
 // durable incomplete plan is resumed exactly, even if remote heads moved.
 // Existing Strand machinery performs verification, delta transfer and recovery.
 func SyncCollection(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, restart ...bool) (CollectionResult, error) {
-	return syncCollection(ctx, h, path, repo, name, clone, collectionCatalog, CheckoutInitial, restart...)
+	return syncCollectionV2Mode(ctx, h, path, repo, name, clone, collectionCatalog, CheckoutInitial, registrydb.MaxClaims, true, restart...)
 }
 
 type fetchCollection func(context.Context, CheckoutHost, string, string, string) (wire.CatalogResult, error)

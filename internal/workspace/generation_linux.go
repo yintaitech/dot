@@ -87,6 +87,19 @@ func prepareBase(s stateRecord, pin history.UUID, seq uint64, expected binding.D
 // newGenerationFile creates a separate immutable byte copy; no live inode
 // or preexisting file can be reused. The enclosing host isolates writers.
 func newGenerationFile(parent *Root, name string, data []byte) error {
+	return newGenerationStream(parent, name, func(w io.Writer) error {
+		n, err := w.Write(data)
+		if err != nil {
+			return err
+		}
+		if n != len(data) {
+			return io.ErrShortWrite
+		}
+		return nil
+	})
+}
+
+func newGenerationStream(parent *Root, name string, write func(io.Writer) error) error {
 	if filepath.Base(name) != name || parent.validateRelative(name) != nil {
 		return ErrUnsafe
 	}
@@ -99,12 +112,8 @@ func newGenerationFile(parent *Root, name string, data []byte) error {
 	}
 	f := os.NewFile(uintptr(fd), name)
 	defer f.Close()
-	n, err := f.Write(data)
-	if err != nil {
+	if err := write(f); err != nil {
 		return err
-	}
-	if n != len(data) {
-		return io.ErrShortWrite
 	}
 	if err := f.Chmod(0400); err != nil {
 		return err

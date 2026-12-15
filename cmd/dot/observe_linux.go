@@ -47,7 +47,7 @@ func parseObserveArgs(args []string) (observeOptions, error) {
 			o.Path, o.Implicit = args[i], false
 		}
 	}
-	if o.Command == "" || o.Format != "human" && o.Format != "json" && o.Format != "jsonl" {
+	if o.Command == "" || o.Format != "human" && o.Format != "json" && o.Format != "jsonl" && !(o.Command == "status" && o.Format == "summary") {
 		return o, store.ErrInvalidInput
 	}
 	for _, part := range strings.Split(o.Path, "/") {
@@ -176,6 +176,9 @@ func runObserve(args []string) int {
 		r, found, e := hostconfig.ObserveLocalCollection(ctx, o.Path)
 		if found {
 			return writeCollectionResult(os.Stdout, o.Command, o.Format, r, e)
+		}
+		if o.Format == "summary" {
+			return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, store.ErrInvalidInput)
 		}
 		if e != nil {
 			return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, e)

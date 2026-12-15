@@ -37,7 +37,7 @@ func ReadObservation(ctx context.Context, tx *sql.Tx, path string) (Observation,
 	return o, e
 }
 func VerifyObservation(ctx context.Context, tx *sql.Tx, o Observation) error {
-	if len(o.Attempt) != 16 || len(o.Digest) != 32 || !o.Count.Valid || o.Count.Int64 < 0 || o.Count.Int64 > 100000 {
+	if len(o.Attempt) != 16 || len(o.Digest) != 32 || !o.Count.Valid || o.Count.Int64 < 0 || o.Count.Int64 > MaxCatalogMembers {
 		return ErrUnsafe
 	}
 	existing, e := ReadObservation(ctx, tx, o.Path)

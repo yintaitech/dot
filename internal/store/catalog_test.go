@@ -76,6 +76,18 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	if e != nil || row == nil || row.Role != "operator" || len(list) != 3 {
 		t.Fatal(row, list, e)
 	}
+	expected := map[string]string{wireUUID(s.Strand): wireUUID(p.ID), wireUUID(s2.Strand): wireUUID(p2.ID), wireUUID(created.Strand): wireUUID(p3.ID)}
+	last := ""
+	for _, member := range list {
+		if member.StrandID <= last || member.RepositoryID != wireUUID(repo) || member.Sequence != "0" || member.RevisionID != expected[member.StrandID] || member.Role != "operator" {
+			t.Fatal("wrong set-query exact pin", member)
+		}
+		last = member.StrandID
+		delete(expected, member.StrandID)
+	}
+	if len(expected) != 0 {
+		t.Fatal("missing catalogue members", expected)
+	}
 	if _, _, e = u.repositoryCatalog(ctx, wire.CatalogRequest{RepositoryID: wireUUID(fixtureID(1))}); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("cross repository catalog", e)
 	}

@@ -330,6 +330,21 @@ func (a Authority) ServeCatalog(ctx context.Context, input io.Reader, output io.
 		}
 		return err
 	}
+	if q.Operation == "repository_catalog" {
+		if _, e := wire.RepositoryCatalogSpec(r); e != nil {
+			status := wire.ErrLogIntegrity.Error()
+			if errors.Is(e, history.ErrLimit) {
+				status = wire.ErrLogLimit.Error()
+			}
+			if a.admitCatalog(ctx, q, r) != nil {
+				status = wire.ErrLogDenied.Error()
+			}
+			if sendErr := wire.WriteCatalogError(output, q, status); sendErr != nil {
+				return sendErr
+			}
+			return e
+		}
+	}
 	sender := wire.NewProtectedSender(ctx, output, func(ctx context.Context) error {
 		return a.admitCatalog(ctx, q, r)
 	})

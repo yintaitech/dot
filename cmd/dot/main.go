@@ -136,6 +136,7 @@ Working directory
   update                                  Advance a clean Strand, or sync at a collection root.
   status                                  At a Repo root: verify the captured collection pins.
                                           At a Strand: show base, pending and changed paths.
+  At a collection root, --format summary gives counts, --format jsonl lists members.
   diff                                    Compare local sizes and SHA-256 digests with the base.
 
 History

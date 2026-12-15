@@ -67,7 +67,7 @@ func scratchNames(f *os.File, limit int) ([]string, error) {
 }
 
 func scratchFileName(name string) bool {
-	if name == "known_hosts" {
+	if name == "known_hosts" || name == "catalog" {
 		return true
 	}
 	// RunLog creates a regular temporary file and immediately unlinks

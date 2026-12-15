@@ -57,7 +57,7 @@ func parseCloneArgs(args []string) (cloneOptions, error) {
 			return o, store.ErrInvalidInput
 		}
 	}
-	if !command || o.Format != "human" && o.Format != "json" && o.Format != "jsonl" {
+	if !command || o.Format != "human" && o.Format != "json" && o.Format != "jsonl" && o.Format != "summary" {
 		return o, store.ErrInvalidInput
 	}
 	if o.Repository != "" {
@@ -115,31 +115,80 @@ func writeCollectionResult(w io.Writer, command, format string, r workspace.Coll
 		if _, e := fmt.Fprintf(w, "%s %s %s (%d Strands, %d transferred, %d unchanged)\n", status, r.State, r.Repository, len(r.Members), r.Updated, r.Skipped); e != nil {
 			return 7
 		}
-		for _, m := range r.Members {
-			if _, e := fmt.Fprintf(w, "  %s %q %s %s\n", m.Path, m.Name, m.Revision, m.State); e != nil {
+		if len(r.Members) <= 1000 {
+			for _, m := range r.Members {
+				if _, e := fmt.Fprintf(w, "  %s %q %s %s\n", m.Path, m.Name, m.Revision, m.State); e != nil {
+					return 7
+				}
+			}
+		} else if _, e := fmt.Fprintln(w, "Use --format jsonl for the full member listing."); e != nil {
+			return 7
+		}
+
+		return code
+	}
+	summary := map[string]any{"repository_id": r.Repository, "repository_name": r.Name, "member_count": len(r.Members), "updated": r.Updated, "skipped": r.Skipped, "batch_sessions": r.BatchSessions, "refresh_required": r.RefreshRequired}
+	out := map[string]any{"schema": "dot-cli/1", "command": command, "status": status, "local_state": r.State, "data": summary}
+	if format == "jsonl" {
+		enc := json.NewEncoder(w)
+		for i, m := range r.Members {
+			if e := enc.Encode(map[string]any{"schema": "dot-cli/1", "command": command, "type": "member", "index": i, "data": m}); e != nil {
 				return 7
 			}
 		}
-		return code
-	}
-	var staged bytes.Buffer
-	enc := json.NewEncoder(&staged)
-	out := map[string]any{"schema": "dot-cli/1", "command": command, "status": status, "local_state": r.State, "data": r}
-	if format == "jsonl" {
 		out["type"] = "complete"
 		if err != nil {
 			out["type"] = "error"
 		}
+		if e := enc.Encode(out); e != nil {
+			return 7
+		}
+		return code
 	}
-	if e := enc.Encode(out); e != nil {
+	if format == "summary" {
+		if e := json.NewEncoder(w).Encode(out); e != nil {
+			return 7
+		}
+		return code
+	}
+	var staged bytes.Buffer
+	out["data"] = r
+	// Don't marshal a huge aggregate until its independently computed exact
+	// size fits. The counted writer never retains member payloads.
+	out["data"] = summary
+	count := 0
+	for _, m := range r.Members {
+		b, e := json.Marshal(m)
+		if e != nil {
+			return 7
+		}
+		count += len(b) + 1
+		if count > maxLogJSON {
+			out["status"] = "LIMIT_EXCEEDED"
+			out["operation_status"] = status
+			if e := json.NewEncoder(w).Encode(out); e != nil {
+				return 7
+			}
+			return 8
+		}
+	}
+	out["data"] = r
+	if e := json.NewEncoder(&staged).Encode(out); e != nil {
 		return 7
 	}
 	if staged.Len() > maxLogJSON {
-		return writeWorkspaceResult(w, command, format, workspace.CheckoutResult{}, history.ErrLimit)
+		out["data"] = summary
+		out["status"] = "LIMIT_EXCEEDED"
+		out["operation_status"] = status
+		if e := json.NewEncoder(w).Encode(out); e != nil {
+			return 7
+		}
+		return 8
 	}
 	if _, e := staged.WriteTo(w); e != nil {
 		return 7
 	}
+
 	return code
 }
 func runClone(args []string) int {

@@ -3,6 +3,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -161,6 +163,40 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	if e = stageCollectionV2(ctx, v, o, c, catalogPins(catalog), digest); e != nil {
 		t.Fatal(e)
 	}
+	refresh := os.Getenv("DOT_REGISTRY_COLLECTION_PUBLICATION_REFRESH") == "1"
+	if refresh {
+		c, e = publishCollectionV2(ctx, v, o, c, false, registrydb.MaxClaims)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = retireV2Observation(ctx, v, o); e != nil {
+			t.Fatal(e)
+		}
+		scope = observationScopeForTest(t, h, path, c)
+		o, e = beginV2Observation(ctx, v, scope)
+		if e != nil {
+			t.Fatal(e)
+		}
+		next := sourceV2(h, n)
+		for i := range next.Strands {
+			next.Strands[i].Sequence = "2"
+			next.Strands[i].RevisionID = fmt.Sprintf("00000000-0000-4000-a000-%012x", 60+i)
+		}
+		if e = sealV2Observation(v, o, scope, next); e != nil {
+			t.Fatal(e)
+		}
+		catalog, digest, e = loadV2Observation(ctx, v, o)
+		if e != nil {
+			t.Fatal(e)
+		}
+		c, e = prepareCollectionV2(ctx, v, o, scope, catalog)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = stageCollectionV2(ctx, v, o, c, catalogPins(catalog), digest); e != nil {
+			t.Fatal(e)
+		}
+	}
 	// Independent physical registration with synthetic verified empty Genesis.
 	// The contender opens its own SQLite connection after the publication
 	// writer acquires BEGIN IMMEDIATE; the hook adds no intentional hold time.
@@ -176,7 +212,9 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 		return wire.SnapshotData{Manifest: wire.SnapshotManifest{Revision: rev, Sequence: 0, Entries: entries, Digest: md}, Contents: map[binding.Digest][]byte{}}, nil
 	}
 	acquired := make(chan struct{})
-	published := make(chan struct{})
+	ready := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
 	var writerStart time.Time
 	v.step = func(name string) {
 		if name == "catalog-publish-write-acquired" {
@@ -185,36 +223,49 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 		}
 	}
 	type outcome struct {
-		start, end time.Time
-		err        error
+		start, attempt, end time.Time
+		err                 error
 	}
 	contender := make(chan outcome, 1)
 	go func() {
-		select {
-		case <-acquired:
-			start := time.Now()
-			_, e := initExisting(ctx, h, q, fetch)
-			contender <- outcome{start, time.Now(), e}
-		case <-published:
-			contender <- outcome{err: fmt.Errorf("publication did not acquire writer")}
-		}
+		var once sync.Once
+		var attempt time.Time
+		start := time.Now()
+		contenderCtx := registrydb.WithWriteAttempt(ctx, func() {
+			once.Do(func() {
+				close(ready)
+				select {
+				case <-acquired:
+				case <-release:
+				}
+				attempt = time.Now()
+			})
+		})
+		_, e := initExisting(contenderCtx, h, q, fetch)
+		contender <- outcome{start, attempt, time.Now(), e}
 	}()
+	select {
+	case <-ready:
+	case result := <-contender:
+		t.Fatal("contender failed before BEGIN IMMEDIATE", result.err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("contender did not reach writer boundary")
+	}
 	start := time.Now()
-	_, publishErr := publishCollectionV2(ctx, v, o, c, false, registrydb.MaxClaims)
+	published, publishErr := publishCollectionV2(ctx, v, o, c, refresh, registrydb.MaxClaims)
 	finished := time.Now()
-	close(published)
-	result := <-contender
 	if publishErr != nil {
 		t.Fatal("publication", publishErr)
 	}
+	result := <-contender
 	if writerStart.IsZero() {
 		t.Fatal("missing writer acquisition sample")
 	}
 	if result.start.IsZero() {
 		t.Fatal(result.err)
 	}
-	overlap := result.start.Before(finished)
-	t.Logf("REGISTRY_COLLECTION_PUBLICATION members=%d publish_elapsed=%s writer_hold_upper=%s independent_registration_elapsed=%s overlap=%t independent_error=%v", n, finished.Sub(start), finished.Sub(writerStart), result.end.Sub(result.start), overlap, result.err)
+	overlap := !result.attempt.IsZero() && !result.attempt.Before(writerStart) && result.attempt.Before(finished)
+	t.Logf("REGISTRY_COLLECTION_PUBLICATION members=%d publish_elapsed=%s writer_hold_upper=%s independent_registration_elapsed=%s overlap=%t write_attempt_delay=%s refresh=%t independent_error=%v", n, finished.Sub(start), finished.Sub(writerStart), result.end.Sub(result.start), overlap, result.attempt.Sub(writerStart), refresh, result.err)
 	if !overlap {
 		t.Fatal("contender did not overlap the publication; calibration invalid")
 	}
@@ -236,6 +287,34 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	var count int
 	if e = v.db.QueryRow(ctx, "SELECT occupied FROM registry_meta WHERE singleton=1").Scan(&count); e != nil || count != n+1 {
 		t.Fatal("quota or registration lost", count, e)
+	}
+	actual, e := v.readCollectionPins(ctx, path)
+	if e != nil || !bytes.Equal(actual.Plan, o.Attempt) || !bytes.Equal(actual.Plan, published.Plan) || actual.Observed != nil || len(actual.Record.Pins) != n {
+		t.Fatal("selected plan/observed", e)
+	}
+	expected := catalogPins(catalog)
+	expectedDigest, e := pinsDigestV2(expected)
+	if e != nil || !bytes.Equal(expectedDigest, digest) {
+		t.Fatal("independent source digest", e)
+	}
+	seen := map[string]bool{}
+	for i, p := range expected {
+		if actual.Record.Pins[i] != p {
+			t.Fatal("pin mismatch", i)
+		}
+		claim, e := v.db.Claim(ctx, filepath.Join(path, p.Strand))
+		if e != nil || claim.Phase != "RESERVED" || len(claim.Collection) != 16 || len(claim.Workspace) != 16 || claim.Path != filepath.Join(path, p.Strand) || seen[string(claim.Workspace)] {
+			t.Fatal("claim mismatch", i, e)
+		}
+		seen[string(claim.Workspace)] = true
+		var body v2ReservedPin
+		if e = decodeStrictJSON(claim.Body, &body); e != nil || body.Pin != p || body.Scope.Repository != actual.Record.Repository || body.Scope.Strand != p.Strand || body.Scope.Authority != actual.Record.Authority || body.Scope.Principal != actual.Record.Principal || body.Scope.Profile != actual.Record.Profile {
+			t.Fatal("claim scope or revision mismatch", i, e)
+		}
+		cid, e := registryUUID(actual.Record.ID)
+		if e != nil || !bytes.Equal(cid, claim.Collection) {
+			t.Fatal("collection identity", i, e)
+		}
 	}
 	if e = v.db.Verify(ctx); e != nil {
 		t.Fatal(e)
