@@ -133,6 +133,11 @@ done
 bash /src/tests/ssh/approval_fixture.sh
 bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
+# Full longitudinal acceptance is a separate bounded phase, after the
+# short scenarios and fault regressions. A timeout/failure is not PASS.
+timeout --signal=TERM --kill-after=15s 150m python3 /src/tests/ssh/scenario_caller.py --longitudinal | tee /fixture/longitudinal.log
+grep -F 'SCENARIO_S4_LONG complete revisions=3000' /fixture/longitudinal.log
+test "$(grep -c '^LONGITUDINAL_RECEIPT ' /fixture/longitudinal.log)" = 3000
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an

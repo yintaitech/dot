@@ -12,12 +12,16 @@ from pathlib import Path
 import pwd
 import struct
 import subprocess
+import sys
+import time
 
 assert os.environ.get("DOT_E3_SSH_FIXTURE") == "1" and os.geteuid() == 0
 USER = pwd.getpwnam("dotfixture")
 OWNER = "00000000-0000-4000-8000-000000000003"
 WORK = Path("/client-fs/work")
-EVIDENCE = Path("/fixture/scenario-caller")
+assert sys.argv[1:] in ([], ["--longitudinal"])
+LONGITUDINAL = sys.argv[1:] == ["--longitudinal"]
+EVIDENCE = Path("/fixture/longitudinal-caller" if LONGITUDINAL else "/fixture/scenario-caller")
 EVIDENCE.mkdir(mode=0o700)
 serial = 0
 
@@ -161,6 +165,21 @@ def approved(root, strand, expected, message, context=None, conflict=False, mism
     assert sql(f"SELECT count(*) FROM dot.request_results WHERE repository_id='{REPO}' "
                f"AND strand_id='{strand}' AND request_id='{key}' AND outcome=1 "
                f"AND encode(input_digest,'hex')='{digest}'") == "1"
+    if LONGITUDINAL:
+        # Print compact per-transaction evidence before another invocation.
+        # Raw CLI artifacts remain in the disposable fixture until export.
+        expected_hashes = {name: hash_bytes(data).hex() for name, data in sorted(expected.items())}
+        print("LONGITUDINAL_RECEIPT " + json.dumps({
+            "key": f["request_key"], "authority": f["authority_binding"],
+            "base": f["base_revision_id"], "base_manifest": f["base_manifest_digest"],
+            "asset_digest": f["asset_digest"], "input_digest": digest,
+            "message": message, "context": context, "accepted": out["accepted"],
+            "expected_sha256": expected_hashes,
+            "candidate_identity": [
+                {"path": a["path"], "asset_id": a.get("asset_id"), "version_id": a.get("version_id")}
+                for a in f["candidate_manifest"]
+            ],
+        }, ensure_ascii=False, sort_keys=True, separators=(",", ":")), flush=True)
     return out["accepted"]["revision_id"]
 
 
@@ -168,6 +187,97 @@ def verify_pin(strand, revision, name, expected):
     root = checkout(strand, name, revision)
     assert tree(root) == expected
     return root
+
+
+def longitudinal():
+    # An independent fixed sequence of 3,000 accepted customer revisions.
+    # No fixture loader or direct history writes. Each approved invocation
+    # checks the full candidate before any accepting CLI and exact SQL result.
+    started = time.monotonic()
+    strand, root = new("scenario-customer-long")
+    other, other_root = new("scenario-customer-long-other")
+    other_bytes = {"understanding.md": b"independent customer\n"}
+    put(other_root, "understanding.md", other_bytes["understanding.md"])
+    cli("commit", "-m", "independent customer", root=other_root)
+    assert head(other) == 1
+    current = {
+        "understanding.md": b"",
+        "opportunities/O-001.json": b"",
+        "objectives/G-001.json": b"",
+        "activities/A-001.json": b'{"seller":"open"}',
+        "activities/A-002.json": b'{"temporary":"initial"}',
+        "evidence-index.json": b"",
+        "product-notes.md": b"unchanged product\n",
+    }
+    milestones = {}
+    prior = None
+    stages = ("inquiry", "capacity confirmed", "timing clarified",
+              "capacity corrected", "seller responsibility remains", "financing constraint")
+    sample_steps = {1, 2, 6, 99, 100, 101, 499, 500, 999, 1000, 1500, 1999, 2000, 2500, 2999, 3000}
+    immutable_product = None
+    immutable_responsibility = None
+    obsolete_asset = None
+    for i in range(1, 3001):
+        stage = stages[(i - 1) % len(stages)]
+        current["understanding.md"] = f"window {i}: {stage}\n".encode()
+        current["opportunities/O-001.json"] = json.dumps({"window": i, "stage": stage}).encode()
+        current["objectives/G-001.json"] = json.dumps({"window": i, "goal": "verify capacity"}).encode()
+        current["evidence-index.json"] = json.dumps({"evidence": f"E{i}", "prior": prior}).encode()
+        # Real delete then recreate of the same ordinary path, with an
+        # independent still-open seller responsibility untouched.
+        if i == 100:
+            del current["activities/A-002.json"]
+            (root / "activities/A-002.json").unlink()
+        elif i == 101:
+            current["activities/A-002.json"] = b'{"temporary":"recreated"}'
+        for name, data in current.items():
+            path = root / name
+            if not path.exists() or path.read_bytes() != data:
+                put(root, name, data)
+        message = f"window {i}: {stage}"
+        context = json.dumps({"evidence": f"E{i}", "prior": prior}, separators=(",", ":"))
+        pin = approved(root, strand, current, message, context)
+        assert pin and pin != prior
+        prior = pin
+        if i in sample_steps:
+            # Fresh independent pinned checkout verifies accepted bytes,
+            # and freeze of that historical view exposes accepted IDs.
+            view = verify_pin(strand, pin, f"scenario-long-pin-{i:04}", current)
+            f = cli("freeze", root=view)["data"]
+            assets = {a["path"]: a for a in f["candidate_manifest"]}
+            assert f["base_revision_id"] == pin and int(f["base_sequence"]) == i
+            assert not f["changes"]
+            product = assets["product-notes.md"]
+            responsibility = assets["activities/A-001.json"]
+            if i == 1:
+                immutable_product, immutable_responsibility = product, responsibility
+                obsolete_asset = assets["activities/A-002.json"]["asset_id"]
+            assert product == immutable_product and responsibility == immutable_responsibility
+            if i == 100:
+                assert "activities/A-002.json" not in assets
+            if i >= 101:
+                assert assets["activities/A-002.json"]["asset_id"] != obsolete_asset
+            milestones[i] = (pin, current.copy())
+            print(f"LONGITUDINAL_PIN verified sequence={i} revision={pin}", flush=True)
+        if i % 100 == 0:
+            assert head(strand) == i and head(other) == 1
+            print(f"LONGITUDINAL_PROGRESS accepted={i}/3000 elapsed_seconds={time.monotonic()-started:.3f}", flush=True)
+    # Re-read early, middle and final history AFTER all 3,000 real accepts.
+    for i in (1, 100, 101, 1000, 2000, 3000):
+        pin, expected = milestones[i]
+        verify_pin(strand, pin, f"scenario-long-final-pin-{i:04}", expected)
+    assert head(strand) == 3000 and head(other) == 1
+    assert sql(f"SELECT count(*) FROM dot.request_results WHERE repository_id='{REPO}' "
+               f"AND strand_id='{strand}' AND outcome=1") == "3000"
+    assert sql(f"SELECT count(*) FROM dot.request_results WHERE repository_id='{REPO}' "
+               f"AND strand_id='{strand}'") == "3000"
+    print(f"SCENARIO_S4_LONG complete revisions=3000 pins={len(milestones)} "
+          f"elapsed_seconds={time.monotonic()-started:.3f}", flush=True)
+
+
+if LONGITUDINAL:
+    longitudinal()
+    sys.exit(0)
 
 
 # S1 subset: opaque shared domain identifier, independent Strands and
