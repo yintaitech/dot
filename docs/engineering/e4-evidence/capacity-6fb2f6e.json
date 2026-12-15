@@ -1,0 +1,49 @@
+{
+  "authority_markers": [
+    "e4_capacity_test.go:102: E4_ENTRY_BOUNDARY exact=100000 assets=8334 excess=REJECT scope=91b2f246-7642-44f0-b852-3b94c8e733b8 pin=4e4ecf58-fd13-441a-9d91-a31b50ce5341",
+    "e4_capacity_test.go:132: E4_ENTRY_BOUNDARY shrink and equivalent later growth verified final_pin=96b99bbb-ac66-4b83-9f77-1623773291e8",
+    "--- PASS: TestPostgresE4ManifestEntryBoundary (43.01s)"
+  ],
+  "checkout_metrics": {
+    "allocated_bytes": 732204048000,
+    "allocations": 4984440661,
+    "counters": {
+      "manifest_ancestor_entries": 1008326,
+      "manifest_live_entries": 91674,
+      "read_byte_payload": 900138,
+      "read_control_payload": 856,
+      "read_framed_bytes": 901094,
+      "read_frames": 20,
+      "write_control_payload": 327,
+      "write_framed_bytes": 337,
+      "write_frames": 2
+    },
+    "cpu_system_seconds": 141.387276,
+    "cpu_user_seconds": 675.328861,
+    "exit": 8,
+    "gc_count": 44180,
+    "gc_pause_ns": 1994271438,
+    "goos": "linux",
+    "max_rss_native": 80700,
+    "pid": 2117,
+    "role": "client",
+    "rss_unit": "KiB on Linux; bytes on Darwin",
+    "schema": "dot-e4-metrics/1",
+    "spans": {
+      "manifest_validation": {
+        "calls": 11,
+        "nanoseconds": 140884326
+      }
+    },
+    "wall_ns": 900006180697
+  },
+  "container_oom": false,
+  "observed_checkout": {
+    "command": "checkout",
+    "schema": "dot-cli/1",
+    "status": "RETRYABLE"
+  },
+  "profile_exit": 8,
+  "schema": "dot-e4-capacity-evidence/1",
+  "source": "6fb2f6e89ac78d4199d1264718ee284737f3b9d4"
+}
