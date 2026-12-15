@@ -1,0 +1,232 @@
+//go:build linux
+
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+
+	"github.com/yintaitech/dot/internal/sshtransport"
+	"github.com/yintaitech/dot/internal/wire"
+)
+
+func TestCheckoutIncrementalJournalCrash(t *testing.T) {
+	for _, mode := range []string{"partial-log", "complete-log", "selected-cursor", "cursor-rename"} {
+		t.Run(mode, func(t *testing.T) {
+			h, q, live, snapshot := checkoutHostFixture(t)
+			ctx := context.Background()
+			fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+				return snapshot, nil
+			}
+			if _, err := checkoutInitial(ctx, h, q, fetch, 0); !errors.Is(err, ErrUnsafe) {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestCheckoutActionCrashChild$")
+			cmd.Env = append(os.Environ(), "DOT_TEST_CHECKOUT_CRASH_REGISTRY="+h.RegistryPath, "DOT_TEST_CHECKOUT_CRASH_LIVE="+live.path, "DOT_TEST_CHECKOUT_CRASH_POINT="+mode)
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) {
+				t.Fatalf("did not crash: %v: %s", err, output)
+			}
+			status, ok := exit.Sys().(syscall.WaitStatus)
+			if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+				t.Fatal(exit, string(output))
+			}
+			d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			s, err := loadSelectedState(d)
+			cursor := "0"
+			if mode == "selected-cursor" || mode == "cursor-rename" {
+				cursor = "1"
+			}
+			if err != nil || s.Checkout == nil || s.Checkout.Cursor != cursor {
+				t.Fatal(s, err)
+			}
+			child, err := openChild(live, "nested")
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := rootRecord(child.id)
+			child.Close()
+			if done, err := resumeInitialCheckout(ctx, d, live, -1); err != nil || !done {
+				t.Fatal(done, err)
+			}
+			child, err = openChild(live, "nested")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer child.Close()
+			if rootRecord(child.id) != original {
+				t.Fatal("recreated directory")
+			}
+			s, err = loadSelectedState(d)
+			if err != nil || s.Phase != "READY" || s.Cleanup != nil || s.Base.Revision != q.Revision {
+				t.Fatal(s, err)
+			}
+			scan, err := readyScan(ctx, d, live, s.Workspace)
+			if err != nil || len(scan.Changes) != 0 {
+				t.Fatal(scan, err)
+			}
+			t.Logf("CHECKOUT_LOG_CRASH %s recovered", mode)
+		})
+	}
+}
+
+func TestCheckoutIncrementalJournalRejectsCorruption(t *testing.T) {
+	for _, mode := range []string{"missing", "truncated-selected", "changed-selected", "extra-tail", "replaced-directory", "wrong-partial-tail", "valid-tail-no-post"} {
+		t.Run(mode, func(t *testing.T) {
+			h, q, live, snapshot := checkoutHostFixture(t)
+			ctx := context.Background()
+			fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+				return snapshot, nil
+			}
+			limit := 1
+			if mode == "wrong-partial-tail" || mode == "valid-tail-no-post" {
+				limit = 0
+			}
+			if _, err := checkoutInitial(ctx, h, q, fetch, limit); !errors.Is(err, ErrUnsafe) {
+				t.Fatal(err)
+			}
+			d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, stage, _, files, err := loadCheckout(ctx, d, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := d.ReadRecord()
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(stage.path, checkoutLogName)
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "missing":
+				err = os.Remove(path)
+			case "truncated-selected":
+				raw = raw[:len(raw)-1]
+				err = os.WriteFile(path, raw, 0600)
+			case "changed-selected":
+				raw[10] ^= 1
+				err = os.WriteFile(path, raw, 0600)
+			case "extra-tail":
+				raw = append(raw, 1)
+				err = os.WriteFile(path, raw, 0600)
+			case "replaced-directory":
+				err = os.Rename(filepath.Join(live.path, "nested"), filepath.Join(stage.path, "original-directory"))
+				if err == nil {
+					err = os.Mkdir(filepath.Join(live.path, "nested"), 0700)
+				}
+			case "wrong-partial-tail":
+				dir, e := applyCheckoutAction(live, stage, checkoutActions(files)[0], 0, files, false)
+				if e != nil || dir == nil {
+					t.Fatal(dir, e)
+				}
+				raw = []byte{255}
+				err = os.WriteFile(path, raw, 0600)
+			case "valid-tail-no-post":
+				j, _, e := openCheckoutProgress(stage, s, checkoutActions(files))
+				if e != nil {
+					t.Fatal(e)
+				}
+				rec, e := checkoutLogEntry(j.hash, 0, diskRoot{"1", "2", "3"})
+				j.close()
+				if e != nil {
+					t.Fatal(e)
+				}
+				raw = rec[:]
+				err = os.WriteFile(path, raw, 0600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			stage.Close()
+			d.Close()
+			d, err = openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			if done, err := resumeInitialCheckout(ctx, d, live, -1); err == nil || done {
+				t.Fatal("invalid journal accepted", mode)
+			}
+			after, err := d.ReadRecord()
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatal("invalid journal advanced state", err)
+			}
+			if _, err := os.Stat(filepath.Join(live.path, "nested/fact")); !os.IsNotExist(err) {
+				t.Fatal("invalid journal installed file", err)
+			}
+			if mode != "missing" {
+				after, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(raw, after) {
+					t.Fatal("journal evidence modified", err)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckoutLegacyInlineProgress(t *testing.T) {
+	h, q, live, snapshot := checkoutHostFixture(t)
+	ctx := context.Background()
+	fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+		return snapshot, nil
+	}
+	if _, err := checkoutInitial(ctx, h, q, fetch, 1); !errors.Is(err, ErrUnsafe) {
+		t.Fatal(err)
+	}
+	d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, stage, _, files, err := loadCheckout(ctx, d, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, p, err := openCheckoutProgress(stage, s, checkoutActions(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.close()
+	// Construct the exact old selected format, including recorded directory
+	// identity, in a disposable fixture. The new reader must resume it.
+	s.Checkout = &checkoutProgress{Cursor: p.Cursor, Dirs: p.Dirs}
+	raw, err := encodeState(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := removeProtected(stage, checkoutLogName, 0); err != nil {
+		t.Fatal(err)
+	}
+	stage.Close()
+	if err := d.ReplaceRecord(raw); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	d, err = openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if done, err := resumeInitialCheckout(ctx, d, live, -1); err != nil || !done {
+		t.Fatal(done, err)
+	}
+	s, err = loadSelectedState(d)
+	if err != nil || s.Phase != "READY" || s.Base.Revision != q.Revision {
+		t.Fatal(s, err)
+	}
+}

@@ -257,6 +257,9 @@ func beginInitialCheckout(ctx context.Context, d *RecordDir, live *Root, pin his
 	if err := newGenerationFile(dir, "intent", payload); err != nil {
 		return err
 	}
+	if err := createCheckoutLog(dir); err != nil {
+		return err
+	}
 	if err := syncDir(dir); err != nil {
 		return err
 	}
@@ -268,7 +271,8 @@ func beginInitialCheckout(ctx context.Context, d *RecordDir, live *Root, pin his
 	}
 	s.Phase = "MATERIALIZING"
 	s.Transition = &artifactRef{ref.Generation.ID, digestText(payload)}
-	s.Checkout = &checkoutProgress{Cursor: "0", Dirs: []diskRoot{}}
+	seed := s.Transition.Digest
+	s.Checkout = &checkoutProgress{Cursor: "0", Dirs: []diskRoot{}, Log: &seed}
 	next, err := encodeState(s)
 	if err != nil {
 		return err
@@ -530,9 +534,17 @@ func resumeInitialCheckout(ctx context.Context, d *RecordDir, live *Root, limit 
 	}
 	defer stage.Close()
 	actions := checkoutActions(files)
-	post, err := verifyCheckoutPrefix(ctx, live, actions, files, s.Checkout)
+	journal, progress, err := openCheckoutProgress(stage, s, actions)
 	if err != nil {
 		return false, err
+	}
+	defer journal.close()
+	post, err := verifyCheckoutPrefix(ctx, live, actions, files, progress)
+	if err != nil {
+		return false, err
+	}
+	if journal != nil && len(journal.tail) != 0 && !post {
+		return false, ErrUnsafe
 	}
 	n, _ := parseDecimal(s.Checkout.Cursor)
 	for i := int(n); i < len(actions); i++ {
@@ -548,9 +560,19 @@ func resumeInitialCheckout(ctx context.Context, d *RecordDir, live *Root, limit 
 		}
 		post = false
 		if dir != nil {
-			s.Checkout.Dirs = append(s.Checkout.Dirs, *dir)
+			if journal != nil {
+				if err := journal.appendDir(uint64(i), *dir); err != nil {
+					return false, err
+				}
+				digest := journal.digest()
+				s.Checkout.Log = &digest
+			} else {
+				s.Checkout.Dirs = append(s.Checkout.Dirs, *dir)
+			}
+			progress.Dirs = append(progress.Dirs, *dir)
 		}
 		s.Checkout.Cursor = decimalText(uint64(i + 1))
+		progress.Cursor = s.Checkout.Cursor
 		raw, err := encodeState(s)
 		if err != nil {
 			return false, err
@@ -562,16 +584,23 @@ func resumeInitialCheckout(ctx context.Context, d *RecordDir, live *Root, limit 
 			limit--
 		}
 	}
-	if _, err := verifyCheckoutPrefix(ctx, live, actions, files, s.Checkout); err != nil {
+	if _, err := verifyCheckoutPrefix(ctx, live, actions, files, progress); err != nil {
 		return false, err
 	}
-	names, err := stage.List(".", 1)
-	if err != nil || len(names) != 1 || names[0] != "intent" {
+	expected := []string{"intent"}
+	if journal != nil {
+		expected = []string{checkoutLogName, "intent"}
+	}
+	names, err := stage.List(".", len(expected))
+	if err != nil || !sameJSON(names, expected) {
 		return false, ErrUnsafe
 	}
 	s.Phase = "READY"
 	s.Base = &target
 	s.Cleanup = &updateCleanup{Kind: "checkout", Journal: *s.Transition}
+	if journal != nil {
+		s.Cleanup.Progress = &checkoutLogRef{Count: decimalText(journal.count), Digest: journal.digest()}
+	}
 	s.Transition = nil
 	s.Checkout = nil
 	raw, err := encodeState(s)

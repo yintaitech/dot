@@ -112,6 +112,7 @@ func (b *baseRef) valid() bool {
 type checkoutProgress struct {
 	Cursor string     `json:"cursor"`
 	Dirs   []diskRoot `json:"directories"`
+	Log    *string    `json:"directory_log_sha256,omitempty"`
 }
 
 type stateRecord struct {
@@ -166,6 +167,9 @@ func (s stateRecord) valid() bool {
 	if s.Checkout != nil {
 		n, ok := parseDecimal(s.Checkout.Cursor)
 		if s.Phase != "MATERIALIZING" || s.Base != nil || !ok || n > history.MaxEntries || s.Checkout.Dirs == nil || uint64(len(s.Checkout.Dirs)) > n {
+			return false
+		}
+		if s.Checkout.Log != nil && (len(s.Checkout.Dirs) != 0 || !validDigest(*s.Checkout.Log)) {
 			return false
 		}
 		for _, dir := range s.Checkout.Dirs {

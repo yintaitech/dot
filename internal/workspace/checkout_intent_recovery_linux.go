@@ -17,8 +17,8 @@ func recoverCheckoutIntent(d *RecordDir, live *Root, s stateRecord, stage *Root)
 	if _, err := live.List(".", 0); err != nil {
 		return false, err
 	}
-	names, err := stage.List(".", 1)
-	if err != nil || len(names) != 1 || names[0] != "intent" {
+	names, err := stage.List(".", 2)
+	if err != nil || !(len(names) == 1 && names[0] == "intent" || len(names) == 2 && names[0] == checkoutLogName && names[1] == "intent") {
 		return false, ErrUnsafe
 	}
 	raw, err := stage.ReadFile("intent", history.MaxAssetBytes)
@@ -49,6 +49,15 @@ func recoverCheckoutIntent(d *RecordDir, live *Root, s stateRecord, stage *Root)
 	if err := syncFileBytes(stage, "intent", raw); err != nil {
 		return false, err
 	}
+	logged := len(names) == 2
+	if logged {
+		seed := digestText(raw)
+		j, _, err := openCheckoutLog(stage, seed, 0, seed, false)
+		if err != nil {
+			return false, err
+		}
+		j.close()
+	}
 	if err := syncDir(stage); err != nil {
 		return false, err
 	}
@@ -62,6 +71,10 @@ func recoverCheckoutIntent(d *RecordDir, live *Root, s stateRecord, stage *Root)
 	s.Phase = "MATERIALIZING"
 	s.Transition = &artifactRef{in.Target.Generation.ID, digestText(raw)}
 	s.Checkout = &checkoutProgress{Cursor: "0", Dirs: []diskRoot{}}
+	if logged {
+		seed := s.Transition.Digest
+		s.Checkout.Log = &seed
+	}
 	next, err := encodeState(s)
 	if err != nil {
 		return false, err
