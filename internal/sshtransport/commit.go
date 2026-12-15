@@ -127,36 +127,8 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 		return e, nil
 	}
 	s, exchangeErr := read()
-	definiteMismatch := errors.Is(exchangeErr, wire.ErrCommitBindingMismatch)
-	if exchangeErr != nil {
-		if !definiteMismatch {
-			cancel()
-		}
-		in.Close()
-		out.Close()
-	}
-	waitErr := cmd.Wait()
-	if err := idle.Finish(); errors.Is(err, wire.ErrInactivity) {
+	if err := finishExchange(ctx, cancel, idle, cmd, in, out, exchangeErr); err != nil {
 		return zero, err
-	}
-	if definiteMismatch {
-		// An exact typed Error and EOF are insufficient if the SSH command
-		// itself did not finish with the authority's incomplete status.
-		// A transport disconnect (255), timeout or false success is UNKNOWN.
-		var exit *exec.ExitError
-		if ctx.Err() == nil && errors.As(waitErr, &exit) && exit.ExitCode() == 5 {
-			return zero, wire.ErrCommitBindingMismatch
-		}
-		return zero, wire.ErrProtocol
-	}
-	if exchangeErr != nil {
-		return zero, exchangeErr
-	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
-	}
-	if waitErr != nil {
-		return zero, waitErr
 	}
 	return s, nil
 }

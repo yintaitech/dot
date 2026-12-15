@@ -37,6 +37,9 @@ func writeFreeze(w io.Writer, format string, f workspace.FreezeResult, err error
 				return 7
 			}
 		}
+		if _, err := fmt.Fprintln(w, "Use the reviewed input_digest with 'dot commit --expect' after binding the exact message and context. Plain commit rescans live files."); err != nil {
+			return 7
+		}
 		return 0
 	}
 	var staged bytes.Buffer

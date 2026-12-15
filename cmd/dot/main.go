@@ -14,8 +14,9 @@ func main() {
 		fmt.Println("dot 0.0.0-e3")
 		return
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff / show / freeze / commit / log / result / resolve / strand / verify / admin (trusted-editor workspace candidate)")
+	if len(os.Args) == 2 && os.Args[1] == "--help" ||
+		len(os.Args) == 3 && os.Args[2] == "--help" && commandRoute(os.Args[1:2]) != "" {
+		fmt.Print(cliHelp)
 		return
 	}
 	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
@@ -111,3 +112,41 @@ func commandRoute(args []string) string {
 	}
 	return ""
 }
+
+const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
+
+Working directory
+  init REMOTE:REPOSITORY/STRAND [DIR]      Register files against an empty Strand.
+  checkout REMOTE:REPOSITORY/STRAND [DIR]  Download a snapshot. Default is the current directory.
+  checkout --revision ID                  Switch a clean workspace to an exact revision.
+  update                                  Advance a clean workspace to remote HEAD without merging.
+  status                                  Show base, pending requests and changed paths.
+  diff                                    Compare local sizes and SHA-256 digests with the base.
+
+History
+  log [--revision ID] [--limit N]          Read accepted history from remote HEAD or an exact revision.
+  show --revision ID [--path PATH]         Inspect a revision or file. Use --output FILE for bytes.
+  show --asset ID | --asset-version ID | --transaction ID
+  diff --from ID --to ID                   Compare two revisions.
+  diff --from-version ID --to-version ID   Compare two asset versions.
+  Use the current workspace or --workspace DIR. Outside a workspace, supply both
+  --repository ID and --strand ID. Select a trusted profile with --remote PROFILE.
+
+Commit and review
+  commit -m MESSAGE [--context TEXT]       Rescan and submit all additions, edits and deletions
+                                          directly to the authority, replacing any prior freeze.
+  freeze --format json                    Freeze assets for independent review without submitting.
+  commit -m MESSAGE [--context TEXT] --expect INPUT_DIGEST
+      Submit only the reviewed bytes. The reviewer computes input_digest from
+      the frozen asset_digest and exact message/context (DD-02 §6). Passing
+      asset_digest itself fails. Changing the message requires new approval.
+  result --pending                        Check the original request and reconcile a verified result.
+  resolve --pending                       Permanently reject a missing request. Check result first.
+
+Git imports
+  Only the root .dotignore controls exclusions. Translate .gitignore rules and
+  exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
+  Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
+
+Other commands: strand, verify, admin. Use --version to print the build version.
+`

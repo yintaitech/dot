@@ -95,6 +95,37 @@ SQL
 ) > /fixture/named.json
 grep -F '"sequence":"6"' /fixture/named.json
 cmp /client-fs/work/r6/binary.dat /client-fs/work/named-r6/binary.dat
+# Require Git migration before registration, then exercise the same check
+# on fresh freeze and direct commit without altering the old reviewed package.
+(
+  root=/client-fs/work/import-git
+  install -d -m 0700 -o "$uid" -g "$gid" "$root" "$root/.git"
+  cd "$root"
+  printf 'private' > .git/config
+  printf '*.key\n' > .gitignore
+  printf 'secret' > private.key
+  chown -R "$uid:$gid" .
+  cli() { runuser -u dotfixture -- /opt/dot/bin/dot --format json "$@"; }
+  blocked() {
+    rc=0
+    cli "$@" > /fixture/import-blocked.json || rc=$?
+    test "$rc" = 2
+    grep -F '"reason":"GIT_IMPORT_REVIEW_REQUIRED"' /fixture/import-blocked.json
+  }
+  blocked init fixture:synthetic/fresh-local
+  printf '**/.git/\n**/.git\n**/*.key\n' > .dotignore
+  chown "$uid:$gid" .dotignore
+  cli init fixture:synthetic/fresh-local > /fixture/import.json
+  grep -F '"warning":"GITIGNORE_NOT_APPLIED"' /fixture/import.json
+  cli freeze > /fixture/import-freeze.json
+  if grep -E 'private.key|.git/config' /fixture/import-freeze.json; then exit 1; fi
+  printf '**/*.key\n' > .dotignore
+  blocked freeze
+  blocked commit -m denied
+  printf '**/.git/\n**/.git\n**/*.key\n' > .dotignore
+  cli status > /fixture/import-status.json
+  echo 'GIT_IMPORT_REVIEW complete'
+)
 # Existing nonempty cwd: preserve bytes and mode, publish Genesis only.
 install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local
 printf '\000\377\001' > /client-fs/work/local/binary.dat
@@ -243,6 +274,31 @@ grep -F '"local_state":null' /fixture/result.json
 expected=$(psql -X -U postgres -Atc "SELECT encode(input_digest,'hex') FROM dot.request_results WHERE repository_id='$repo_id' AND strand_id='$strand_id' AND owner_principal_id='$owner_id' AND request_id='$request_id'")
 test -n "$expected"
 grep -F "\"input_digest\":\"$expected\"" /fixture/result.json
+# Disposable administrator fault. Both operations must detect the broken
+# commitment before any snapshot or accepted receipt is published.
+(
+  where="repository_id='$repo_id' AND strand_id='$strand_id' AND seq=6"
+  digest=$(psql -X -U postgres -Atc "SELECT encode(change_digest,'hex') FROM dot.revisions WHERE $where")
+  test "${#digest}" = 64
+  set_digest() {
+    psql -X -U postgres -v ON_ERROR_STOP=1 -c "UPDATE dot.revisions SET change_digest=decode('$1','hex') WHERE $where"
+  }
+  trap 'set_digest "$digest"' EXIT
+  set_digest "$(printf '%064d' 0)"
+  rc=0
+  checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/broken-pin > /fixture/broken-pin.json || rc=$?
+  test "$rc" = 6
+  grep -F '"status":"INTEGRITY_ERROR"' /fixture/broken-pin.json
+  test -z "$(ls -A /client-fs/work/broken-pin)"
+  rc=0
+  recover result "$request_id" > /fixture/broken-result.json || rc=$?
+  test "$rc" = 6
+  grep -F '"status":"INTEGRITY_ERROR"' /fixture/broken-result.json
+  if grep -F '"accepted":' /fixture/broken-result.json; then exit 1; fi
+)
+checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/broken-pin > /fixture/repaired-pin.json
+printf 'hello\n' | cmp - /client-fs/work/broken-pin/facts.md
+echo 'REMOTE_DIAGNOSTICS complete'
 absent=00000000-0000-4000-8000-0000000000ee
 rc=0
 recover result "$absent" > /fixture/unknown.json || rc=$?

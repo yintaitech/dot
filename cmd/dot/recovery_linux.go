@@ -83,7 +83,12 @@ func writeRecovery(w io.Writer, o recoveryOptions, e *wire.RecoveryEnd, reason s
 		},
 	}
 	code := 5
-	if reason == "INVALID_INPUT" {
+	switch reason {
+	case wire.ErrRemoteDenied.Error():
+		env["status"], code = reason, 3
+	case wire.ErrRemoteIntegrity.Error():
+		env["status"], code = reason, 6
+	case "INVALID_INPUT":
 		env["status"], env["authority_outcome"], code = reason, nil, 2
 	}
 	if e != nil {
@@ -132,6 +137,9 @@ func runRecovery(args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
 	e, err := sshtransport.RunRecovery(ctx, p, o.Query, stage)
+	if err == wire.ErrRemoteDenied || err == wire.ErrRemoteIntegrity {
+		return writeRecovery(os.Stdout, o, nil, err.Error())
+	}
 	if err != nil {
 		return writeRecovery(os.Stdout, o, nil, "UNKNOWN")
 	}

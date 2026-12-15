@@ -31,7 +31,7 @@ func (q SnapshotRequest) valid() bool {
 		(q.BaseManifest == "" || hexLower(q.BaseManifest, 64))
 }
 
-func (q SnapshotRequest) operation() string {
+func (q SnapshotRequest) Operation() string {
 	if q.Initialize {
 		return "init_snapshot"
 	}
@@ -48,7 +48,7 @@ func WriteSnapshotRequest(w io.Writer, q SnapshotRequest) error {
 	p, err := json.Marshal(struct {
 		Operation string `json:"operation"`
 		SnapshotRequest
-	}{q.operation(), q})
+	}{q.Operation(), q})
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func ReadSnapshotRequest(r io.Reader, trusted Identity) (SnapshotRequest, error)
 		}
 	}
 	q.Initialize = op == "init_snapshot"
-	if op != q.operation() || !q.valid() || q.AuthorityID != trusted.AuthorityID || q.ActivationID != trusted.ActivationID {
+	if op != q.Operation() || !q.valid() || q.AuthorityID != trusted.AuthorityID || q.ActivationID != trusted.ActivationID {
 		return SnapshotRequest{}, ErrProtocol
 	}
 	return q, nil
@@ -310,7 +310,7 @@ func snapshotEnd(q SnapshotRequest, m SnapshotManifest, streams, size uint64) ([
 		Streams      string `json:"streams"`
 		Length       string `json:"length"`
 	}{
-		q.operation(), "OK", q.RepositoryID, q.StrandID, snapshotUUID(m.Revision),
+		q.Operation(), "OK", q.RepositoryID, q.StrandID, snapshotUUID(m.Revision),
 		strconv.FormatUint(m.Sequence, 10), strconv.Itoa(len(m.Entries)), hex.EncodeToString(m.Digest[:]),
 		strconv.FormatUint(streams, 10), strconv.FormatUint(size, 10),
 	})
@@ -329,7 +329,14 @@ func receiveSnapshot(r io.Reader, input io.WriteCloser, q SnapshotRequest, reuse
 	}
 	var zero SnapshotData
 	var raw bytes.Buffer
-	spec, err := ReceiveStream(r, &raw, "snapshot_manifest", maxSnapshotManifest)
+	first, err := ReadFrame(r)
+	if err != nil {
+		return zero, err
+	}
+	if first.Type == Error {
+		return zero, readDiagnostic(r, first, q.Operation())
+	}
+	spec, err := receiveStreamBody(r, &raw, "snapshot_manifest", maxSnapshotManifest, first)
 	if err != nil {
 		return zero, err
 	}

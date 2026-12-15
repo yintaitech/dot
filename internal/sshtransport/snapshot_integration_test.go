@@ -99,7 +99,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 		t.Fatal(got.Manifest, err)
 	}
 	q.RevisionID = "00000000-0000-4000-8000-000000000063"
-	if got, err := RunSnapshot(ctx, p, b, q, stage); err == nil || got.Contents != nil {
-		t.Fatal("missing revision published")
+	if got, err := RunSnapshot(ctx, p, b, q, stage); err != wire.ErrRemoteDenied || got.Contents != nil {
+		t.Fatal("missing revision", err)
 	}
 }

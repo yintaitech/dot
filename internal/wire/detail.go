@@ -28,7 +28,13 @@ type DetailRequest struct {
 }
 
 func (q DetailRequest) valid() bool {
-	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) || !uuid(q.RepositoryID) || !uuid(q.StrandID) || !uuid(q.First) {
+	return uuid(q.AuthorityID) && uuid(q.ActivationID) && uuid(q.RepositoryID) && uuid(q.StrandID) && q.ValidSelectors()
+}
+
+// ValidSelectors checks the CLI-visible selectors before workspace lookup.
+// A wire request still requires an exact authority and scope.
+func (q DetailRequest) ValidSelectors() bool {
+	if !uuid(q.First) {
 		return false
 	}
 	switch q.Operation {

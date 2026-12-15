@@ -61,3 +61,22 @@ func TestPublishDetailFile(t *testing.T) {
 		t.Fatal("target modified", b, err)
 	}
 }
+
+func TestHistoryUsesWorkspaceScope(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	for _, args := range [][]string{{"show", "--revision", id}, {"diff", "--from", id, "--to", id}, {"diff", "--from-version", id, "--to-version", id}} {
+		o, err := parseDetailArgs(args)
+		if err != nil || !o.Implicit || !filepath.IsAbs(o.Path) || o.Query.RepositoryID != "" || o.Query.StrandID != "" {
+			t.Fatal(o, err)
+		}
+		o, err = parseDetailArgs(append([]string{"--workspace", "dir"}, args...))
+		if err != nil || o.Implicit || filepath.Base(o.Path) != "dir" {
+			t.Fatal(o, err)
+		}
+		for _, prefix := range [][]string{{"--repository", id}, {"--strand", id}, {"--workspace", "sub/../dir"}, {"--workspace", "/"}} {
+			if _, err := parseDetailArgs(append(prefix, args...)); err == nil {
+				t.Fatal(prefix)
+			}
+		}
+	}
+}

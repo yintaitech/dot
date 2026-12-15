@@ -539,7 +539,7 @@ func localFreezeChecked(ctx context.Context, d *RecordDir, live *Root, registere
 	if err := d.syncSelectedRecord(raw); err != nil {
 		return nil, err
 	}
-	scan, err := live.Scan(ctx, base, s.Carry, deferredBytes(s))
+	scan, err := live.scanForImport(ctx, base, s.Carry, deferredBytes(s))
 	if err != nil {
 		return nil, err
 	}

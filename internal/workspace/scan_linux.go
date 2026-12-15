@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"sort"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 
 // ScanResult is an in-memory observation, not a durable freeze or approval.
 type ScanResult struct {
+	GitRules  bool
 	Files     map[string][]byte
 	Changes   []ScanChange
 	Expansion []string
@@ -27,10 +29,23 @@ type ScanChange struct {
 	Operation byte
 }
 
+// Git rules cannot be safely copied verbatim to the root Dot matcher.
+var ErrGitImport = errors.New("GIT_IMPORT_REVIEW_REQUIRED")
+
 // Scan requires a verified complete baseline and trusted editor quiescence.
 // deferred is the optional previous rule (nil means no rule exclusions).
 // Carry is read-only; durable publication is a separate responsibility.
 func (r *Root) Scan(ctx context.Context, base map[string]store.File, carry []string, deferred []byte) (*ScanResult, error) {
+	return r.scan(ctx, base, carry, deferred, false)
+}
+
+// Import checks run before registration or publication of a new candidate.
+// Reads, recovery, and previously tracked assets keep their original semantics.
+func (r *Root) scanForImport(ctx context.Context, base map[string]store.File, carry []string, deferred []byte) (*ScanResult, error) {
+	return r.scan(ctx, base, carry, deferred, true)
+}
+
+func (r *Root) scan(ctx context.Context, base map[string]store.File, carry []string, deferred []byte, importing bool) (*ScanResult, error) {
 	if base == nil {
 		return nil, history.ErrIntegrity
 	}
@@ -104,6 +119,12 @@ func (r *Root) Scan(ctx context.Context, base map[string]store.File, carry []str
 			}
 			_, tracked := base[path]
 			required := tracked || ancestors[path]
+			if name == ".gitignore" {
+				out.GitRules = true
+				if _, ok := out.Files[".dotignore"]; importing && !ok && !tracked {
+					return ErrGitImport
+				}
+			}
 			// Inspect the entry without opening its content or following links.
 			fd, err := r.open(path, unix.O_PATH|unix.O_NOFOLLOW)
 			if err != nil {
@@ -118,6 +139,9 @@ func (r *Root) Scan(ctx context.Context, base map[string]store.File, carry []str
 				if !required && current.ExcludesDirectory(path) {
 					continue
 				}
+				if importing && name == ".git" && !required {
+					return ErrGitImport
+				}
 				children, err := r.List(path, history.MaxEntries-out.Entries)
 				if err != nil {
 					return err
@@ -130,6 +154,9 @@ func (r *Root) Scan(ctx context.Context, base map[string]store.File, carry []str
 			}
 			if !required && current.ExcludesLeaf(path) {
 				continue
+			}
+			if importing && !tracked && (name == ".git" || strings.Contains("/"+path, "/.git/")) {
+				return ErrGitImport
 			}
 			if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
 				return ErrUnsafe

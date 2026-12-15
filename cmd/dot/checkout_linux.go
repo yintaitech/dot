@@ -128,19 +128,21 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 	return o, nil
 }
 
+const gitImportHint = "Review .gitignore rules and translate them into the root .dotignore. Add **/.git/ and **/.git on separate lines to exclude Git metadata. Run dot status before committing."
+
 func checkoutStatus(err error) (string, int) {
 	switch {
 	case err == nil:
 		return "OK", 0
-	case errors.Is(err, store.ErrInvalidInput):
+	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, workspace.ErrGitImport):
 		return "INVALID_INPUT", 2
 	case errors.Is(err, wire.ErrInactivity), errors.Is(err, context.DeadlineExceeded):
 		return "RETRYABLE", 8
 	case errors.Is(err, history.ErrLimit):
 		return "LIMIT_EXCEEDED", 8
-	case errors.Is(err, history.ErrIntegrity):
+	case errors.Is(err, history.ErrIntegrity), errors.Is(err, wire.ErrRemoteIntegrity):
 		return "INTEGRITY_ERROR", 6
-	case errors.Is(err, store.ErrUnavailable), errors.Is(err, hostconfig.ErrConfig):
+	case errors.Is(err, store.ErrUnavailable), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, wire.ErrRemoteDenied):
 		return "DENIED_OR_UNAVAILABLE", 3
 	default:
 		// Do not leak paths, protected identifiers or remote stderr on
@@ -159,6 +161,9 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 		var e error
 		if err == nil {
 			_, e = fmt.Fprintf(w, "OK %s %s sequence %d (%d assets)\n", command, r.Revision, r.Sequence, r.Count)
+			if e == nil && r.GitRules {
+				_, e = fmt.Fprintln(w, "GITIGNORE_NOT_APPLIED", gitImportHint)
+			}
 			if e == nil && r.Dirty != nil {
 				state := "CLEAN"
 				if *r.Dirty {
@@ -172,6 +177,8 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 					_, e = fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", p)
 				}
 			}
+		} else if errors.Is(err, workspace.ErrGitImport) {
+			_, e = fmt.Fprintln(w, status, workspace.ErrGitImport, gitImportHint)
 		} else {
 			_, e = fmt.Fprintln(w, status)
 		}
@@ -181,6 +188,12 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 		return code
 	}
 	envelope := map[string]any{"schema": "dot-cli/1", "command": command, "status": status}
+	if errors.Is(err, workspace.ErrGitImport) {
+		envelope["reason"], envelope["hint"] = workspace.ErrGitImport.Error(), gitImportHint
+	}
+	if r.GitRules {
+		envelope["warning"] = "GITIGNORE_NOT_APPLIED"
+	}
 	if err == nil {
 		envelope["scope"] = map[string]string{"repository_id": r.Repository, "strand_id": r.Strand}
 		envelope["local_state"] = "READY"

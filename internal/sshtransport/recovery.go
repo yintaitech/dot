@@ -2,7 +2,6 @@ package sshtransport
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -72,23 +71,8 @@ func RunRecovery(ctx context.Context, p Profile, q wire.RecoveryRequest, stage s
 		return wire.ReadRecoveryEnd(out, q, active)
 	}
 	s, exchangeErr := read()
-	if exchangeErr != nil {
-		cancel()
-		in.Close()
-		out.Close()
-	}
-	waitErr := cmd.Wait()
-	if err := idle.Finish(); errors.Is(err, wire.ErrInactivity) {
+	if err := finishExchange(ctx, cancel, idle, cmd, in, out, exchangeErr); err != nil {
 		return zero, err
-	}
-	if exchangeErr != nil {
-		return zero, exchangeErr
-	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
-	}
-	if waitErr != nil {
-		return zero, waitErr
 	}
 	return s, nil
 }

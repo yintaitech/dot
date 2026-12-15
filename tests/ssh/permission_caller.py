@@ -127,6 +127,12 @@ assert (old / "facts.md").read_bytes() == b"bye\n"
 assert (current / "facts.md").read_bytes() == b"updated\n"
 assert call(A_PROFILE, "show", *scope(HIST_REPO, HIST_STRAND), "--revision", r2,
             "--path", "facts.md", "--output", "-", raw=True) == b"bye\n"
+assert call(None, "show", "--revision", r2, "--path", "facts.md",
+            "--output", "-", raw=True, cwd=old) == b"bye\n"
+head_id = call(None, "status", cwd=current)["data"]["base_revision_id"]
+inferred = call(None, "diff", "--workspace", str(current), "--from", r2, "--to", head_id)
+explicit = call(A_PROFILE, "diff", *scope(HIST_REPO, HIST_STRAND), "--from", r2, "--to", head_id)
+assert inferred == explicit and inferred["status"] == "OK"
 marker("P01")
 
 # P02: Read cannot acquire a durable commit or detached recovery outcome.
@@ -138,6 +144,11 @@ readkey = str(uuid.uuid4())
 for op in ("result", "resolve"):
     no_terminal(recover(A_PROFILE, op, repo, strand, A, readkey, fail=True))
 assert rows(repo, strand) == before == "0" and head(repo, strand) == "0"
+for op in ("result", "resolve"):
+    denied = call(None, op, "--pending", cwd=readroot, code=3)
+    assert denied["status"] == "DENIED_OR_UNAVAILABLE" and denied["local_state"] == "PENDING", denied
+    assert denied["authority_outcome"] == "UNKNOWN", denied
+    no_terminal(denied)
 marker("P02")
 
 # P03: Write can commit and recover only own request. Result does not write.
@@ -159,13 +170,20 @@ barrier = recover(A_PROFILE, "resolve", repo, strand, A, shared)
 assert barrier["authority_outcome"] == "NOT_ACCEPTED" and barrier["reason"] == "RESOLVED"
 assert barrier["terminal"]["input_digest"] is None
 assert int(rows(repo, strand)) == int(before) + 1
+# A valid missing pin leaves the selected workspace unchanged.
+missing = call(A_PROFILE, "checkout", "--revision", str(uuid.uuid4()), cwd=root, code=3)
+assert missing["status"] == "DENIED_OR_UNAVAILABLE", missing
+assert (root / "permission.txt").read_bytes() == b"two\n"
+assert recover(A_PROFILE, "result", repo, strand, A, akey)["accepted"] == two["accepted"]
 marker("P03")
 
 # P04/P08: same UUID with distinct owners; B cannot inspect or resolve A.
 before = rows(repo, strand)
 for op in ("result", "resolve"):
     for k in (akey, shared):
-        no_terminal(recover(B_PROFILE, op, repo, strand, A, k, fail=True))
+        denied = recover(B_PROFILE, op, repo, strand, A, k, code=3)
+        assert denied["status"] == "DENIED_OR_UNAVAILABLE", denied
+        no_terminal(denied)
 assert rows(repo, strand) == before
 assert recover(B_PROFILE, "result", repo, strand, B, shared, code=5)["authority_outcome"] == "UNKNOWN"
 assert rows(repo, strand) == before

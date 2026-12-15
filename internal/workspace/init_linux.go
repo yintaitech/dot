@@ -20,7 +20,7 @@ func checkRegistrationRoot(live *Root, initial stateRecord) error {
 		_, err := live.List(".", 0)
 		return err
 	}
-	_, err := live.Scan(context.Background(), map[string]store.File{}, []string{}, nil)
+	_, err := live.scanForImport(context.Background(), map[string]store.File{}, []string{}, nil)
 	return err
 }
 
@@ -94,7 +94,7 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 		}
 		defer slots.Close()
 		empty := map[string]store.File{}
-		if _, err := live.Scan(ctx, empty, []string{}, nil); err != nil {
+		if _, err := live.scanForImport(ctx, empty, []string{}, nil); err != nil {
 			return zero, err
 		}
 		req := wire.SnapshotRequest{
@@ -162,11 +162,12 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 	if err != nil || !matches(s) {
 		return zero, ErrUnsafe
 	}
-	if err := publishGenesis(ctx, d, live, s, raw); err != nil {
+	var gitRules bool
+	if err := publishGenesis(ctx, d, live, s, raw, &gitRules); err != nil {
 		return zero, err
 	}
 	return CheckoutResult{
-		Workspace: s.Workspace, Repository: s.Repository, Strand: s.Strand, Revision: s.InitTarget.Revision,
+		GitRules: gitRules, Workspace: s.Workspace, Repository: s.Repository, Strand: s.Strand, Revision: s.InitTarget.Revision,
 		Manifest: s.InitTarget.ManifestDigest, Authority: s.Authority, Principal: s.Principal,
 	}, nil
 }
@@ -174,7 +175,7 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 // The reserved target reference precedes this function. Reopen can finish
 // any complete empty directory/manifest creation, never derive base bytes
 // from the nonempty live root or choose a different remote pin.
-func publishGenesis(ctx context.Context, d *RecordDir, live *Root, s stateRecord, selected []byte) error {
+func publishGenesis(ctx context.Context, d *RecordDir, live *Root, s stateRecord, selected []byte, gitRules *bool) error {
 	ref := s.InitTarget
 	if ref == nil || ref.Sequence != "0" || ref.Count != "0" || ref.Rule != nil || !d.exclusive || d.uncertain {
 		return ErrUnsafe
@@ -194,7 +195,7 @@ func publishGenesis(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 	if err != nil || hex.EncodeToString(digest[:]) != ref.ManifestDigest {
 		return history.ErrIntegrity
 	}
-	if _, err := live.Scan(ctx, map[string]store.File{}, []string{}, nil); err != nil {
+	if _, err := live.scanForImport(ctx, map[string]store.File{}, []string{}, nil); err != nil {
 		return err
 	}
 	if err := d.syncSelectedRecord(selected); err != nil {
@@ -286,9 +287,11 @@ func publishGenesis(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 	if err != nil || got == nil || len(got) != 0 {
 		return history.ErrIntegrity
 	}
-	if _, err := live.Scan(ctx, got, []string{}, nil); err != nil {
+	scan, err := live.scanForImport(ctx, got, []string{}, nil)
+	if err != nil {
 		return err
 	}
+	*gitRules = scan.GitRules
 	current, err := d.ReadRecord()
 	if err != nil || !bytes.Equal(current, selected) {
 		return ErrUnsafe

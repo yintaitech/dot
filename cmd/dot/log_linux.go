@@ -83,27 +83,42 @@ func parseLogArgs(args []string) (logOptions, error) {
 		seen["--repository"] != seen["--strand"] || seen["--repository"] && !o.Implicit {
 		return o, store.ErrInvalidInput
 	}
-	for _, id := range []string{o.Query.RepositoryID, o.Query.StrandID, o.Query.RevisionID} {
-		if id == "" {
-			continue
-		}
+	if id := o.Query.RevisionID; id != "" {
 		u, err := history.ParseUUID(id)
 		if err != nil || u == (history.UUID{}) {
 			return o, store.ErrInvalidInput
 		}
 	}
-	for _, p := range strings.Split(o.Path, "/") {
-		if p == ".." {
-			return o, store.ErrInvalidInput
-		}
+	if err := resolveHistoryPath(&o.Path, o.Query.RepositoryID, o.Query.StrandID); err != nil {
+		return o, err
 	}
-	p, err := filepath.Abs(o.Path)
-	if err != nil || strings.ContainsRune(p, 0) || p == "/" && o.Query.RepositoryID == "" {
-		return o, store.ErrInvalidInput
-	}
-	o.Path = p
 	o.Query.Message = o.Format == "human"
 	return o, nil
+}
+
+// Explicit scope is independent of the current directory. Workspace
+// lookup uses an absolute path and never cleans away parent traversal.
+func resolveHistoryPath(path *string, repository, strand string) error {
+	if repository != "" || strand != "" {
+		for _, id := range []string{repository, strand} {
+			u, err := history.ParseUUID(id)
+			if err != nil || u == (history.UUID{}) {
+				return store.ErrInvalidInput
+			}
+		}
+		return nil
+	}
+	for _, part := range strings.Split(*path, "/") {
+		if part == ".." {
+			return store.ErrInvalidInput
+		}
+	}
+	p, err := filepath.Abs(*path)
+	if err != nil || strings.ContainsRune(p, 0) || p == "/" {
+		return store.ErrInvalidInput
+	}
+	*path = p
+	return nil
 }
 
 const maxLogJSON = 32 * 1024 * 1024

@@ -2,7 +2,6 @@ package sshtransport
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -99,23 +98,8 @@ func runSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.
 		return zero, err
 	}
 	data, exchangeErr := exchangeSnapshot(in, out, p, q, reuse...)
-	if exchangeErr != nil {
-		cancel()
-		in.Close()
-		out.Close()
-	}
-	waitErr := cmd.Wait()
-	if err := idle.Finish(); errors.Is(err, wire.ErrInactivity) {
+	if err := finishExchange(ctx, cancel, idle, cmd, in, out, exchangeErr); err != nil {
 		return zero, err
-	}
-	if exchangeErr != nil {
-		return zero, exchangeErr
-	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
-	}
-	if waitErr != nil {
-		return zero, waitErr
 	}
 	return data, nil
 }

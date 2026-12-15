@@ -15,7 +15,7 @@ import (
 // ServeRecovery validates original authority before any lookup or barrier.
 // Base revision identity is looked up from verified durable history, never
 // echoed from a caller's claimed base. END has fresh owner/role admission.
-func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity, serving string, predecessors ...string) error {
+func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity, serving string, predecessors ...string) (retErr error) {
 	if id.PrincipalID != wireUUID(a.Actor.Principal) {
 		return wire.ErrProtocol
 	}
@@ -31,6 +31,10 @@ func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io
 	owner, _ := history.ParseUUID(q.Owner)
 	request, _ := history.ParseUUID(q.Request)
 	scope := history.Scope{Repository: repo, Strand: strand}
+	g := &responseGuard{w: output}
+	defer func() {
+		retErr = g.diagnose(ctx, q.Operation, retErr, func(ctx context.Context) error { return a.AdmitResult(ctx, scope, owner) })
+	}()
 	var out Outcome
 	if q.Operation == "result" {
 		out, err = a.Result(ctx, scope, owner, request)
@@ -40,7 +44,7 @@ func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io
 	if err != nil {
 		return err
 	}
-	return a.sendOutcome(ctx, output, q, serving, scope, owner, request, out)
+	return a.sendOutcome(ctx, g, q, serving, scope, owner, request, out)
 }
 
 func (a Authority) sendOutcome(ctx context.Context, output io.Writer, q wire.RecoveryRequest, serving string, scope history.Scope, owner, request history.UUID, out Outcome) error {

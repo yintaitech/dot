@@ -71,15 +71,49 @@ func writeObservation(w io.Writer, o observeOptions, data workspace.WorkspaceObs
 		return writeWorkspaceResult(w, o.Command, o.Format, workspace.CheckoutResult{}, err)
 	}
 	if o.Format == "human" {
-		state := "CLEAN"
-		if data.Dirty {
-			state = "DIRTY"
-		}
-		if _, err := fmt.Fprintf(w, "%s %s sequence %s %s\n", data.Phase, data.Revision, data.Sequence, state); err != nil {
-			return 7
+		if o.Command == "diff" {
+			if _, err := fmt.Fprintf(w, "Changes since %s (sequence %s)\n", data.Revision, data.Sequence); err != nil {
+				return 7
+			}
+			if len(data.Changes) == 0 {
+				if _, err := fmt.Fprintln(w, "No changes"); err != nil {
+					return 7
+				}
+			}
+		} else {
+			state := "CLEAN"
+			if data.Dirty {
+				state = "DIRTY"
+			}
+			if _, err := fmt.Fprintf(w, "%s %s sequence %s %s (%d changes)\n", data.Phase, data.Revision, data.Sequence, state, len(data.Changes)); err != nil {
+				return 7
+			}
+			if data.PendingKey != nil {
+				if _, err := fmt.Fprintf(w, "Request %s is pending. Run 'dot result --pending' to check it.\n", data.PendingKey.Request); err != nil {
+					return 7
+				}
+			}
 		}
 		for _, c := range data.Changes {
 			if _, err := fmt.Fprintf(w, "%s %s\n", c.Operation, c.Path); err != nil {
+				return 7
+			}
+			if o.Command != "diff" {
+				continue
+			}
+			if c.Old != nil {
+				if _, err := fmt.Fprintf(w, "  - %s bytes  sha256=%s  asset=%s  version=%s\n", c.Old.Content.Length, c.Old.Content.Digest, c.Old.Asset, c.Old.Version); err != nil {
+					return 7
+				}
+			}
+			if c.New != nil {
+				if _, err := fmt.Fprintf(w, "  + %s bytes  sha256=%s\n", c.New.Length, c.New.Digest); err != nil {
+					return 7
+				}
+			}
+		}
+		if data.GitRules {
+			if _, err := fmt.Fprintln(w, "GITIGNORE_NOT_APPLIED  Only the root .dotignore controls exclusions. Review all additions."); err != nil {
 				return 7
 			}
 		}

@@ -216,6 +216,9 @@ func recoverPendingWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSele
 	// Fresh authorized query using exactly the retained original owner
 	// and key. The authority enforces scoped Admin for another owner.
 	e, err := send(ctx, h.Profile, result.Query, h.StageDir)
+	if errors.Is(err, wire.ErrRemoteDenied) || errors.Is(err, wire.ErrRemoteIntegrity) {
+		return result, err
+	}
 	if err != nil || e.Status == "UNKNOWN" {
 		return result, store.ErrUnknown
 	}

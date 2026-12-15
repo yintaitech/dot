@@ -36,6 +36,7 @@ type CheckoutSelection struct {
 }
 
 type CheckoutResult struct {
+	GitRules   bool
 	Workspace  string
 	Repository string
 	Strand     string

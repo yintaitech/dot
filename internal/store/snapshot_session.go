@@ -70,7 +70,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 // ServeSnapshot admits exact pin under short scope locks, verifies full
 // prefix and all bytes in a read snapshot, then reauthorizes each output.
 // No grant locks are held across network writes or missing-set negotiation.
-func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity) error {
+func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity) (retErr error) {
 	if trusted.PrincipalID != wireUUID(a.Actor.Principal) {
 		return wire.ErrProtocol
 	}
@@ -86,6 +86,14 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 	repo, _ := history.ParseUUID(q.RepositoryID)
 	strand, _ := history.ParseUUID(q.StrandID)
 	s := history.Scope{Repository: repo, Strand: strand}
+	admit := func(ctx context.Context) error {
+		if q.Initialize {
+			return a.locked(ctx, s, false, Write, func(pgx.Tx, Role) error { return nil })
+		}
+		return a.AdmitRead(ctx, s)
+	}
+	g := &responseGuard{w: output}
+	defer func() { retErr = g.diagnose(ctx, q.Operation(), retErr, admit) }()
 	var explicit *history.UUID
 	if q.RevisionID != "" {
 		id, err := history.ParseUUID(q.RevisionID)
@@ -138,12 +146,7 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 		return err
 	}
 	m := wire.SnapshotManifest{Revision: p.ID, Sequence: p.Sequence, Entries: entries, Digest: d}
-	sender := wire.NewProtectedSender(ctx, output, func(ctx context.Context) error {
-		if q.Initialize {
-			return a.locked(ctx, s, false, Write, func(pgx.Tx, Role) error { return nil })
-		}
-		return a.AdmitRead(ctx, s)
-	})
+	sender := wire.NewProtectedSender(ctx, g, admit)
 	if q.BaseManifest != "" {
 		return wire.SendIncrementalSnapshot(sender.Send, input, q, m, content)
 	}
@@ -153,18 +156,42 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 // Preserve the internal adapter's no-output-on-error contract. At the
 // public SSH boundary a pre-disclosure failure can carry a sanitized code.
 // After any result frame has been attempted, close incomplete instead.
-type logOutputGuard struct {
+type responseGuard struct {
 	w         io.Writer
 	attempted bool
 }
 
-func (g *logOutputGuard) Write(p []byte) (int, error) {
+func (g *responseGuard) Write(p []byte) (int, error) {
 	g.attempted = true
 	return g.w.Write(p)
 }
 
+// Once even a partial frame has been attempted, close incomplete. Remote
+// integrity is disclosable only to a freshly authorized reader or owner.
+func (g *responseGuard) diagnose(ctx context.Context, op string, cause error, admit func(context.Context) error) error {
+	if cause == nil || g.attempted || ctx.Err() != nil {
+		return cause
+	}
+	code := wire.ErrRemoteDenied
+	switch {
+	case errors.Is(cause, ErrUnavailable):
+	case errors.Is(cause, history.ErrIntegrity):
+		if err := admit(ctx); err == nil {
+			code = wire.ErrRemoteIntegrity
+		} else if !errors.Is(err, ErrUnavailable) {
+			return cause
+		}
+	default:
+		return cause
+	}
+	if err := wire.WriteDiagnostic(g, op, code); err != nil {
+		return err
+	}
+	return cause
+}
+
 func (a Authority) serveLogWithError(ctx context.Context, f wire.Frame, input io.Reader, output io.Writer, trusted wire.Identity, spoolDir string) error {
-	g := &logOutputGuard{w: output}
+	g := &responseGuard{w: output}
 	err := a.ServeLog(ctx, input, g, trusted, spoolDir)
 	if err == nil || g.attempted {
 		return err

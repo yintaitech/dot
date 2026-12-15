@@ -18,6 +18,7 @@ import (
 	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
 	"github.com/yintaitech/dot/internal/workspace"
 )
 
@@ -131,6 +132,8 @@ func writeCommit(w io.Writer, o commitOptions, r workspace.CommitResult, err err
 			status, code = "LOCAL_RECOVERY_REQUIRED", 7
 			local = "FINALIZATION_REQUIRED"
 		}
+	} else if errors.Is(err, workspace.ErrGitImport) {
+		reason = workspace.ErrGitImport.Error()
 	} else if errors.Is(err, workspace.ErrNoPending) {
 		status, reason, code = "NO_PENDING", "NO_PENDING", 7
 	} else if workspace.IsReviewMismatch(err) {
@@ -139,11 +142,16 @@ func writeCommit(w io.Writer, o commitOptions, r workspace.CommitResult, err err
 		authority, status, reason, code = "UNKNOWN", "UNKNOWN", "AUTHORITY_UNVERIFIED", 5
 	} else if errors.Is(err, store.ErrBindingMismatch) {
 		authority, status, reason, code = "UNKNOWN", "REQUEST_BINDING_MISMATCH", "REQUEST_BINDING_MISMATCH", 9
+	} else if errors.Is(err, wire.ErrRemoteDenied) || errors.Is(err, wire.ErrRemoteIntegrity) {
+		authority = "UNKNOWN"
 	} else if errors.Is(err, store.ErrUnknown) {
 		authority, status, reason, code = "UNKNOWN", "UNKNOWN", "UNKNOWN", 5
 	}
 	env := map[string]any{"schema": "dot-cli/1", "command": o.Command, "status": status,
 		"reason": reason, "authority_outcome": authority, "local_state": local}
+	if errors.Is(err, workspace.ErrGitImport) {
+		env["hint"] = gitImportHint
+	}
 	if r.Expansion != nil {
 		env["ignore_expansion"] = r.Expansion
 	}
@@ -169,6 +177,12 @@ func writeCommit(w io.Writer, o commitOptions, r workspace.CommitResult, err err
 		env["latest_disposition"] = r.Latest
 	}
 	if o.Format == "human" {
+		if errors.Is(err, workspace.ErrGitImport) {
+			reason += " " + gitImportHint
+		}
+		if e != nil && e.Status == "ACCEPTED" && e.Revision != nil {
+			reason += " revision=" + *e.Revision
+		}
 		if _, err := fmt.Fprintf(w, "%s %s\n", status, reason); err != nil {
 			return 7
 		}

@@ -29,6 +29,7 @@ type ObservedChange struct {
 }
 
 type WorkspaceObservation struct {
+	GitRules     bool                  `json:"gitignore_not_applied,omitempty"`
 	Workspace    string                `json:"workspace_uuid"`
 	Repository   string                `json:"repository_id"`
 	Strand       string                `json:"strand_id"`
@@ -120,6 +121,7 @@ func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, p
 			return zero, err
 		}
 		out := WorkspaceObservation{
+			GitRules:  scan.GitRules,
 			Workspace: s.Workspace, Repository: s.Repository, Strand: s.Strand, Authority: s.Authority,
 			Principal: s.Principal, Revision: s.Base.Revision, Sequence: s.Base.Sequence,
 			Manifest: s.Base.ManifestDigest, Phase: s.Phase, Dirty: len(scan.Changes) != 0,

@@ -42,6 +42,10 @@ func ReceiveStream(r io.Reader, stage io.Writer, kind string, budget uint64) (St
 	if err != nil {
 		return StreamSpec{}, err
 	}
+	return receiveStreamBody(r, stage, kind, budget, f)
+}
+
+func receiveStreamBody(r io.Reader, stage io.Writer, kind string, budget uint64, f Frame) (StreamSpec, error) {
 	m, err := object(f.Payload, "operation", "kind", "length", "sha256")
 	if err != nil || f.Type != Control {
 		return StreamSpec{}, ErrProtocol

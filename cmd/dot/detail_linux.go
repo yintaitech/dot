@@ -25,12 +25,13 @@ import (
 )
 
 type detailOptions struct {
-	Format, Remote, Output string
-	Query                  wire.DetailRequest
+	Format, Remote, Output, Path string
+	Implicit                     bool
+	Query                        wire.DetailRequest
 }
 
 func parseDetailArgs(args []string) (detailOptions, error) {
-	o := detailOptions{Format: "human"}
+	o := detailOptions{Format: "human", Path: ".", Implicit: true}
 	seen := map[string]bool{}
 	first, second := "", ""
 	for i := 0; i < len(args); i++ {
@@ -50,6 +51,8 @@ func parseDetailArgs(args []string) (detailOptions, error) {
 			o.Format = v
 		case "--remote":
 			o.Remote = v
+		case "--workspace":
+			o.Path, o.Implicit = v, false
 		case "--repository":
 			o.Query.RepositoryID = v
 		case "--strand":
@@ -94,11 +97,14 @@ func parseDetailArgs(args []string) (detailOptions, error) {
 			o.Query.Mode = "version"
 		}
 	}
-	// Check the complete selector grammar before consulting a profile.
-	q := o.Query
-	q.AuthorityID = "11111111-1111-4111-8111-111111111111"
-	q.ActivationID = "22222222-2222-4222-8222-222222222222"
-	if wire.WriteDetailRequest(io.Discard, q) != nil {
+	if seen["--repository"] != seen["--strand"] || seen["--repository"] && !o.Implicit {
+		return o, store.ErrInvalidInput
+	}
+	if err := resolveHistoryPath(&o.Path, o.Query.RepositoryID, o.Query.StrandID); err != nil {
+		return o, err
+	}
+	// Validate selectors before looking up the workspace or contacting SSH.
+	if !o.Query.ValidSelectors() {
 		return o, store.ErrInvalidInput
 	}
 	if o.Output != "" && o.Output != "-" {
@@ -307,7 +313,7 @@ func runDetail(args []string) int {
 	if err != nil {
 		return failure(err)
 	}
-	p, stage, original, _, _, err := hostconfig.LoadHistoryClient(".", o.Remote, true, o.Query.RepositoryID, o.Query.StrandID)
+	p, stage, original, repository, strand, err := hostconfig.LoadHistoryClient(o.Path, o.Remote, o.Implicit, o.Query.RepositoryID, o.Query.StrandID)
 	if err != nil {
 		return failure(err)
 	}
@@ -316,6 +322,7 @@ func runDetail(args []string) int {
 			return failure(err)
 		}
 	}
+	o.Query.RepositoryID, o.Query.StrandID = repository, strand
 	o.Query.AuthorityID, o.Query.ActivationID = p.AuthorityID, p.ActivationID
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
