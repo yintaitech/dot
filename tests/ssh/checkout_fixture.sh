@@ -64,3 +64,62 @@ fi
 printf 'hello\n' | cmp - /client-fs/work/occupied/facts.md
 test -z "$(ls -A /client-fs/stage)"
 echo 'CHECKOUT_CLI_FIXTURE complete'
+
+# Independently provision synthetic empty strands, in this isolated DB only.
+# sha256 over the explicit frozen genesis commitment bytes, no Dot encoder.
+psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+SET ROLE dot_runtime;
+BEGIN;
+INSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a0','fresh-local',0),
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a1','ambiguous',0),
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a2','ambiguous',0);
+INSERT INTO dot.revisions(repository_id,strand_id,seq,revision_id,change_count,change_digest)
+SELECT repository_id,strand_id,0,revision_id,0,
+ sha256(convert_to('DOT-REVISION-CHANGES-V2','UTF8') || decode('00','hex') ||
+ uuid_send(repository_id) || uuid_send(strand_id) || uuid_send(revision_id) || decode(repeat('00',17),'hex'))
+FROM (VALUES
+ ('00000000-0000-4000-8000-000000000001'::uuid,'00000000-0000-4000-8000-0000000000a0'::uuid,'00000000-0000-4000-8000-0000000000b0'::uuid),
+ ('00000000-0000-4000-8000-000000000001'::uuid,'00000000-0000-4000-8000-0000000000a1'::uuid,'00000000-0000-4000-8000-0000000000b1'::uuid),
+ ('00000000-0000-4000-8000-000000000001'::uuid,'00000000-0000-4000-8000-0000000000a2'::uuid,'00000000-0000-4000-8000-0000000000b2'::uuid)
+) AS v(repository_id,strand_id,revision_id);
+COMMIT;
+RESET ROLE;
+SQL
+# Checkout friendly alias, exact historical target, relative directory.
+(
+  cd /client-fs/work
+  runuser -u dotfixture -- /opt/dot/bin/dot --format json checkout fixture:synthetic/fixture named-r6 --revision 00000000-0000-4000-8000-00000000003c
+) > /fixture/named.json
+grep -F '"sequence":"6"' /fixture/named.json
+cmp /client-fs/work/r6/binary.dat /client-fs/work/named-r6/binary.dat
+# Existing nonempty cwd: preserve bytes and mode, publish Genesis only.
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local
+printf '\000\377\001' > /client-fs/work/local/binary.dat
+printf 'cache/\n' > /client-fs/work/local/.dotignore
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local/cache
+printf 'ignored' > /client-fs/work/local/cache/keep
+chown -R "$uid:$gid" /client-fs/work/local
+chmod 0640 /client-fs/work/local/binary.dat
+(
+  cd /client-fs/work/local
+  runuser -u dotfixture -- /opt/dot/bin/dot --format json init dotfixture@127.0.0.1:synthetic/fresh-local
+) > /fixture/init.json
+grep -F '"command":"init"' /fixture/init.json
+grep -F '"sequence":"0"' /fixture/init.json
+grep -F '"local_state":"READY"' /fixture/init.json
+printf '\000\377\001' | cmp - /client-fs/work/local/binary.dat
+test "$(stat -c %a /client-fs/work/local/binary.dat)" = 640
+printf 'ignored' | cmp - /client-fs/work/local/cache/keep
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 0
+if runuser -u dotfixture -- /opt/dot/bin/dot init fixture:synthetic/fixture /client-fs/work/occupied; then
+  echo 'non-Genesis init accepted' >&2
+  exit 1
+fi
+if runuser -u dotfixture -- /opt/dot/bin/dot checkout fixture:synthetic/ambiguous /client-fs/work/ambiguous; then
+  echo 'ambiguous scope accepted' >&2
+  exit 1
+fi
+test ! -e /client-fs/work/ambiguous
+test -z "$(ls -A /client-fs/stage)"
+echo 'FRIENDLY_CLI_FIXTURE complete'
