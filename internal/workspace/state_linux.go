@@ -115,32 +115,39 @@ type checkoutProgress struct {
 }
 
 type stateRecord struct {
-	Version        int               `json:"version"`
-	Workspace      string            `json:"workspace_uuid"`
-	RootPath       string            `json:"root_path"`
-	Root           diskRoot          `json:"root"`
-	Repository     string            `json:"repository"`
-	Strand         string            `json:"strand"`
-	Principal      string            `json:"principal"`
-	Authority      string            `json:"authority_binding"`
-	Profile        string            `json:"profile_hint"`
-	Phase          string            `json:"phase"`
-	Base           *baseRef          `json:"base"`
-	Package        *artifactRef      `json:"package"`
-	Pending        *artifactRef      `json:"pending"`
-	Transition     *artifactRef      `json:"transition"`
-	Disposition    *artifactRef      `json:"disposition"`
-	Rejected       *artifactRef      `json:"rejected"`
-	Carry          []string          `json:"carry"`
-	Deferred       *artifactRef      `json:"deferred"`
-	Checkout       *checkoutProgress `json:"checkout"`
-	InitTarget     *baseRef          `json:"init_target"`
-	UpdateCursor   *string           `json:"update_cursor"`
-	Cleanup        *updateCleanup    `json:"cleanup"`
-	RetiredPackage *artifactRef      `json:"retired_package"`
+	Version        int                `json:"version"`
+	Workspace      string             `json:"workspace_uuid"`
+	RootPath       string             `json:"root_path"`
+	Root           diskRoot           `json:"root"`
+	Repository     string             `json:"repository"`
+	Strand         string             `json:"strand"`
+	Principal      string             `json:"principal"`
+	Authority      string             `json:"authority_binding"`
+	Profile        string             `json:"profile_hint"`
+	Phase          string             `json:"phase"`
+	Base           *baseRef           `json:"base"`
+	Package        *artifactRef       `json:"package"`
+	Pending        *artifactRef       `json:"pending"`
+	Transition     *artifactRef       `json:"transition"`
+	Disposition    *artifactRef       `json:"disposition"`
+	Rejected       *artifactRef       `json:"rejected"`
+	Carry          []string           `json:"carry"`
+	Deferred       *artifactRef       `json:"deferred"`
+	Checkout       *checkoutProgress  `json:"checkout"`
+	InitTarget     *baseRef           `json:"init_target"`
+	UpdateCursor   *string            `json:"update_cursor"`
+	Cleanup        *updateCleanup     `json:"cleanup"`
+	RetiredPackage *artifactRef       `json:"retired_package"`
+	Finalization   *commitFinalizing  `json:"commit_finalizing"`
+	LatestCommit   *commitObservation `json:"latest_commit"`
+	CommitCleanup  bool               `json:"commit_cleanup"`
+	DeferredRule   *deferredRule      `json:"deferred_rule"`
 }
 
 func (s stateRecord) valid() bool {
+	if !validCommitState(s) {
+		return false
+	}
 	if s.RetiredPackage != nil && (!s.RetiredPackage.valid() || s.Phase != "READY" || s.Package == nil || s.Package.ID == s.RetiredPackage.ID || s.Cleanup != nil || s.Rejected != nil || s.Disposition != nil || s.Deferred != nil) {
 		return false
 	}
@@ -195,7 +202,7 @@ func (s stateRecord) valid() bool {
 	case "PENDING":
 		return s.Base != nil && s.Package != nil && s.Pending != nil && s.Transition == nil
 	case "TERMINAL_FINALIZING":
-		return s.Base != nil && s.Package != nil && s.Pending != nil && s.Disposition != nil && s.Transition == nil
+		return s.Base != nil && s.Package != nil && s.Pending != nil && s.Disposition != nil && s.Finalization != nil && s.Transition == nil
 	case "BLOCKED":
 		// Retain any known evidence. No operations authorized here.
 		return true

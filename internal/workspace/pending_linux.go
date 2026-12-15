@@ -173,6 +173,8 @@ func loadPending(ctx context.Context, d *RecordDir, s stateRecord, sync bool) (*
 	ready := s
 	ready.Phase = "READY"
 	ready.Pending = nil
+	ready.Disposition = nil
+	ready.Finalization = nil
 	expected, err := bindPending(ready, frozen, metadata, expect)
 	if err != nil || !sameJSON(p, expected.Record) || !bytes.Equal(descriptor, expected.Descriptor) {
 		return nil, history.ErrIntegrity
