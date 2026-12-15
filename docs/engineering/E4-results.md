@@ -1,6 +1,6 @@
 # E4 engineering measurement report — review candidate
 
-Status: **measurement campaign reported; E4 OPEN — one declared L1 local-capacity blocker**. Owner authorized E4 after E3 merge. No formal Must credit, production or E5 authorization. No runtime optimization, timeout increase or weaker validation has been made.
+Status: **E4 OPEN — original measured local-capacity blocker corrected in E4-R targeted re-test; independent review pending**. Owner authorized E4 after E3 merge and E4-R on 2026-12-15. No formal Must credit, production or E5 authorization, no timeout increase or weaker validation. Original timing data remain pre-fix. See [E4-R correction and result](E4-R-results.md).
 
 ## Provenance and boundaries
 
@@ -64,18 +64,19 @@ Content distributions use 1/4/16 KiB; full records include duplicate-vs-unique c
 | 1,000/10,000 × 10,000 active assets | 10 successful measured pinned-path reads; 15.322 s median at 10k×10k, Manifest 14.636 s | Measured; optional 100k×10k not run: estimated scale beyond 60s idle if unoptimized; not a measured pass |
 | Slow Verify SQL | 186 actual EXPLAIN ANALYZE executions, existing indexes used, did not reproduce rare stall | No speculative tuning; capture live wait/phase trace on recurrence |
 | 100,000/100,001 authority entries | Actual PG PASS in 43.01 s, exact cumulative acceptance/reject/recovery | Authority part verified |
-| Full 100,000-entry local checkout | Actual `RETRYABLE` after 900.006 s, no READY; later local exact/extra entry checks not executed | Blocking E4 local-capacity issue, separate recovery-journal design/repair required |
+| Full 100,000-entry local checkout (original) | Actual `RETRYABLE` after 900.006 s, no READY; later local exact/extra entry checks not executed | Original failure retained |
+| E4-R targeted capacity correction | 623.808 s OK/READY; full status/diff/freeze/no-op and 100001 physical excess rejection, exit 0 | [Candidate blocker corrected](E4-R-results.md), independent review pending |
 | 100,000 max metadata history | Actual full Verify 7.024 s; unbounded JSONL 100,000/100,000 rows exactly 34,678,660 bytes in 10.629 s; explicit 100,000 limit same size/count 10.529 s; JSON complete under cap | Verified compact discovery at exact L1 max |
 | Historical windows and metadata | exact R5000..R4901 and R4900..R4801, genesis, exact Message/Context at R1/R50000/R100000; invalid/oversized --limit codes 2/8 | Verified selected boundary; separate 10k fixture/window equivalence, concurrent max-history revocation and max+1 acceptance not executed at this scale |
 | Formal 39 Must, RDS, backup/fenced loss, actual consumer J-* | no new formal credit or RDS/consumer deployment | E5/independent release gates remain separate |
 
 ## Recommendations for independent review
 
-1. **Prioritize local checkout recovery journal correction**: actual 900-second bounded failure plus 732.2 GB cumulative allocation, ~817 s client CPU and <0.15 s manifest validation prove the dominant bottleneck is local materialization rather than SQL/network. Source shows repeated growing full-state serialization and replace/fsync per directory. Review a bounded append-oriented durable action journal, exact intent binding and per-action identity/ordering; preserve all original recovery safety predicates and explicit failure, no silently truncated or permissive resume. Re-test crash boundaries and full exact/plus-one physical tree.
+1. **Review completed E4-R local checkout correction**: actual 900-second bounded failure plus 732.2 GB cumulative allocation, ~817 s client CPU and <0.15 s manifest validation prove the dominant bottleneck is local materialization rather than SQL/network. Source shows repeated growing full-state serialization and replace/fsync per directory. Review a bounded append-oriented durable action journal, exact intent binding and per-action identity/ordering; preserve all original recovery safety predicates and explicit failure, no silently truncated or permissive resume. E4-R re-tested these boundaries with actual success on e5781b6; see the [separate report](E4-R-results.md).
 2. Do not enlarge the 60-second inactivity threshold or add speculative PostgreSQL indexes for the rare Verify stall. At identical-scale synthetic reproduction the original SQL used existing indexes and median batch <0.5 ms. Slow successful Verify spans were DB transitions-dominant; actual failure had no authority completion. Capture live wait and per-batch trace on recurrence; separately review explicit progress signaling if legitimate heavy operations exceed the inactivity threshold.
 3. High-cardinality manifest verification dominates the 10k×10k path. Investigate in-memory data structures only after reviewing the required per-revision final manifest invariant; no persistent cache/projector, skipped validation or numerical performance gate. Maximum 100k×10k stress is optional if feasible; retained current evidence does not establish this combination.
 
-**Review disposition:** Measurement evidence available, E4 remains OPEN due declared local-capacity failure and unexecuted §3/§7 combinations. Keep PR draft until independent review and explicit owner disposition of the blocker; do not proceed to E5 or release automatically.
+**Review disposition:** Measurement evidence available, E4 remains OPEN pending independent review of the targeted capacity correction and residual §3/§7 combinations. Keep PR draft until independent review and explicit owner disposition; do not proceed to E5 or release automatically.
 
 ## Evidence artifacts
 
@@ -84,5 +85,6 @@ Content distributions use 1/4/16 KiB; full records include duplicate-vs-unique c
 - [High active-cardinality](e4-evidence/cardinality-808b735.jsonl)
 - [Transition SQL diagnostic](e4-evidence/transition-query-diagnostic-6fb2f6e.json)
 - [Actual capacity timeout](e4-evidence/capacity-6fb2f6e.json)
+- [E4-R actual capacity success](e4-evidence/capacity-e4r-e5781b6.json)
 - [100,000 history verification markers and raw output fingerprints](e4-evidence/max-history-6fb2f6e.txt)
 - [Local case/remaining evidence inventory](E4-local-evidence.md)
