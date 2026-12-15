@@ -176,6 +176,54 @@ func TestPostgresLogWire(t *testing.T) {
 	if err = u.ServeLogSession(ctx, bytes.NewReader(hello.Bytes()), &reply, wrong, dir); !errors.Is(err, wire.ErrProtocol) || reply.Len() != 0 {
 		t.Fatal("mismatched trusted actor", err)
 	}
+	// P07 component boundaries: use the real PG authority and a separate
+	// grant session, cutting after every admitted complete frame before END.
+	// This is deliberately not claimed as a physical SSH in-flight test.
+	for _, detail := range []wire.DetailRequest{
+		{Operation: "show", Mode: "revision", First: wireUUID(fixtureID(60)), Path: "facts.md", Raw: true},
+		{Operation: "diff", Mode: "revision", First: wireUUID(fixtureID(60)), Second: wireUUID(fixtureID(70))},
+	} {
+		detail.AuthorityID, detail.ActivationID = trusted.AuthorityID, trusted.ActivationID
+		detail.RepositoryID, detail.StrandID = wireUUID(s.Repository), wireUUID(s.Strand)
+		makeRequest := func() *bytes.Buffer {
+			t.Helper()
+			var b bytes.Buffer
+			if err := wire.WriteDetailRequest(&b, detail); err != nil {
+				t.Fatal(err)
+			}
+			return &b
+		}
+		grant()
+		var complete bytes.Buffer
+		if err := u.ServeDetail(ctx, makeRequest(), &complete, trusted); err != nil {
+			t.Fatal(err)
+		}
+		full := append([]byte(nil), complete.Bytes()...)
+		if _, _, err := wire.ReceiveDetail(bytes.NewReader(full), detail); err != nil {
+			t.Fatal(err)
+		}
+		reader := bytes.NewReader(full)
+		for frameCount := 1; ; frameCount++ {
+			f, err := wire.ReadFrame(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f.Type == wire.End {
+				break
+			}
+			prefix := full[:len(full)-reader.Len()]
+			grant()
+			w := &logCutWriter{cut: frameCount * 2, revoke: func() error { return a.SetStrandGrant(ctx, s, user, NoRole) }}
+			err = u.ServeDetail(ctx, makeRequest(), w, trusted)
+			if !errors.Is(err, ErrUnavailable) || w.writes != frameCount*2 || !bytes.Equal(w.Bytes(), prefix) {
+				t.Fatalf("%s cut=%d writes=%d error=%v", detail.Operation, frameCount, w.writes, err)
+			}
+			if _, _, err := wire.ReceiveDetail(bytes.NewReader(w.Bytes()), detail); err == nil {
+				t.Fatal("incomplete detail published", detail.Operation, frameCount)
+			}
+			t.Logf("P07_DETAIL_BOUNDARY operation=%s admitted_frames=%d admitted_wire_bytes=%d post_revoke_bytes=0 end=absent", detail.Operation, frameCount, len(prefix))
+		}
+	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 0 {
 		t.Fatal("spool leak", err, files)

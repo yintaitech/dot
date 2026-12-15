@@ -216,3 +216,195 @@ call(B_PROFILE, "strand", "create", "--repository", repo, "--name", "permission-
 assert sql(f"SELECT count(*) FROM dot.strands WHERE repository_id='{repo}' AND name='permission-forbidden'") == "0"
 assert rows(repo, strand) == before and head(repo, strand) == "3"
 marker("P10")
+
+
+# P06/P07: a real OpenSSH session pauses after its verified manifest and
+# before the needed-content request. No sleeps, socket timing or mock grants.
+import hashlib
+import select
+import struct
+import time
+from contextlib import contextmanager
+
+call("fixture", "strand", "create", "--repository", repo, "--name", "permission-concurrent")
+concurrent = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{repo}' AND name='permission-concurrent'")
+assert concurrent
+grant(repo, concurrent, A, "read")
+grant(repo, concurrent, B, "write")
+writer = checkout(B_PROFILE, repo, concurrent, "permission-concurrent-writer")
+put(writer, b"pinned R1\n")
+first = commit(writer, "concurrent R1")["accepted"]
+assert first["sequence"] == "1"
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def frame(kind, data):
+    if isinstance(data, dict):
+        data = json.dumps(data, separators=(",", ":")).encode()
+    assert 0 < len(data) <= 65536
+    return struct.pack(">IB", len(data), kind) + data
+
+
+def read_exact(proc, count, allow_eof=False):
+    result = bytearray()
+    deadline = time.monotonic() + 30
+    while len(result) < count:
+        remaining = deadline - time.monotonic()
+        assert remaining > 0 and select.select([proc.stdout], [], [], remaining)[0], "SSH output timeout"
+        part = os.read(proc.stdout.fileno(), count - len(result))
+        if not part:
+            assert not result and allow_eof, ("truncated frame", count, result)
+            return None
+        result.extend(part)
+    return bytes(result)
+
+
+def read_frame(proc, allow_eof=False):
+    header = read_exact(proc, 5, allow_eof)
+    if header is None:
+        return None
+    length, kind = struct.unpack(">IB", header)
+    assert 0 < length <= 65536 and 1 <= kind <= 6
+    return kind, read_exact(proc, length)
+
+
+def send(proc, data):
+    proc.stdin.write(data)
+    proc.stdin.flush()
+
+
+def read_stream(proc, kind):
+    typ, raw = read_frame(proc)
+    begin = json.loads(raw)
+    assert typ == 3 and begin["operation"] == "stream_begin" and begin["kind"] == kind, begin
+    length = int(begin["length"])
+    assert 0 <= length <= 16 * 1024 * 1024
+    data = bytearray()
+    while len(data) < length:
+        typ, payload = read_frame(proc)
+        assert typ == 4 and len(data) + len(payload) <= length
+        data.extend(payload)
+    typ, raw = read_frame(proc)
+    assert typ == 3 and json.loads(raw) == {"operation": "stream_end"}
+    assert sha(data) == begin["sha256"]
+    return bytes(data)
+
+
+def needed(digests):
+    raw = b"".join(bytes.fromhex(d) for d in digests)
+    return (frame(3, {"operation": "stream_begin", "kind": "snapshot_needed",
+                      "length": str(len(raw)), "sha256": sha(raw)})
+            + (frame(4, raw) if raw else b"")
+            + frame(3, {"operation": "stream_end"}))
+
+
+def parse_one_manifest(raw, revision, sequence, expected_bytes):
+    tag = b"DOT-BASE-MANIFEST-V1\0"
+    assert raw.startswith(tag)
+    pos = len(tag)
+    assert raw[pos:pos+16] == uuid.UUID(repo).bytes
+    assert raw[pos+16:pos+32] == uuid.UUID(concurrent).bytes
+    assert raw[pos+32:pos+48] == uuid.UUID(revision).bytes
+    assert struct.unpack_from(">QQ", raw, pos+48) == (sequence, 1)
+    pos += 64
+    (length,) = struct.unpack_from(">Q", raw, pos)
+    pos += 8
+    assert raw[pos:pos+length] == b"permission.txt"
+    pos += length
+    asset, version = raw[pos:pos+16], raw[pos+16:pos+32]
+    assert asset != bytes(16) and version != bytes(16)
+    digest = raw[pos+32:pos+64].hex()
+    assert digest == sha(expected_bytes)
+    assert struct.unpack_from(">Q", raw, pos+64) == (len(expected_bytes),)
+    assert len(raw) == pos+72
+    return digest
+
+
+@contextmanager
+def pinned_session():
+    p = json.loads(Path("/etc/dot/profiles/catalog-reader.json").read_text())
+    known = Path("/fixture/permission-known")
+    known.write_text("dot-permission-fixture ssh-ed25519 " + p["host_key"] + "\n")
+    known.chmod(0o644)
+    proc = subprocess.Popen(
+        ["/usr/bin/ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes",
+         "-oStrictHostKeyChecking=yes", "-oHostKeyAlgorithms=ssh-ed25519",
+         "-oHostKeyAlias=dot-permission-fixture", "-oUserKnownHostsFile=" + str(known),
+         "-oGlobalKnownHostsFile=/dev/null", "-oIdentitiesOnly=yes", "-oIdentityAgent=none",
+         "-oControlMaster=no", "-oControlPath=none", "-oConnectTimeout=10",
+         "-i", p["identity_file"], "-p", p["port"], p["user"] + "@" + p["host"],
+         "/opt/dot/bin/dot serve"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+    try:
+        send(proc, frame(1, {"protocol_min": 1, "protocol_max": 1}))
+        typ, raw = read_frame(proc)
+        assert typ == 2 and json.loads(raw) == {
+            "protocol": 1, "principal_id": A, "authority_id": p["authority_id"],
+            "activation_id": p["activation_id"]}
+        send(proc, frame(3, {"operation": "incremental_snapshot",
+                            "authority_id": p["authority_id"], "activation_id": p["activation_id"],
+                            "repository_id": repo, "strand_id": concurrent,
+                            "base_manifest_digest": "0"*64}))
+        yield proc, read_stream(proc, "snapshot_manifest")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=10)
+        proc.stdin.close()
+        proc.stdout.close()
+
+
+with pinned_session() as (proc, manifest):
+    digest = parse_one_manifest(manifest, first["revision_id"], 1, b"pinned R1\n")
+    # R2 must durably complete while A's authenticated R1 stream is waiting.
+    put(writer, b"new R2\n")
+    second = commit(writer, "concurrent R2")["accepted"]
+    assert second["sequence"] == "2" and head(repo, concurrent) == "2"
+    send(proc, needed([digest]))
+    proc.stdin.close()
+    assert read_stream(proc, "asset_bytes") == b"pinned R1\n"
+    typ, raw = read_frame(proc)
+    assert typ == 5 and json.loads(raw) == {
+        "operation": "incremental_snapshot", "status": "OK", "repository_id": repo,
+        "strand_id": concurrent, "revision_id": first["revision_id"], "sequence": "1",
+        "count": "1", "manifest_digest": sha(manifest), "streams": "1",
+        "length": str(len(b"pinned R1\n"))}
+    assert read_frame(proc, allow_eof=True) is None and proc.wait(timeout=10) == 0
+assert call(A_PROFILE, "show", *scope(repo, concurrent), "--revision",
+            second["revision_id"], "--path", "permission.txt", "--output", "-", raw=True) == b"new R2\n"
+marker("P06")
+
+# Effective revoke after the entire manifest, before the first asset frame,
+# and separately before END when the client requests no missing content.
+for want_content in (True, False):
+    with pinned_session() as (proc, manifest):
+        digest = parse_one_manifest(manifest, second["revision_id"], 2, b"new R2\n")
+        call("fixture", "admin", "revoke", *scope(repo, concurrent), "--principal", A)
+        assert sql(f"SELECT count(*) FROM dot.strand_grants WHERE repository_id='{repo}' "
+                   f"AND strand_id='{concurrent}' AND principal_id='{A}'") == "0"
+        send(proc, needed([digest] if want_content else []))
+        proc.stdin.close()
+        assert read_frame(proc, allow_eof=True) is None, "post-revoke frame disclosed"
+        assert proc.wait(timeout=10) != 0
+        print("P07_SNAPSHOT_BOUNDARY admitted_manifest_bytes=" + str(len(manifest))
+              + " post_revoke_payload_bytes=0 end=absent request_content=" + str(want_content), flush=True)
+    grant(repo, concurrent, A, "read")
+    assert call(A_PROFILE, "show", *scope(repo, concurrent), "--revision",
+                second["revision_id"], "--path", "permission.txt", "--output", "-", raw=True) == b"new R2\n"
+print("PERMISSION_P07_SNAPSHOT complete", flush=True)
+
+# F-WIRE: malformed missing-set, duplicate digest, truncated stream and
+# trailing request must fail the real SSH session without any asset or END.
+for label in ("unknown", "duplicate", "truncated", "trailing"):
+    with pinned_session() as (proc, manifest):
+        digest = parse_one_manifest(manifest, second["revision_id"], 2, b"new R2\n")
+        bad = {"unknown": needed(["f"*64]), "duplicate": needed([digest, digest]),
+               "truncated": needed([digest])[:-1], "trailing": needed([digest]) + b"x"}[label]
+        send(proc, bad)
+        proc.stdin.close()
+        assert read_frame(proc, allow_eof=True) is None, label
+        assert proc.wait(timeout=10) != 0, label
+        print("WIRE_SNAPSHOT_NEED_REJECTED " + label, flush=True)
+assert rows(repo, concurrent) == "2" and head(repo, concurrent) == "2"
