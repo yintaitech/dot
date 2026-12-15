@@ -14,12 +14,13 @@ import (
 	"strings"
 
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 var ErrAuthority = errors.New("AUTHORITY_UNVERIFIED")
 
 // Initial adapter supports one explicitly pinned raw Ed25519 host key.
-// Additional algorithms and succession require separate evidence.
+// Succession is loaded only from protected operator configuration.
 type Profile struct {
 	Host         string
 	Port         uint16
@@ -29,6 +30,7 @@ type Profile struct {
 	AuthorityID  string
 	ActivationID string
 	PrincipalID  string
+	Succession   *wire.Succession
 }
 
 func validID(s string) bool {
@@ -100,4 +102,19 @@ func (p Profile) sshArgs(knownHosts string) ([]string, error) {
 		"-i", p.IdentityFile, "-p", strconv.Itoa(int(p.Port)), "-l", p.User,
 		"--", p.Host, "/opt/dot/bin/dot serve",
 	}, nil
+}
+
+func (p Profile) AllowsOriginal(original string) bool {
+	active, err := p.Binding()
+	if err != nil {
+		return false
+	}
+	if p.Succession == nil {
+		return original == active
+	}
+	if !p.Succession.Allows(original, active) {
+		return false
+	}
+	last := p.Succession.Records[len(p.Succession.Records)-1]
+	return last.Host == p.Host && last.Port == strconv.Itoa(int(p.Port)) && last.User == p.User
 }

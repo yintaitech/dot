@@ -67,8 +67,8 @@ func (a Authority) commitNeed(ctx context.Context, in Input) ([]binding.Digest, 
 // ServeCommit admits the exact owner before reading input streams. A
 // complete verified upload is required before entering the accepting SQL
 // transaction. Store.Commit independently decodes and rechecks everything.
-func (a Authority) ServeCommit(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity, serving string) error {
-	q, err := wire.ReadRecoveryRequest(input, id, serving)
+func (a Authority) ServeCommit(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity, serving string, predecessors ...string) error {
+	q, err := wire.ReadRecoveryRequest(input, id, serving, predecessors...)
 	if err != nil || q.Operation != "commit" || q.Owner != id.PrincipalID || id.PrincipalID != wireUUID(a.Actor.Principal) {
 		return wire.ErrProtocol
 	}

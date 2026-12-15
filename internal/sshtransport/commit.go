@@ -29,7 +29,8 @@ type CommitUpload struct {
 // and emit required warning before returning bytes to this transport.
 func RunCommit(ctx context.Context, p Profile, original, stage string, prepare func(wire.Identity, string) (CommitUpload, error)) (wire.RecoveryEnd, error) {
 	var zero wire.RecoveryEnd
-	if binding, err := p.Binding(); err != nil || binding != original || !safePath(stage) || prepare == nil {
+	active, err := p.Binding()
+	if err != nil || !p.AllowsOriginal(original) || !safePath(stage) || prepare == nil {
 		return zero, ErrAuthority
 	}
 	dir, err := os.MkdirTemp(stage, "dot-commit-")
@@ -81,9 +82,10 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 		}
 		q := u.Query
 		if q.Operation != "commit" || q.Original != original || q.AuthorityID != id.AuthorityID ||
-			q.ActivationID != id.ActivationID || q.Owner != id.PrincipalID {
+			q.Owner != id.PrincipalID {
 			return zero, ErrAuthority
 		}
+		q.AuthorityID, q.ActivationID = id.AuthorityID, id.ActivationID
 		if err := wire.WriteRecoveryRequest(in, q); err != nil {
 			return zero, err
 		}
@@ -115,7 +117,7 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 		if err := in.Close(); err != nil {
 			return zero, err
 		}
-		e, err := wire.ReadRecoveryEnd(out, q)
+		e, err := wire.ReadRecoveryEnd(out, q, active)
 		if err != nil {
 			return zero, err
 		}

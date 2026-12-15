@@ -71,8 +71,7 @@ func exchangeLog(in io.WriteCloser, out io.Reader, stage io.ReadWriteSeeker, p P
 // at the beginning, and owned by the caller, who must close it.
 // No same-lineage successor is accepted in this slice.
 func RunLog(ctx context.Context, p Profile, originalBinding string, q wire.LogRequest, trustedStageDir string) (*os.File, wire.LogCompletion, error) {
-	binding, err := p.Binding()
-	if err != nil || binding != originalBinding || !safePath(trustedStageDir) ||
+	if !p.AllowsOriginal(originalBinding) || !safePath(trustedStageDir) ||
 		q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return nil, wire.LogCompletion{}, ErrAuthority
 	}

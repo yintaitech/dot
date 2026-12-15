@@ -148,7 +148,7 @@ func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, 
 	}
 	s, err := decodeState(raw)
 	if err != nil || s.Repository != q.Repository || s.Strand != q.Strand ||
-		s.Principal != h.Profile.PrincipalID || s.Authority != binding || s.Profile != h.ProfileName || s.InitTarget != nil {
+		s.Principal != h.Profile.PrincipalID || !h.Profile.AllowsOriginal(s.Authority) || s.Profile != h.ProfileName || s.InitTarget != nil {
 		return zero, ErrUnsafe
 	}
 	if allowUpdate && (s.Phase == "READY" || s.Phase == "MATERIALIZING" && s.UpdateCursor != nil) {
@@ -184,7 +184,7 @@ func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, 
 			AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID,
 			RepositoryID: q.Repository, StrandID: q.Strand, RevisionID: q.Revision,
 		}
-		snapshot, err := fetch(ctx, h.Profile, binding, req, h.StageDir)
+		snapshot, err := fetch(ctx, h.Profile, s.Authority, req, h.StageDir)
 		if err != nil {
 			return zero, err
 		}

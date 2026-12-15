@@ -13,6 +13,7 @@ import (
 	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 var errReviewMismatch = errors.New("REVIEW_MISMATCH")
@@ -355,19 +356,20 @@ func prepareGuardedPending(ctx context.Context, d *RecordDir, live *Root, sessio
 // result. Only the verified wire decoder may construct one for persistence.
 // Complete is a precondition, not a substitute for transport verification.
 type terminalReceipt struct {
-	Complete bool
-	Serving  string
-	Original string
-	Scope    history.Scope
-	Base     *history.UUID
-	Outcome  store.Outcome
+	Complete         bool
+	ApprovedServing  bool
+	Serving          string
+	Original         string
+	Scope            history.Scope
+	Base             *history.UUID
+	Outcome          store.Outcome
 }
 
 // validateTerminal never treats absence, mismatches or unverified serving
 // identity as permanent nonacceptance. The original request is immutable.
 func validateTerminal(p pendingView, receipt terminalReceipt) error {
 	out := receipt.Outcome
-	if !receipt.Complete || receipt.Serving != p.Record.Authority || receipt.Original != p.Record.Authority ||
+	if !receipt.Complete || receipt.Serving != p.Record.Authority && (!receipt.ApprovedServing || !wire.SameLineageBinding(receipt.Serving, p.Record.Authority)) || receipt.Original != p.Record.Authority ||
 		receipt.Scope != p.Input.Scope || out.Owner != p.Input.Owner || out.Request != p.Input.Request {
 		return store.ErrUnknown
 	}

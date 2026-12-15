@@ -49,7 +49,7 @@ func (o commitObservation) valid(s stateRecord) bool {
 		!validDigest(p.Asset) || !validDigest(p.Input) || !p.Descriptor.valid(wire.MaxCommitDescriptor) ||
 		!p.Metadata.valid(wire.MaxCommitMetadata) || e.Status == "UNKNOWN" ||
 		e.Repository != p.Repository || e.Strand != p.Strand || e.Owner != p.Owner || e.Request != p.Request ||
-		e.Original != p.Authority || e.Serving != p.Authority || e.Input != nil && *e.Input != p.Input ||
+		e.Original != p.Authority || !wire.SameLineageBinding(e.Serving, p.Authority) || e.Input != nil && *e.Input != p.Input ||
 		e.Base != nil && *e.Base != p.Base.Revision || e.BaseSeq != nil && *e.BaseSeq != p.Base.Sequence {
 		return false
 	}
@@ -101,14 +101,22 @@ func recoveryQuery(p pendingView, operation string) wire.RecoveryRequest {
 	}
 }
 
-func terminalFromEnd(p pendingView, e wire.RecoveryEnd) (terminalReceipt, error) {
+func terminalFromEnd(p pendingView, e wire.RecoveryEnd, approved ...string) (terminalReceipt, error) {
 	var zero terminalReceipt
 	q := recoveryQuery(p, e.Operation)
-	if e.RecoveryRequest != q || wire.WriteRecoveryEnd(func(wire.Frame) error { return nil }, e) != nil {
+	serving := p.Record.Authority
+	if len(approved) == 1 {
+		serving = approved[0]
+	} else if len(approved) != 0 {
+		return zero, store.ErrUnknown
+	}
+	_, activation, _, ok := wire.BindingParts(serving)
+	q.ActivationID = activation
+	if !ok || e.Serving != serving || e.RecoveryRequest != q || wire.WriteRecoveryEnd(func(wire.Frame) error { return nil }, e) != nil {
 		return zero, store.ErrUnknown
 	}
 	out := store.Outcome{Status: e.Status, Reason: e.Reason, Owner: p.Input.Owner, Request: p.Input.Request}
-	r := terminalReceipt{Complete: true, Original: e.Original, Serving: e.Serving, Scope: p.Input.Scope}
+	r := terminalReceipt{Complete: true, ApprovedServing: len(approved) == 1, Original: e.Original, Serving: e.Serving, Scope: p.Input.Scope}
 	if e.Input != nil {
 		d, err := digestFromText(*e.Input)
 		if err != nil {
@@ -158,19 +166,19 @@ func publishCommitState(d *RecordDir, s stateRecord) error {
 
 // Only an END delivered by verified transport enters this function.
 // Reconciliation never upgrades UNKNOWN or mismatched terminal evidence.
-func recordCommitTerminal(d *RecordDir, s stateRecord, p pendingView, e wire.RecoveryEnd) (stateRecord, error) {
+func recordCommitTerminal(d *RecordDir, s stateRecord, p pendingView, e wire.RecoveryEnd, approved ...string) (stateRecord, error) {
 	if !d.exclusive || d.uncertain || s.Pending == nil || s.Pending.ID != p.Record.Request ||
 		(s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") {
 		return s, ErrUnsafe
 	}
-	if _, err := terminalFromEnd(p, e); err != nil {
+	if _, err := terminalFromEnd(p, e, approved...); err != nil {
 		return s, err
 	}
 	if s.Finalization != nil {
 		old := s.Finalization.Observation
 		// A recovery operation may differ from the original accepting one,
 		// but the authoritative result and all associations must match.
-		e.Operation = old.End.Operation
+		e.Operation, e.ActivationID, e.Serving = old.End.Operation, old.End.ActivationID, old.End.Serving
 		if !sameJSON(old, commitObservation{Record: p.Record, End: e}) {
 			return s, store.ErrUnknown
 		}
@@ -360,7 +368,7 @@ func finalizeCommit(ctx context.Context, d *RecordDir, s stateRecord, p pendingV
 		return s, ErrUnsafe
 	}
 	obs := s.Finalization.Observation
-	receipt, err := terminalFromEnd(p, obs.End)
+	receipt, err := terminalFromEnd(p, obs.End, obs.End.Serving)
 	if err != nil {
 		return s, err
 	}

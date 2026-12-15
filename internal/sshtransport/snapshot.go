@@ -59,8 +59,7 @@ func RunIncrementalSnapshot(ctx context.Context, p Profile, originalBinding stri
 
 func runSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.SnapshotRequest, trustedStageDir string, reuse ...map[binding.Digest][]byte) (wire.SnapshotData, error) {
 	var zero wire.SnapshotData
-	binding, err := p.Binding()
-	if err != nil || binding != originalBinding || !safePath(trustedStageDir) ||
+	if !p.AllowsOriginal(originalBinding) || !safePath(trustedStageDir) ||
 		q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return zero, ErrAuthority
 	}

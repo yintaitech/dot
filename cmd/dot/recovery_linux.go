@@ -126,8 +126,7 @@ func runRecovery(args []string) int {
 	if err != nil {
 		return writeRecovery(os.Stdout, o, nil, "AUTHORITY_UNVERIFIED")
 	}
-	actual, err := p.Binding()
-	if err != nil || actual != o.Query.Original {
+	if !p.AllowsOriginal(o.Query.Original) {
 		return writeRecovery(os.Stdout, o, nil, "AUTHORITY_UNVERIFIED")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)

@@ -22,9 +22,8 @@ type RecoveryRequest struct {
 }
 
 func validRecoveryBinding(q RecoveryRequest) bool {
-	p := strings.Split(q.Original, ":")
-	return len(p) == 4 && p[0] == "v1" && p[1] == q.AuthorityID && p[2] == q.ActivationID &&
-		hexLower(p[3], 64)
+	a, _, _, ok := BindingParts(q.Original)
+	return ok && a == q.AuthorityID
 }
 
 func (q RecoveryRequest) valid() bool {
@@ -48,7 +47,7 @@ func WriteRecoveryRequest(w io.Writer, q RecoveryRequest) error {
 	return WriteFrame(w, Frame{Type: Control, Payload: p})
 }
 
-func ReadRecoveryRequest(r io.Reader, id Identity, serving string) (RecoveryRequest, error) {
+func ReadRecoveryRequest(r io.Reader, id Identity, serving string, predecessors ...string) (RecoveryRequest, error) {
 	var q RecoveryRequest
 	f, err := ReadFrame(r)
 	if err != nil || f.Type != Control || !id.valid() {
@@ -64,8 +63,23 @@ func ReadRecoveryRequest(r io.Reader, id Identity, serving string) (RecoveryRequ
 		}
 	}
 	if json.Unmarshal(f.Payload, &q) != nil || !q.valid() ||
-		q.AuthorityID != id.AuthorityID || q.ActivationID != id.ActivationID || q.Original != serving {
+		q.AuthorityID != id.AuthorityID || q.ActivationID != id.ActivationID {
 		return RecoveryRequest{}, ErrProtocol
+	}
+	a, activation, _, ok := BindingParts(serving)
+	if !ok || a != id.AuthorityID || activation != id.ActivationID {
+		return RecoveryRequest{}, ErrProtocol
+	}
+	if q.Original != serving {
+		allowed := false
+		for _, predecessor := range predecessors {
+			if q.Original == predecessor && SameLineageBinding(predecessor, serving) {
+				allowed = true
+			}
+		}
+		if !allowed {
+			return RecoveryRequest{}, ErrProtocol
+		}
 	}
 	return q, nil
 }
@@ -86,7 +100,8 @@ type RecoveryEnd struct {
 }
 
 func (e RecoveryEnd) valid() bool {
-	if !e.RecoveryRequest.valid() || e.Serving != e.Original {
+	a, activation, _, ok := BindingParts(e.Serving)
+	if !e.RecoveryRequest.valid() || !ok || a != e.AuthorityID || activation != e.ActivationID || !SameLineageBinding(e.Original, e.Serving) {
 		return false
 	}
 	if e.Input != nil && !hexLower(*e.Input, 64) || (e.Base == nil) != (e.BaseSeq == nil) ||
@@ -138,8 +153,14 @@ func WriteRecoveryEnd(send func(Frame) error, e RecoveryEnd) error {
 	return send(Frame{Type: End, Payload: p})
 }
 
-func ReadRecoveryEnd(r io.Reader, q RecoveryRequest) (RecoveryEnd, error) {
+func ReadRecoveryEnd(r io.Reader, q RecoveryRequest, serving ...string) (RecoveryEnd, error) {
 	var e RecoveryEnd
+	expected := q.Original
+	if len(serving) == 1 {
+		expected = serving[0]
+	} else if len(serving) != 0 {
+		return e, ErrProtocol
+	}
 	f, err := ReadFrame(r)
 	if err != nil || f.Type != End {
 		return e, ErrProtocol
@@ -155,7 +176,7 @@ func ReadRecoveryEnd(r io.Reader, q RecoveryRequest) (RecoveryEnd, error) {
 			return e, ErrProtocol
 		}
 	}
-	if json.Unmarshal(f.Payload, &e) != nil || e.RecoveryRequest != q || !e.valid() || RequireEOF(r) != nil {
+	if json.Unmarshal(f.Payload, &e) != nil || e.RecoveryRequest != q || e.Serving != expected || !e.valid() || RequireEOF(r) != nil {
 		return RecoveryEnd{}, ErrProtocol
 	}
 	return e, nil

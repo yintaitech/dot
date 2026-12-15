@@ -43,15 +43,15 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 	r := io.MultiReader(&prefix, input)
 	switch route.Operation {
 	case "commit":
-		if len(servingBinding) != 1 {
+		if len(servingBinding) < 1 {
 			return wire.ErrProtocol
 		}
-		return a.ServeCommit(ctx, r, output, trusted, servingBinding[0])
+		return a.ServeCommit(ctx, r, output, trusted, servingBinding[0], servingBinding[1:]...)
 	case "result", "resolve":
-		if len(servingBinding) != 1 {
+		if len(servingBinding) < 1 {
 			return wire.ErrProtocol
 		}
-		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0])
+		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0], servingBinding[1:]...)
 	case "strand_list", "strand_create", "verify", "admin_list", "admin_grant", "admin_revoke":
 		return a.ServeCatalog(ctx, r, output, trusted)
 	case "show", "diff":

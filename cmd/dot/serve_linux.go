@@ -48,6 +48,10 @@ func runServe(args []string) int {
 	if err != nil {
 		return 3
 	}
+	bindings, err := c.RecoveryBindings()
+	if err != nil {
+		return 3
+	}
 	id, err := c.ForcedIdentity(args, os.Getenv("SSH_ORIGINAL_COMMAND"), uint32(os.Geteuid()))
 	if err != nil {
 		return 3
@@ -96,7 +100,7 @@ func runServe(args []string) int {
 		return 3
 	}
 	a := store.Authority{Conn: conn, Actor: store.Actor{Principal: principal}}
-	if err = a.ServeSession(ctx, idle.Reader(in), idle.Writer(out), id, hostconfig.SpoolPath, "v1:"+c.AuthorityID+":"+c.ActivationID+":"+c.HostKeySHA256); err != nil {
+	if err = a.ServeSession(ctx, idle.Reader(in), idle.Writer(out), id, hostconfig.SpoolPath, bindings...); err != nil {
 		// Never print database/configuration errors or protected data.
 		fmt.Fprintln(os.Stderr, "INCOMPLETE")
 		return 5

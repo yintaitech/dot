@@ -15,10 +15,11 @@ import (
 // RunRecovery sends one explicit original-key query or resolution.
 func RunRecovery(ctx context.Context, p Profile, q wire.RecoveryRequest, stage string) (wire.RecoveryEnd, error) {
 	var zero wire.RecoveryEnd
-	if binding, err := p.Binding(); err != nil || binding != q.Original || !safePath(stage) ||
-		q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
+	active, err := p.Binding()
+	if err != nil || !p.AllowsOriginal(q.Original) || !safePath(stage) || q.AuthorityID != p.AuthorityID {
 		return zero, ErrAuthority
 	}
+	q.AuthorityID, q.ActivationID = p.AuthorityID, p.ActivationID
 	dir, err := os.MkdirTemp(stage, "dot-recovery-")
 	if err != nil {
 		return zero, err
@@ -68,7 +69,7 @@ func RunRecovery(ctx context.Context, p Profile, q wire.RecoveryRequest, stage s
 		if err := in.Close(); err != nil {
 			return zero, err
 		}
-		return wire.ReadRecoveryEnd(out, q)
+		return wire.ReadRecoveryEnd(out, q, active)
 	}
 	s, exchangeErr := read()
 	if exchangeErr != nil {

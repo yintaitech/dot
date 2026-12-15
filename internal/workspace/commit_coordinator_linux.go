@@ -69,8 +69,7 @@ func commitWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSelection, m
 	if s.Phase != "READY" || s.CommitCleanup || s.Cleanup != nil || s.RetiredPackage != nil {
 		return result, ErrUnsafe
 	}
-	b, err := h.Profile.Binding()
-	if err != nil || b != s.Authority || h.Profile.PrincipalID != s.Principal || h.ProfileName != s.Profile {
+	if !h.Profile.AllowsOriginal(s.Authority) || h.Profile.PrincipalID != s.Principal || h.ProfileName != s.Profile {
 		return result, sshtransport.ErrAuthority
 	}
 	if send == nil || fetch == nil || warn == nil {
@@ -201,8 +200,7 @@ func recoverPendingWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSele
 	}
 	result.Query = recoveryQuery(*p, operation)
 	result.ReviewInput = p.Record.Input
-	b, err := h.Profile.Binding()
-	if err != nil || b != p.Record.Authority {
+	if !h.Profile.AllowsOriginal(p.Record.Authority) {
 		return result, sshtransport.ErrAuthority
 	}
 	// Fresh authorized query using exactly the retained original owner
@@ -217,7 +215,11 @@ func recoverPendingWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSele
 var ErrNoPending = errors.New("NO_PENDING")
 
 func reconcileCommit(ctx context.Context, d *RecordDir, h CheckoutHost, p pendingView, e wire.RecoveryEnd, fetch snapshotFetch, result CommitResult) (CommitResult, error) {
-	if _, err := terminalFromEnd(p, e); err != nil {
+	active, err := h.Profile.Binding()
+	if err != nil || !h.Profile.AllowsOriginal(p.Record.Authority) || e.Serving != active {
+		return result, store.ErrUnknown
+	}
+	if _, err := terminalFromEnd(p, e, active); err != nil {
 		return result, err
 	}
 	// A complete authoritative receipt can be reported even if local
@@ -227,7 +229,7 @@ func reconcileCommit(ctx context.Context, d *RecordDir, h CheckoutHost, p pendin
 	if err != nil {
 		return result, err
 	}
-	s, err = recordCommitTerminal(d, s, p, e)
+	s, err = recordCommitTerminal(d, s, p, e, active)
 	if err != nil {
 		// Contradiction with a retained observation is not a newly
 		// verified disposition of this local operation.

@@ -15,11 +15,11 @@ import (
 // ServeRecovery validates original authority before any lookup or barrier.
 // Base revision identity is looked up from verified durable history, never
 // echoed from a caller's claimed base. END has fresh owner/role admission.
-func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity, serving string) error {
+func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity, serving string, predecessors ...string) error {
 	if id.PrincipalID != wireUUID(a.Actor.Principal) {
 		return wire.ErrProtocol
 	}
-	q, err := wire.ReadRecoveryRequest(input, id, serving)
+	q, err := wire.ReadRecoveryRequest(input, id, serving, predecessors...)
 	if err != nil || q.Operation == "commit" {
 		return wire.ErrProtocol
 	}

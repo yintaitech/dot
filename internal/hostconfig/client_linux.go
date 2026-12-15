@@ -251,6 +251,10 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 		!separateClientPaths(p.IdentityFile, c.WorkspaceParent) {
 		return zero, ErrConfig
 	}
+	p, err = attachSuccession(p)
+	if err != nil {
+		return zero, err
+	}
 	return workspace.CheckoutHost{
 		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage,
 		WorkspaceParent: c.WorkspaceParent, WorkspaceParentID: parentID, ProfileName: alias, Profile: p,
@@ -387,6 +391,10 @@ func LoadRecoveryClient(alias string) (sshtransport.Profile, string, error) {
 		!separateClientPaths(p.IdentityFile, c.WorkspaceParent) {
 		return zero, "", ErrConfig
 	}
+	p, err = attachSuccession(p)
+	if err != nil {
+		return zero, "", err
+	}
 	return p, c.Stage, nil
 }
 
@@ -448,10 +456,13 @@ func LoadHistoryClient(path, remote string, implicit bool, repository, strand st
 		return zero, "", "", "", "", err
 	}
 	binding, err := p.Binding()
-	if err != nil || original != "" && original != binding {
+	if err != nil || original != "" && !p.AllowsOriginal(original) {
 		return zero, "", "", "", "", sshtransport.ErrAuthority
 	}
-	return p, stage, binding, repository, strand, nil
+	if original == "" {
+		original = binding
+	}
+	return p, stage, original, repository, strand, nil
 }
 
 // Export paths are explicit user output, never protected registry,
