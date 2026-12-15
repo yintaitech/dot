@@ -158,11 +158,11 @@ jobs:
           done
 
   longitudinal:
-    # Draft iterations never repeat the 3000-revision campaign. A review
-    # candidate (including every new head after becoming ready) or explicit
-    # dispatch must produce fresh full evidence on its own checked-out SHA.
+    # Longitudinal acceptance is an explicitly dispatched milestone/release
+    # check, never an ordinary PR check (including ready_for_review).
+    # The operator selects the candidate branch/ref and verifies its SHA.
     needs: foundation
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft) }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: [self-hosted, linux, x64]
     timeout-minutes: 180
     env:
