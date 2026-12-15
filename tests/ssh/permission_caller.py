@@ -45,7 +45,7 @@ def grant(repo, principal, role):
          "--principal", principal, "--role", role)
 
 
-def revoke(repo, principal):
+def revoke_repo(repo, principal):
     call("fixture", "admin", "revoke", "--repository", repo, "--principal", principal)
 
 
@@ -141,7 +141,7 @@ marker("P01")
 
 # P02: Revoked Operator cannot acquire a durable commit or detached recovery outcome.
 readroot = checkout(A_PROFILE, repo, strand, "permission-read")
-revoke(repo, A)
+revoke_repo(repo, A)
 put(readroot, b"denied read\n")
 before = rows(repo, strand)
 no_terminal(call(None, "commit", "-m", "read denied", cwd=readroot, fail=True))
@@ -203,7 +203,7 @@ marker("P08")
 put(root, b"three\n")
 three = commit(root, "permission R3")
 assert three["accepted"]["sequence"] == "3"
-revoke(repo, A)
+revoke_repo(repo, A)
 before = rows(repo, strand)
 # P09: effective repository revocation before accepting request or recovery.
 put(root, b"denied after downgrade\n")
@@ -411,7 +411,7 @@ marker("P06")
 for want_content in (True, False):
     with pinned_session() as (proc, manifest):
         digest = parse_one_manifest(manifest, second["revision_id"], 2, b"new R2\n")
-        revoke(repo, A)
+        revoke_repo(repo, A)
         assert sql(f"SELECT count(*) FROM dot.repository_grants WHERE repository_id='{repo}' "
                    f"AND principal_id='{A}'") == "0"
         send(proc, needed([digest] if want_content else []))
@@ -555,7 +555,7 @@ def read_gate_case(op, query, expected, cut, revoke):
             assert prefix == expected[:cut] and all(kind != 5 for kind, _ in prefix)
             at_gate(directory)
             if revoke:
-                revoke(repo, A)
+                revoke_repo(repo, A)
                 assert sql(f"SELECT count(*) FROM dot.repository_grants WHERE repository_id='{repo}' "
                            f"AND principal_id='{A}'") == "0"
             (directory / "release").touch(exist_ok=False)
