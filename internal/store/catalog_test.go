@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 func TestPostgresCatalogCreation(t *testing.T) {
@@ -42,6 +43,11 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	q := wire.CatalogRequest{Operation: "repository_catalog", Name: "E2 test repo"}
+	row, list, e := a.repositoryCatalog(ctx, q)
+	if e != nil || row == nil || row.RepositoryID != wireUUID(repo) || len(list) != 0 {
+		t.Fatal(row, list, e)
+	}
 	s, p, e := a.CreateStrand(ctx, repo, "same name")
 	if e != nil || p.Sequence != 0 || s.Repository != repo {
 		t.Fatal(s, p, e)
@@ -65,6 +71,13 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	created, p3, e := u.CreateStrand(ctx, repo, "operator-created")
 	if e != nil || created.Repository != repo || p3.Sequence != 0 {
 		t.Fatal(created, p3, e)
+	}
+	row, list, e = u.repositoryCatalog(ctx, q)
+	if e != nil || row == nil || row.Role != "operator" || len(list) != 3 {
+		t.Fatal(row, list, e)
+	}
+	if _, _, e = u.repositoryCatalog(ctx, wire.CatalogRequest{RepositoryID: wireUUID(fixtureID(1))}); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("cross repository catalog", e)
 	}
 	if e = u.AdmitRead(ctx, s2); e != nil {
 		t.Fatal(e)

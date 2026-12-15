@@ -211,7 +211,7 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 		alias = c.DefaultProfile
 	}
 	alias, err = selectClientProfile(alias)
-	if err != nil || !clientPath(root) || filepath.Dir(root) != c.WorkspaceParent {
+	if err != nil || !clientPath(root) {
 		return zero, ErrConfig
 	}
 	for _, path := range []string{c.Registry, c.Stage, c.WorkspaceParent} {
@@ -223,9 +223,20 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 	if err != nil || parentID.Device != c.RegistryID.Device || parentID.Mount != c.RegistryID.Mount {
 		return zero, ErrConfig
 	}
+	parentPath := c.WorkspaceParent
+	if filepath.Dir(root) != c.WorkspaceParent {
+		if filepath.Dir(filepath.Dir(root)) != c.WorkspaceParent {
+			return zero, ErrConfig
+		}
+		parentID, err = workspace.CollectionParent(c.Registry, c.RegistryID, root, alias)
+		if err != nil {
+			return zero, err
+		}
+		parentPath = filepath.Dir(root)
+	}
 	// Existing roots must be ordinary private directories; missing roots
 	// are created only by the durable registry reservation coordinator.
-	parent, err := unix.Open(c.WorkspaceParent, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	parent, err := unix.Open(parentPath, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return zero, ErrConfig
 	}
@@ -257,7 +268,7 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 	}
 	return workspace.CheckoutHost{
 		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage,
-		WorkspaceParent: c.WorkspaceParent, WorkspaceParentID: parentID, ProfileName: alias, Profile: p,
+		WorkspaceParent: parentPath, WorkspaceParentID: parentID, ProfileName: alias, Profile: p,
 	}, nil
 }
 
@@ -536,4 +547,27 @@ func LoadCatalogClient(remote string) (sshtransport.Profile, string, error) {
 		return zero, "", err
 	}
 	return LoadRecoveryClient(alias)
+}
+
+func LocalCollectionProfile(path string) (string, bool, error) {
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return "", false, ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
+		return "", false, ErrConfig
+	}
+	return workspace.CollectionProfile(c.Registry, c.RegistryID, path)
+}
+func ObserveLocalCollection(ctx context.Context, path string) (workspace.CollectionResult, bool, error) {
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return workspace.CollectionResult{}, false, ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
+		return workspace.CollectionResult{}, false, ErrConfig
+	}
+	return workspace.CollectionStatus(ctx, c.Registry, c.RegistryID, path)
 }

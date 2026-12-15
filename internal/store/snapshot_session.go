@@ -52,7 +52,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 			return wire.ErrProtocol
 		}
 		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0], servingBinding[1:]...)
-	case "strand_list", "strand_create", "verify", "admin_list", "admin_grant", "admin_revoke":
+	case "repository_catalog", "strand_list", "strand_create", "verify", "admin_list", "admin_grant", "admin_revoke":
 		return a.ServeCatalog(ctx, r, output, trusted)
 	case "show", "diff":
 		return a.ServeDetail(ctx, r, output, trusted)

@@ -134,6 +134,30 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 	strand, _ := history.ParseUUID(q.StrandID)
 	s := history.Scope{Repository: repo, Strand: strand}
 	switch q.Operation {
+	case "repository_catalog":
+		if r.Repository == nil {
+			return ErrUnavailable
+		}
+		rid, err := history.ParseUUID(r.Repository.RepositoryID)
+		if err != nil {
+			return ErrUnavailable
+		}
+		tx, err := beginAuthority(ctx, a.Conn)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		if err = lockRepository(ctx, tx, rid, false); err != nil {
+			return err
+		}
+		role, err := repositoryRole(ctx, tx, rid, a.Actor)
+		if err != nil {
+			return err
+		}
+		if role < Operator || roleText(role) != r.Repository.Role {
+			return ErrUnavailable
+		}
+		return tx.Commit(ctx)
 	case "verify":
 		return a.AdmitRead(ctx, s)
 	case "admin_list", "admin_grant", "admin_revoke":
@@ -214,6 +238,8 @@ func (a Authority) runCatalog(ctx context.Context, q wire.CatalogRequest) (wire.
 	s := history.Scope{Repository: repo, Strand: strand}
 	var err error
 	switch q.Operation {
+	case "repository_catalog":
+		out.Repository, out.Strands, err = a.repositoryCatalog(ctx, q)
 	case "strand_list":
 		out.Strands, err = a.listStrands(ctx, q.RepositoryID)
 	case "strand_create":

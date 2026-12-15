@@ -27,9 +27,10 @@ type registration struct {
 }
 
 type registryState struct {
-	Version  int            `json:"version"`
-	Entries  []registration `json:"entries"`
-	Creating *rootCreation  `json:"creating"`
+	Version     int                `json:"version"`
+	Entries     []registration     `json:"entries"`
+	Creating    *rootCreation      `json:"creating"`
+	Collections []collectionRecord `json:"collections,omitempty"`
 }
 
 func encodeRegistry(s registryState) ([]byte, error) {
@@ -91,6 +92,9 @@ func encodeRegistry(s registryState) ([]byte, error) {
 				return nil, ErrUnsafe
 			}
 		}
+	}
+	if !validCollections(s) {
+		return nil, ErrUnsafe
 	}
 	raw, err := json.Marshal(s)
 	if err != nil || len(raw) > maxRecord {

@@ -75,3 +75,34 @@ func TestRepositoryCatalogRoleGrammar(t *testing.T) {
 		t.Fatal("strand grant result accepted")
 	}
 }
+
+func TestCompleteRepositoryCatalog(t *testing.T) {
+	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", Name: "customers"}
+	repo := "00000000-0000-4000-8000-000000000001"
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: repo, Name: q.Name, Role: "operator"}, Strands: []CatalogStrand{}, Grants: []CatalogGrant{}}
+	check := func(r CatalogResult, want bool) {
+		t.Helper()
+		var b bytes.Buffer
+		err := SendCatalog(func(f Frame) error { return WriteFrame(&b, f) }, q, r)
+		if (err == nil) != want {
+			t.Fatal(err, want)
+		}
+		if want {
+			got, e := ReceiveCatalog(bytes.NewReader(b.Bytes()), q)
+			if e != nil || got.Repository == nil || got.Repository.RepositoryID != repo || len(got.Strands) != len(r.Strands) {
+				t.Fatal(got, e)
+			}
+		}
+	}
+	check(r, true) // empty repo retains exact identity
+	r.Strands = []CatalogStrand{{RepositoryID: repo, RepositoryName: q.Name, StrandID: "00000000-0000-4000-8000-000000000002", Name: "same", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator"}}
+	check(r, true)
+	r.Strands[0].RepositoryID = r.Strands[0].StrandID
+	check(r, false)
+	r.Strands[0].RepositoryID = repo
+	r.Strands[0].Role = "admin"
+	check(r, false)
+	r.Strands[0].Role = "operator"
+	r.Repository = nil
+	check(r, false)
+}

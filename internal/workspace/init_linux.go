@@ -54,6 +54,9 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 		return zero, err
 	}
 	defer reg.Close()
+	if err := guardCollectionSelection(reg, h, q, authority, true); err != nil {
+		return zero, err
+	}
 	if reg.root.id.Device != live.id.Device || reg.root.id.Mount != live.id.Mount {
 		return zero, ErrUnsafe
 	}
