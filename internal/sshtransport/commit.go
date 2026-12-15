@@ -47,7 +47,9 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 	}
 	ctx, cancel := context.WithTimeout(ctx, 900*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", args...)
+	idle := wire.NewIdleGuard(ctx, wire.IdleTimeout)
+	defer idle.Stop()
+	cmd := exec.CommandContext(idle.Context(), "/usr/bin/ssh", args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
 	cmd.Stderr = io.Discard
 	in, err := cmd.StdinPipe()
@@ -59,6 +61,7 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 		in.Close()
 		return zero, err
 	}
+	in, out = idle.Writer(in), idle.Reader(out)
 	if err := cmd.Start(); err != nil {
 		in.Close()
 		out.Close()
@@ -128,8 +131,14 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 		out.Close()
 	}
 	waitErr := cmd.Wait()
+	if err := idle.Finish(); errors.Is(err, wire.ErrInactivity) {
+		return zero, err
+	}
 	if exchangeErr != nil {
 		return zero, exchangeErr
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, err
 	}
 	if waitErr != nil {
 		return zero, waitErr

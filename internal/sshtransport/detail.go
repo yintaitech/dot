@@ -3,6 +3,7 @@ package sshtransport
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -40,7 +41,9 @@ func RunDetail(ctx context.Context, p Profile, original string, q wire.DetailReq
 	}
 	ctx, cancel := context.WithTimeout(ctx, 900*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", args...)
+	idle := wire.NewIdleGuard(ctx, wire.IdleTimeout)
+	defer idle.Stop()
+	cmd := exec.CommandContext(idle.Context(), "/usr/bin/ssh", args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
 	cmd.Stderr = io.Discard
 	in, err := cmd.StdinPipe()
@@ -52,6 +55,7 @@ func RunDetail(ctx context.Context, p Profile, original string, q wire.DetailReq
 		in.Close()
 		return zero, err
 	}
+	in, out = idle.Writer(in), idle.Reader(out)
 	if err := cmd.Start(); err != nil {
 		in.Close()
 		out.Close()
@@ -98,7 +102,13 @@ func RunDetail(ctx context.Context, p Profile, original string, q wire.DetailReq
 		out.Close()
 	}
 	waitErr := cmd.Wait()
+	if err := idle.Finish(); errors.Is(err, wire.ErrInactivity) {
+		return zero, err
+	}
 	if err != nil {
+		return zero, err
+	}
+	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
 	if waitErr != nil {

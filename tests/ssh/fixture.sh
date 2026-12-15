@@ -121,6 +121,83 @@ if /usr/bin/ssh -F /dev/null -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oHo
 fi
 test -z "$(ls -A /var/lib/dot/spool)"
 
+/fixture/ssh.test -test.v -test.run '^TestOpenSSHIdleFixture Prepare an
+# independent read-only credential, then explicitly close admission and
+# fence runtime/bootstrap logins. Never reopen this disposable authority.
+psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE dot_fixture_verify LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'disposable-verify-only';
+GRANT USAGE ON SCHEMA dot TO dot_fixture_verify;
+GRANT SELECT ON ALL TABLES IN SCHEMA dot TO dot_fixture_verify;
+SQL
+# Force the independent verifier to use password-authenticated TLS.
+{ printf 'hostssl postgres dot_fixture_verify 127.0.0.1/32 scram-sha-256\nhostnossl postgres dot_fixture_verify 127.0.0.1/32 reject\n'; cat /var/lib/postgresql/data/pg_hba.conf; } > /fixture/verify-hba
+install -m 0600 -o postgres /fixture/verify-hba /var/lib/postgresql/data/pg_hba.conf
+psql -X -U postgres -Atc 'SELECT pg_reload_conf()' | grep -qx t
+printf '%s' '{"version":"1","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","database_url":"postgresql://dot_fixture_verify:disposable-verify-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem","maintenance_evidence":"isolated-fixture-fence"}' > /etc/dot/offline-verify.json
+chmod 0600 /etc/dot/offline-verify.json
+rc=0
+/opt/dot/bin/dot verify --authority --format json > /fixture/verify-enabled.json || rc=$?
+test "$rc" = 3
+grep -F '"status":"DENIED_OR_UNAVAILABLE"' /fixture/verify-enabled.json
+sed -i 's/"enabled":true/"enabled":false/' /etc/dot/authority.json
+rc=0
+/opt/dot/bin/dot verify --authority --format json > /fixture/verify-unfenced.json || rc=$?
+test "$rc" = 3
+grep -F '"status":"MAINTENANCE_REQUIRED"' /fixture/verify-unfenced.json
+kill "$sshd_pid"
+wait "$sshd_pid" || true
+trap - EXIT
+psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+ALTER ROLE dot_fixture_login NOLOGIN;
+ALTER ROLE dot_fixture_bootstrap NOLOGIN;
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename IN ('dot_fixture_login','dot_fixture_bootstrap');
+SQL
+# Wait only for observation of drained connections, not retry a mutation.
+for i in $(seq 1 50); do
+  if test "$(psql -X -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")" = 0; then break; fi
+  sleep 0.1
+done
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")" = 0
+rc=0
+runuser -u dotfixture -- /opt/dot/bin/dot verify --authority --format json || rc=$?
+test "$rc" = 3
+# A still-running ordinary SQL connection is not accepted as offline.
+psql -X -U postgres -c 'SELECT pg_sleep(30)' >/fixture/active-session.log 2>&1 &
+active=$!
+for i in $(seq 1 50); do
+  if test "$(psql -X -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND query='SELECT pg_sleep(30)'")" = 1; then break; fi
+  sleep 0.1
+done
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND query='SELECT pg_sleep(30)'")" = 1
+rc=0
+/opt/dot/bin/dot verify --authority --format json > /fixture/verify-active.json || rc=$?
+test "$rc" = 3
+grep -F '"status":"MAINTENANCE_REQUIRED"' /fixture/verify-active.json
+psql -X -U postgres -Atc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND query='SELECT pg_sleep(30)'"
+wait "$active" || true
+/opt/dot/bin/dot verify --authority --format json > /fixture/offline-healthy.json
+grep -F '"integrity":"VERIFIED"' /fixture/offline-healthy.json
+grep -F '"continuity_verified":false' /fixture/offline-healthy.json
+grep -F '"external_fencing_verified":false' /fixture/offline-healthy.json
+# Corrupt one historical content blob without changing its declared length.
+# Only this disposable test operator may rewrite history; verifier must fail
+# without modifying/repairing it or producing success.
+psql -X -U postgres -v ON_ERROR_STOP=1 -c "UPDATE dot.contents SET bytes=decode('00ff030a','hex') WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff020a','hex')"
+rc=0
+/opt/dot/bin/dot verify --authority --format json > /fixture/offline-corrupt.json || rc=$?
+test "$rc" = 6
+grep -F '"status":"INTEGRITY_ERROR"' /fixture/offline-corrupt.json
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff030a','hex')")" = 1
+psql -X -U postgres -v ON_ERROR_STOP=1 -c "UPDATE dot.contents SET bytes=decode('00ff020a','hex') WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff030a','hex')"
+/opt/dot/bin/dot verify --authority --format jsonl > /fixture/offline-restored.jsonl
+grep -F '"type":"complete"' /fixture/offline-restored.jsonl
+grep -F '"integrity":"VERIFIED"' /fixture/offline-restored.jsonl
+rm /etc/dot/offline-verify.json
+echo 'OFFLINE_VERIFY_CLI_FIXTURE complete'
+ | tee /fixture/idle.log
+grep -F -- '--- PASS: TestOpenSSHIdleFixture' /fixture/idle.log
+echo 'IDLE_SSH_FIXTURE complete'
+
 # Offline verification is a separate local operator operation. Prepare an
 # independent read-only credential, then explicitly close admission and
 # fence runtime/bootstrap logins. Never reopen this disposable authority.

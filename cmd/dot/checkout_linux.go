@@ -134,6 +134,8 @@ func checkoutStatus(err error) (string, int) {
 		return "OK", 0
 	case errors.Is(err, store.ErrInvalidInput):
 		return "INVALID_INPUT", 2
+	case errors.Is(err, wire.ErrInactivity), errors.Is(err, context.DeadlineExceeded):
+		return "RETRYABLE_UNAVAILABLE", 8
 	case errors.Is(err, history.ErrLimit):
 		return "LIMIT_EXCEEDED", 8
 	case errors.Is(err, history.ErrIntegrity):

@@ -12,6 +12,7 @@ import (
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 // runServe is a private forced-command entry, not a public CLI operation.
@@ -39,6 +40,9 @@ func runServe(args []string) int {
 	cfg.ConnectTimeout = 10 * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
+	idle := wire.NewIdleGuard(ctx, wire.IdleTimeout)
+	defer idle.Stop()
+	ctx = idle.Context()
 	stop := context.AfterFunc(ctx, func() {
 		os.Stdin.Close()
 		os.Stdout.Close()
@@ -57,9 +61,12 @@ func runServe(args []string) int {
 		return 3
 	}
 	a := store.Authority{Conn: conn, Actor: store.Actor{Principal: principal}}
-	if err = a.ServeSession(ctx, os.Stdin, os.Stdout, id, hostconfig.SpoolPath, "v1:"+c.AuthorityID+":"+c.ActivationID+":"+c.HostKeySHA256); err != nil {
+	if err = a.ServeSession(ctx, idle.Reader(os.Stdin), idle.Writer(os.Stdout), id, hostconfig.SpoolPath, "v1:"+c.AuthorityID+":"+c.ActivationID+":"+c.HostKeySHA256); err != nil {
 		// Never print database/configuration errors or protected data.
 		fmt.Fprintln(os.Stderr, "INCOMPLETE")
+		return 5
+	}
+	if err := idle.Finish(); err != nil {
 		return 5
 	}
 	return 0
