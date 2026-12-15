@@ -1,0 +1,184 @@
+//go:build linux
+
+package workspace
+
+import (
+	"bytes"
+	"context"
+
+	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/wire"
+)
+
+type ObservedContent struct {
+	Length string `json:"length"`
+	Digest string `json:"sha256"`
+}
+
+type ObservedEntry struct {
+	Asset   string          `json:"asset_id"`
+	Version string          `json:"version_id"`
+	Content ObservedContent `json:"content"`
+}
+
+type ObservedChange struct {
+	Path      string           `json:"path"`
+	Operation string           `json:"operation"`
+	Old       *ObservedEntry   `json:"old"`
+	New       *ObservedContent `json:"new"`
+}
+
+type WorkspaceObservation struct {
+	GitRules     bool                  `json:"gitignore_not_applied,omitempty"`
+	Workspace    string                `json:"workspace_uuid"`
+	Repository   string                `json:"repository_id"`
+	Strand       string                `json:"strand_id"`
+	Authority    string                `json:"authority_binding"`
+	Principal    string                `json:"principal_id"`
+	Revision     string                `json:"base_revision_id"`
+	Sequence     string                `json:"base_sequence"`
+	Manifest     string                `json:"manifest_digest"`
+	Phase        string                `json:"local_state"`
+	Dirty        bool                  `json:"dirty"`
+	Changes      []ObservedChange      `json:"changes"`
+	Expansion    []string              `json:"ignore_expansion"`
+	PendingKey   *wire.RecoveryRequest `json:"pending_key,omitempty"`
+	PendingInput string                `json:"pending_input_digest,omitempty"`
+	Latest       *wire.RecoveryEnd     `json:"latest_disposition,omitempty"`
+}
+
+// ObserveWorkspace is a local-only read of the verified READY baseline and
+// one complete scan. It never allocates keys, publishes state or contacts
+// the authority. Until artifact readers are integrated, extra protected
+// artifacts and unfinished states are deliberately rejected.
+func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, path string) (WorkspaceObservation, error) {
+	var zero WorkspaceObservation
+	reg, err := LockRecords(regPath, regID, false)
+	if err != nil {
+		return zero, err
+	}
+	defer reg.Close()
+	r, _, err := loadRegistry(reg)
+	if err != nil {
+		return zero, err
+	}
+	slots, err := registrySlots(reg, r)
+	if err != nil {
+		return zero, err
+	}
+	defer slots.Close()
+	for _, e := range r.Entries {
+		if e.RootPath != path {
+			continue
+		}
+		id, err := ObserveRoot(path)
+		if err != nil || rootRecord(id) != e.Root {
+			return zero, ErrUnsafe
+		}
+		live, err := OpenRoot(path, id)
+		if err != nil {
+			return zero, err
+		}
+		defer live.Close()
+		slot, err := openChild(slots, e.Workspace)
+		if err != nil {
+			return zero, err
+		}
+		defer slot.Close()
+		if e.Slot == nil || rootRecord(slot.id) != *e.Slot {
+			return zero, ErrUnsafe
+		}
+		d, err := LockRecords(slot.path, slot.id, false)
+		if err != nil {
+			return zero, err
+		}
+		defer d.Close()
+		raw, err := d.ReadRecord()
+		if err != nil {
+			return zero, err
+		}
+		s, err := decodeState(raw)
+		if err != nil || (s.Phase != "READY" && s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") || s.Base == nil || s.Root != e.Root ||
+			s.RootPath != e.RootPath || s.Workspace != e.Workspace || s.RetiredPackage != nil ||
+			s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
+			return zero, ErrUnsafe
+		}
+		base, err := readBase(ctx, d, s)
+		if err != nil {
+			return zero, err
+		}
+		var pending *pendingView
+		if s.Pending != nil {
+			pending, err = loadPending(ctx, d, s, false)
+			if err != nil {
+				return zero, err
+			}
+		} else if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
+			return zero, err
+		}
+		scan, err := scanSelectedBase(ctx, live, base, s)
+		if err != nil {
+			return zero, err
+		}
+		out := WorkspaceObservation{
+			GitRules:  scan.GitRules,
+			Workspace: s.Workspace, Repository: s.Repository, Strand: s.Strand, Authority: s.Authority,
+			Principal: s.Principal, Revision: s.Base.Revision, Sequence: s.Base.Sequence,
+			Manifest: s.Base.ManifestDigest, Phase: s.Phase, Dirty: len(scan.Changes) != 0,
+			Changes: []ObservedChange{}, Expansion: append([]string{}, scan.Expansion...),
+		}
+		if pending != nil {
+			q := recoveryQuery(*pending, "result")
+			out.PendingKey, out.PendingInput = &q, pending.Record.Input
+		}
+		if s.LatestCommit != nil {
+			e := s.LatestCommit.End
+			out.Latest = &e
+		}
+		if s.Finalization != nil {
+			e := s.Finalization.Observation.End
+			out.Latest = &e
+			out.Phase = "FINALIZATION_REQUIRED"
+		}
+		for _, change := range scan.Changes {
+			item := ObservedChange{Path: change.Path}
+			old, existed := base[change.Path]
+			newBytes, present := scan.Files[change.Path]
+			switch change.Operation {
+			case 1:
+				item.Operation = "ADD"
+				if existed || !present {
+					return zero, history.ErrIntegrity
+				}
+			case 2:
+				item.Operation = "MODIFY"
+				if !existed || !present {
+					return zero, history.ErrIntegrity
+				}
+			case 3:
+				item.Operation = "DELETE"
+				if !existed || present {
+					return zero, history.ErrIntegrity
+				}
+			default:
+				return zero, history.ErrIntegrity
+			}
+			if existed {
+				item.Old = &ObservedEntry{
+					Asset: uuidText(old.Entry.Asset), Version: uuidText(old.Entry.Version),
+					Content: ObservedContent{Length: decimalText(old.Entry.Content.Length), Digest: digestText(old.Bytes)},
+				}
+			}
+			if present {
+				item.New = &ObservedContent{Length: decimalText(uint64(len(newBytes))), Digest: digestText(newBytes)}
+			}
+			out.Changes = append(out.Changes, item)
+		}
+		again, err := d.ReadRecord()
+		if err != nil || !bytes.Equal(again, raw) {
+			return zero, ErrUnsafe
+		}
+		return out, nil
+	}
+	return zero, ErrUnsafe
+}

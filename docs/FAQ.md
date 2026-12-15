@@ -39,3 +39,23 @@ The approved V0.9 initial CLI scope uses a complete managed Strand workspace and
 ## Does the `dot` command conflict with Graphviz?
 
 Yes, Graphviz also provides an executable named `dot`. The intended product CLI remains `dot`. Installation must avoid silently replacing an existing executable; a dedicated install directory, controlled runtime PATH or explicit executable path can distinguish the programs. DD will specify detection and deployment guidance. No released executable exists yet.
+
+## How do I import a Git working directory?
+
+Before `dot init`, review all Git exclusions, including nested `.gitignore` files and local excludes. Dot reads only the root `.dotignore`. Translate the patterns explicitly. For example, put these rules on separate lines in that file and adjust them for your project.
+
+```text
+**/.git/
+**/.git
+**/.env
+**/*.key
+**/*.tmp
+```
+
+The first two rules cover Git metadata directories and worktree pointer files at any depth. A bare `*.tmp` matches only the root. Git negation and bracket expressions are unsupported. Existing tracked files remain tracked.
+
+`init`, `freeze` and ordinary `commit` stop with exit 2 and `GIT_IMPORT_REVIEW_REQUIRED` if new Git metadata would enter the scan, or if a new `.gitignore` is encountered without a root `.dotignore`. Creating a rule file cannot prove that every exclusion was migrated. Check `dot status` for unexpected additions and `dot diff` for byte sizes and SHA-256 digests before submitting. Use a clean export if in doubt.
+
+## What does commit submit after freeze?
+
+A plain `dot commit -m MESSAGE` scans the entire workspace again and submits all effective changes directly to the authority, including new files and deletions. There is no separate push. For a reviewed submission, use `dot freeze --format json`. The independent reviewer verifies the frozen assets and computes the full `input_digest` with the exact message and optional context as specified in [DD-02 §6](dd/DD-02-cli-and-ssh.md#6-frozen-input-binding-v2-independent-freeze). Retain the key, authority binding, base and approved digest. Pass that digest to `dot commit -m MESSAGE --expect INPUT_DIGEST`. Supplying the asset digest alone fails. Later edits stay local.

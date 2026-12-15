@@ -1,0 +1,208 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/hostconfig"
+	"github.com/yintaitech/dot/internal/sshtransport"
+	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
+)
+
+type catalogOptions struct {
+	Command, Remote, Format string
+	Query                   wire.CatalogRequest
+}
+
+func parseCatalogArgs(args []string) (catalogOptions, error) {
+	o := catalogOptions{Format: "human"}
+	seen := map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if o.Command == "" {
+			switch a {
+			case "strand", "admin":
+				if i+1 >= len(args) {
+					return o, store.ErrInvalidInput
+				}
+				i++
+				o.Command = a + " " + args[i]
+				o.Query.Operation = a + "_" + args[i]
+				continue
+			case "verify":
+				o.Command, o.Query.Operation = a, a
+				continue
+			}
+		}
+		if seen[a] || i+1 >= len(args) || args[i+1] == "" {
+			return o, store.ErrInvalidInput
+		}
+		seen[a] = true
+		i++
+		v := args[i]
+		switch a {
+		case "--remote":
+			o.Remote = v
+		case "--format":
+			o.Format = v
+		case "--repository":
+			o.Query.RepositoryID = v
+		case "--strand":
+			o.Query.StrandID = v
+		case "--name":
+			o.Query.Name = v
+		case "--principal":
+			o.Query.PrincipalID = v
+		case "--role":
+			o.Query.Role = v
+		default:
+			return o, store.ErrInvalidInput
+		}
+	}
+	if o.Format != "human" && o.Format != "json" && o.Format != "jsonl" {
+		return o, store.ErrInvalidInput
+	}
+	q := o.Query
+	q.AuthorityID, q.ActivationID = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	if wire.WriteCatalogRequest(io.Discard, q) != nil {
+		return o, store.ErrInvalidInput
+	}
+	return o, nil
+}
+
+func catalogMutation(q wire.CatalogRequest) bool {
+	return q.Operation == "strand_create" || q.Operation == "admin_grant" || q.Operation == "admin_revoke"
+}
+
+func catalogFailure(w io.Writer, o catalogOptions, err error, contacted bool) int {
+	status, code := checkoutStatus(err)
+	switch {
+	case errors.Is(err, wire.ErrLogDenied), errors.Is(err, sshtransport.ErrAuthority):
+		status, code = "DENIED_OR_UNAVAILABLE", 3
+	case errors.Is(err, wire.ErrLogIntegrity):
+		status, code = "INTEGRITY_ERROR", 6
+	case errors.Is(err, wire.ErrLogLimit):
+		status, code = "LIMIT_EXCEEDED", 8
+	case contacted && catalogMutation(o.Query):
+		// A lost completion is not a negative acknowledgment. Never
+		// automatically repeat catalog creation or grant mutation.
+		status, code = "INCOMPLETE", 5
+	case errors.Is(err, wire.ErrProtocol):
+		status, code = "INTEGRITY_ERROR", 6
+	}
+	if o.Format == "human" {
+		fmt.Fprintln(w, status)
+	} else {
+		env := map[string]any{"schema": "dot-cli/1", "command": o.Command, "status": status}
+		if o.Format == "jsonl" {
+			env["type"] = "error"
+		}
+		json.NewEncoder(w).Encode(env)
+	}
+	return code
+}
+
+func writeCatalogOutput(w io.Writer, o catalogOptions, original string, r wire.CatalogResult) error {
+	env := map[string]any{"schema": "dot-cli/1", "command": o.Command, "authority_binding": original,
+		"item_count": strconv.Itoa(len(r.Strands) + len(r.Grants)), "scope": map[string]string{"repository_id": r.Query.RepositoryID, "strand_id": r.Query.StrandID}}
+	if r.Pin != nil {
+		env["revision_id"], env["sequence"] = r.Pin.RevisionID, r.Pin.Sequence
+	}
+	switch o.Format {
+	case "json":
+		env["status"], env["data"] = "OK", r
+		raw, err := json.Marshal(env)
+		if err != nil {
+			return err
+		}
+		if len(raw)+1 > maxLogJSON {
+			return history.ErrLimit
+		}
+		raw = append(raw, '\n')
+		n, err := w.Write(raw)
+		if err == nil && n != len(raw) {
+			return io.ErrShortWrite
+		}
+		return err
+	case "jsonl":
+		env["type"] = "begin"
+		enc := json.NewEncoder(w)
+		if err := enc.Encode(env); err != nil {
+			return err
+		}
+		for _, s := range r.Strands {
+			if err := enc.Encode(map[string]any{"type": "item", "kind": "strand", "data": s}); err != nil {
+				return err
+			}
+		}
+		for _, g := range r.Grants {
+			if err := enc.Encode(map[string]any{"type": "item", "kind": "grant", "data": g}); err != nil {
+				return err
+			}
+		}
+		env["type"], env["status"] = "complete", "OK"
+		return enc.Encode(env)
+	case "human":
+		last := ""
+		for _, s := range r.Strands {
+			if s.RepositoryID != last {
+				if _, err := fmt.Fprintf(w, "%s %s\n", s.RepositoryID, strconv.Quote(s.RepositoryName)); err != nil {
+					return err
+				}
+				last = s.RepositoryID
+			}
+			if _, err := fmt.Fprintf(w, "  %s %s %s sequence %s %s\n", s.StrandID, strconv.Quote(s.Name), s.RevisionID, s.Sequence, s.Role); err != nil {
+				return err
+			}
+		}
+		for _, g := range r.Grants {
+			if _, err := fmt.Fprintf(w, "%s %s %s\n", g.PrincipalID, g.Role, g.Source); err != nil {
+				return err
+			}
+		}
+		if r.Pin != nil {
+			_, err := fmt.Fprintf(w, "OK %s sequence %s\n", r.Pin.RevisionID, r.Pin.Sequence)
+			return err
+		}
+		_, err := fmt.Fprintln(w, "OK")
+		return err
+	default:
+		return store.ErrInvalidInput
+	}
+}
+
+func runCatalog(args []string) int {
+	o, err := parseCatalogArgs(args)
+	if err != nil {
+		return catalogFailure(os.Stdout, o, err, false)
+	}
+	p, stage, err := hostconfig.LoadCatalogClient(o.Remote)
+	if err != nil {
+		return catalogFailure(os.Stdout, o, err, false)
+	}
+	original, err := p.Binding()
+	if err != nil {
+		return catalogFailure(os.Stdout, o, err, false)
+	}
+	o.Query.AuthorityID, o.Query.ActivationID = p.AuthorityID, p.ActivationID
+	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
+	defer cancel()
+	r, err := sshtransport.RunCatalog(ctx, p, original, o.Query, stage)
+	if err != nil {
+		return catalogFailure(os.Stdout, o, err, true)
+	}
+	if err := writeCatalogOutput(os.Stdout, o, original, r); err != nil {
+		return catalogFailure(os.Stdout, o, err, true)
+	}
+	return 0
+}

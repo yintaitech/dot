@@ -1,4 +1,4 @@
-// E0 executable scaffold. No authority or workspace operation is implemented.
+// E3 candidate: initial Checkout uses a trusted-editor host configuration.
 package main
 
 import (
@@ -7,14 +7,146 @@ import (
 )
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "serve" {
+		os.Exit(runServe(os.Args[2:]))
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Println("dot 0.0.0-e0")
+		fmt.Println("dot 0.0.0-e3")
 		return
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E0 foundation (no authority operations implemented)")
+	if len(os.Args) == 2 && os.Args[1] == "--help" ||
+		len(os.Args) == 3 && os.Args[2] == "--help" && commandRoute(os.Args[1:2]) != "" {
+		fmt.Print(cliHelp)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "UNSUPPORTED: E0 scaffold; no authority operations")
+	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
+		os.Exit(runOfflineVerify(os.Args[1:]))
+	}
+	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
+		os.Exit(runRepositoryCreate(os.Args[1:]))
+	}
+	args := os.Args[1:]
+	switch commandRoute(args) {
+	case "catalog":
+		os.Exit(runCatalog(args))
+	case "log":
+		os.Exit(runLog(args))
+	case "commit":
+		os.Exit(runCommit(args))
+	case "recovery":
+		os.Exit(runRecovery(args))
+	case "freeze":
+		os.Exit(runFreeze(args))
+	case "detail":
+		os.Exit(runDetail(args))
+	case "observe":
+		os.Exit(runObserve(args))
+	case "checkout":
+		os.Exit(runCheckout(args))
+	}
+	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	os.Exit(2)
 }
+
+// Only options with a value can precede the public command. Consume their
+// values, even when a path, name or profile is itself a command word.
+// Individual command parsers remain responsible for the exact grammar.
+func valueOption(s string) bool {
+	switch s {
+	case "--asset", "--asset-version", "--authority", "--context", "--expect", "--format", "--from", "--from-version", "--limit", "--message", "--name", "--output", "--owner", "--path", "--principal", "--remote", "--repository", "--request", "--revision", "--role", "--strand", "--to", "--to-version", "--transaction", "--workspace", "-m":
+		return true
+	}
+	return false
+}
+
+func hasOption(args []string, names ...string) bool {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		for _, name := range names {
+			if a == name {
+				return true
+			}
+		}
+		if valueOption(a) {
+			i++
+		}
+	}
+	return false
+}
+
+func commandRoute(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if valueOption(a) {
+			i++
+			continue
+		}
+		switch a {
+		case "strand", "admin", "verify":
+			return "catalog"
+		case "log":
+			return "log"
+		case "commit":
+			return "commit"
+		case "result", "resolve":
+			if hasOption(args, "--pending") {
+				return "commit"
+			}
+			return "recovery"
+		case "freeze":
+			return "freeze"
+		case "show":
+			return "detail"
+		case "diff":
+			if historicalDiffArgs(args) {
+				return "detail"
+			}
+			return "observe"
+		case "status":
+			return "observe"
+		case "checkout", "init", "update":
+			return "checkout"
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
+const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
+
+Working directory
+  init REMOTE:REPOSITORY/STRAND [DIR]      Register files against an empty Strand.
+  checkout REMOTE:REPOSITORY/STRAND [DIR]  Download a snapshot. Default is the current directory.
+  checkout --revision ID                  Switch a clean workspace to an exact revision.
+  update                                  Advance a clean workspace to remote HEAD without merging.
+  status                                  Show base, pending requests and changed paths.
+  diff                                    Compare local sizes and SHA-256 digests with the base.
+
+History
+  log [--revision ID] [--limit N]          Read accepted history from remote HEAD or an exact revision.
+  show --revision ID [--path PATH]         Inspect a revision or file. Use --output FILE for bytes.
+  show --asset ID | --asset-version ID | --transaction ID
+  diff --from ID --to ID                   Compare two revisions.
+  diff --from-version ID --to-version ID   Compare two asset versions.
+  Use the current workspace or --workspace DIR. Outside a workspace, supply both
+  --repository ID and --strand ID. Select a trusted profile with --remote PROFILE.
+
+Commit and review
+  commit -m MESSAGE [--context TEXT]       Rescan and submit all additions, edits and deletions
+                                          directly to the authority, replacing any prior freeze.
+  freeze --format json                    Freeze assets for independent review without submitting.
+  commit -m MESSAGE [--context TEXT] --expect INPUT_DIGEST
+      Submit only the reviewed bytes. The reviewer computes input_digest from
+      the frozen asset_digest and exact message/context (DD-02 §6). Passing
+      asset_digest itself fails. Changing the message requires new approval.
+  result --pending                        Check the original request and reconcile a verified result.
+  resolve --pending                       Permanently reject a missing request. Check result first.
+
+Git imports
+  Only the root .dotignore controls exclusions. Translate .gitignore rules and
+  exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
+  Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
+
+Other commands: strand, verify, admin. Use --version to print the build version.
+`

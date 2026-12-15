@@ -22,8 +22,9 @@ type LogEntry struct {
 	Sequence, BaseSequence                                    uint64
 }
 type LogResult struct {
-	Pin     Pin
-	Entries []LogEntry
+	Pin      Pin
+	Entries  []LogEntry
+	Messages []string
 }
 
 // All exact selectors are internal; caller owns admission/authorization.
@@ -206,8 +207,12 @@ func (r Reader) DiffVersions(ctx context.Context, s history.Scope, from, to hist
 
 // Log returns only compact identities, not arbitrary user metadata.
 // nil limit means the complete prefix; caller validates CLI syntax separately.
-func (r Reader) Log(ctx context.Context, s history.Scope, p Pin, limit *uint64) (LogResult, error) {
+func (r Reader) Log(ctx context.Context, s history.Scope, p Pin, limit *uint64, includeMessage ...bool) (LogResult, error) {
 	var out LogResult
+	if len(includeMessage) > 1 {
+		return out, ErrInvalidInput
+	}
+	messages := len(includeMessage) == 1 && includeMessage[0]
 	if limit != nil && (*limit == 0 || *limit > history.MaxRevisions) {
 		return out, history.ErrLimit
 	}
@@ -244,6 +249,42 @@ func (r Reader) Log(ctx context.Context, s history.Scope, p Pin, limit *uint64) 
 		}
 		if uint64(len(out.Entries)) != n {
 			return corrupt("log count")
+		}
+		rows.Close()
+		// Message projection is derived only from already validated
+		// immutable revision headers in the same read snapshot. Bound
+		// aggregate bytes before staging the human representation.
+		if messages {
+			out.Messages = make([]string, 0, n)
+			var total uint64
+			for i := uint64(0); i < n; {
+				batch := min(uint64(128), n-i)
+				hi := p.Sequence - i
+				lo := hi - batch + 1
+				revs, err := revisions(ctx, tx, s, lo, hi)
+				if err != nil {
+					return err
+				}
+				for j := len(revs) - 1; j >= 0; j-- {
+					rv := revs[j]
+					entry := out.Entries[len(out.Messages)]
+					if rv.ID != entry.RevisionID || rv.Transaction == nil || rv.Transaction.ID != entry.TransactionID {
+						return corrupt("log message association")
+					}
+					d := decoder{b: rv.Transaction.Metadata}
+					d.tag("DOT-COMMIT-METADATA-V1")
+					msg := d.field(4096)
+					if d.err != nil || len(msg) == 0 {
+						return corrupt("log message")
+					}
+					total += uint64(len(msg))
+					if total > 512*1024*1024 {
+						return history.ErrLimit
+					}
+					out.Messages = append(out.Messages, string(msg))
+				}
+				i += batch
+			}
 		}
 		return nil
 	})
