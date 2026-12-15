@@ -589,6 +589,13 @@ func resumeInitialCheckout(ctx context.Context, d *RecordDir, live *Root, limit 
 	}
 	expected := []string{"intent"}
 	if journal != nil {
+		// Recheck the full selected on-disk chain once before READY, not
+		// merely the in-memory identities. This remains linear overall.
+		confirmed, _, err := openCheckoutLog(stage, s.Transition.Digest, journal.count, journal.digest(), false)
+		if err != nil {
+			return false, err
+		}
+		confirmed.close()
 		expected = []string{checkoutLogName, "intent"}
 	}
 	names, err := stage.List(".", len(expected))

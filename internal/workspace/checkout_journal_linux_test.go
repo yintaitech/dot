@@ -230,3 +230,100 @@ func TestCheckoutLegacyInlineProgress(t *testing.T) {
 		t.Fatal(s, err)
 	}
 }
+
+// Crash after the READY rename, before cleanup. Retrying cleanup must
+// validate the still-present journal, and also support the exact prefix of
+// cleanup where that journal has already been durably removed.
+func TestCheckoutIncrementalJournalReadyCleanup(t *testing.T) {
+	for _, mode := range []string{"retained", "already-removed", "corrupt"} {
+		t.Run(mode, func(t *testing.T) {
+			h, q, live, snapshot := checkoutHostFixture(t)
+			ctx := context.Background()
+			fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+				return snapshot, nil
+			}
+			if _, err := checkoutInitial(ctx, h, q, fetch, 1); !errors.Is(err, ErrUnsafe) {
+				t.Fatal(err)
+			}
+			d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			renames := 0
+			d.replaceStep = func(name string, action func() error) error {
+				if err := action(); err != nil {
+					return err
+				}
+				if name == "rename" {
+					renames++
+					if renames == 2 {
+						return errors.New("interrupt after READY rename")
+					}
+				}
+				return nil
+			}
+			if done, err := resumeInitialCheckout(ctx, d, live, -1); err == nil || done {
+				t.Fatal("expected pre-cleanup interruption", done, err)
+			}
+			d.Close()
+			d, err = openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			s, err := loadSelectedState(d)
+			if err != nil || s.Phase != "READY" || s.Cleanup == nil || s.Cleanup.Progress == nil || s.Base.Revision != q.Revision {
+				t.Fatal(s, err)
+			}
+			stage, err := openChild(d.root, "checkout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "already-removed":
+				raw, e := d.ReadRecord()
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = d.syncSelectedRecord(raw); e != nil {
+					t.Fatal(e)
+				}
+				if e = removeProtected(stage, checkoutLogName, 0); e != nil {
+					t.Fatal(e)
+				}
+			case "corrupt":
+				path := filepath.Join(stage.path, checkoutLogName)
+				raw, e := os.ReadFile(path)
+				if e != nil {
+					t.Fatal(e)
+				}
+				raw[9] ^= 1
+				if e = os.WriteFile(path, raw, 0600); e != nil {
+					t.Fatal(e)
+				}
+			}
+			stage.Close()
+			err = finishUpdateCleanup(ctx, d, s)
+			if mode == "corrupt" {
+				if err == nil {
+					t.Fatal("corrupt cleanup journal discarded")
+				}
+				s, e := loadSelectedState(d)
+				if e != nil || s.Cleanup == nil {
+					t.Fatal(s, e)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err = loadSelectedState(d)
+			if err != nil || s.Cleanup != nil || s.Base.Revision != q.Revision {
+				t.Fatal(s, err)
+			}
+			if err := absentUpdatePath(d.root, "checkout"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

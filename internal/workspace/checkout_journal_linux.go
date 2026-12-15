@@ -189,6 +189,11 @@ func (j *checkoutJournal) appendDir(i uint64, dir diskRoot) error {
 	if err := j.f.Sync(); err != nil {
 		return err
 	}
+	// Confirm the exact bytes for the action before selecting its cursor.
+	var selected [checkoutLogEntryBytes]byte
+	if _, err := j.f.ReadAt(selected[:], int64(i)*checkoutLogEntryBytes); err != nil || selected != rec {
+		return ErrUnsafe
+	}
 	after, err := stat(int(j.f.Fd()))
 	if err != nil || after.Dev != st.Dev || after.Ino != st.Ino || after.Mode != st.Mode || after.Nlink != 1 || after.Size != int64(i+1)*checkoutLogEntryBytes || j.stage.checkPath(checkoutLogName, after) != nil {
 		return ErrUnsafe
