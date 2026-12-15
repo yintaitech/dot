@@ -15,11 +15,11 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E3 engineering candidate: checkout (trusted-editor initial checkout only)")
+		fmt.Println("Dot E3 engineering candidate: checkout / init (trusted-editor workspace candidate)")
 		return
 	}
 	for _, arg := range os.Args[1:] {
-		if arg == "checkout" {
+		if arg == "checkout" || arg == "init" {
 			os.Exit(runCheckout(os.Args[1:]))
 		}
 	}

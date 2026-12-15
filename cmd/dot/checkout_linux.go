@@ -11,28 +11,39 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
+	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
 	"github.com/yintaitech/dot/internal/workspace"
 )
 
 type checkoutOptions struct {
-	Selection workspace.CheckoutSelection
-	Remote    string
-	Format    string
+	Selection  workspace.CheckoutSelection
+	Remote     string
+	Format     string
+	Command    string
+	Repository string
+	Strand     string
+	Implicit   bool
 }
 
 func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 	o := checkoutOptions{Format: "human"}
 	seen := map[string]bool{}
-	command := false
+	var positional []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if arg == "checkout" && !command {
-			command = true
+		if o.Command == "" && (arg == "checkout" || arg == "init") {
+			o.Command = arg
+			continue
+		}
+		if !strings.HasPrefix(arg, "-") && o.Command != "" {
+			positional = append(positional, arg)
 			continue
 		}
 		switch arg {
@@ -40,7 +51,7 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 		default:
 			return o, store.ErrInvalidInput
 		}
-		if seen[arg] || i+1 == len(args) || args[i+1] == "" {
+		if seen[arg] || i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "--") {
 			return o, store.ErrInvalidInput
 		}
 		seen[arg] = true
@@ -61,8 +72,29 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 			o.Format = value
 		}
 	}
-	if !command || !seen["--repository"] || !seen["--strand"] || !seen["--workspace"] ||
-		(o.Format != "human" && o.Format != "json" && o.Format != "jsonl") {
+	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl") ||
+		(o.Command == "init" && seen["--revision"]) || len(positional) > 2 ||
+		seen["--repository"] != seen["--strand"] {
+		return o, store.ErrInvalidInput
+	}
+	if len(positional) > 0 {
+		if seen["--repository"] || seen["--remote"] {
+			return o, store.ErrInvalidInput
+		}
+		remote, path, ok := strings.Cut(positional[0], ":")
+		repo, strand, ok2 := strings.Cut(path, "/")
+		if !ok || !ok2 || remote == "" || !wire.ValidLocatorLabel(repo) || !wire.ValidLocatorLabel(strand) {
+			return o, store.ErrInvalidInput
+		}
+		o.Remote, o.Repository, o.Strand = remote, repo, strand
+		if len(positional) == 2 {
+			if seen["--workspace"] || positional[1] == "" {
+				return o, store.ErrInvalidInput
+			}
+			o.Selection.Root = positional[1]
+		}
+	}
+	if o.Command == "init" && o.Repository == "" && !seen["--repository"] {
 		return o, store.ErrInvalidInput
 	}
 	for _, id := range []string{o.Selection.Repository, o.Selection.Strand, o.Selection.Revision} {
@@ -74,9 +106,22 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 			return o, store.ErrInvalidInput
 		}
 	}
-	if !filepath.IsAbs(o.Selection.Root) || filepath.Clean(o.Selection.Root) != o.Selection.Root || o.Selection.Root == "/" {
+	o.Implicit = o.Selection.Root == ""
+	for _, component := range strings.Split(o.Selection.Root, "/") {
+		if component == ".." {
+			return o, store.ErrInvalidInput
+		}
+	}
+	// Getwd may consult PWD. Verify the resulting absolute directory
+	// through the protected no-symlink resolver before using it.
+	if o.Implicit {
+		o.Selection.Root = "."
+	}
+	root, err := filepath.Abs(o.Selection.Root)
+	if err != nil || root == "/" || strings.ContainsRune(root, 0) {
 		return o, store.ErrInvalidInput
 	}
+	o.Selection.Root = root
 	return o, nil
 }
 
@@ -100,11 +145,15 @@ func checkoutStatus(err error) (string, int) {
 }
 
 func writeCheckoutResult(w io.Writer, format string, r workspace.CheckoutResult, err error) int {
+	return writeWorkspaceResult(w, "checkout", format, r, err)
+}
+
+func writeWorkspaceResult(w io.Writer, command, format string, r workspace.CheckoutResult, err error) int {
 	status, code := checkoutStatus(err)
 	if format == "human" {
 		var e error
 		if err == nil {
-			_, e = fmt.Fprintf(w, "OK checkout %s sequence %d (%d assets)\n", r.Revision, r.Sequence, r.Count)
+			_, e = fmt.Fprintf(w, "OK %s %s sequence %d (%d assets)\n", command, r.Revision, r.Sequence, r.Count)
 		} else {
 			_, e = fmt.Fprintln(w, status)
 		}
@@ -113,7 +162,7 @@ func writeCheckoutResult(w io.Writer, format string, r workspace.CheckoutResult,
 		}
 		return code
 	}
-	envelope := map[string]any{"schema": "dot-cli/1", "command": "checkout", "status": status}
+	envelope := map[string]any{"schema": "dot-cli/1", "command": command, "status": status}
 	if err == nil {
 		envelope["scope"] = map[string]string{"repository_id": r.Repository, "strand_id": r.Strand}
 		envelope["local_state"] = "READY"
@@ -132,15 +181,53 @@ func writeCheckoutResult(w io.Writer, format string, r workspace.CheckoutResult,
 
 func runCheckout(args []string) int {
 	o, err := parseCheckoutArgs(args)
+	command := o.Command
+	if command == "" {
+		command = "checkout"
+	}
+	fail := func(err error) int {
+		return writeWorkspaceResult(os.Stdout, command, o.Format, workspace.CheckoutResult{}, err)
+	}
 	if err != nil {
-		return writeCheckoutResult(os.Stdout, o.Format, workspace.CheckoutResult{}, err)
+		return fail(err)
+	}
+	if o.Command == "checkout" && (o.Implicit || o.Selection.Repository == "" && o.Repository == "") {
+		selection, profile, found, err := hostconfig.LocateRegisteredWorkspace(o.Selection.Root, o.Implicit)
+		if err != nil {
+			return fail(err)
+		}
+		if found {
+			o.Selection.Root = selection.Root
+			if o.Repository == "" && o.Selection.Repository == "" {
+				o.Selection.Repository, o.Selection.Strand = selection.Repository, selection.Strand
+			}
+			if o.Remote == "" {
+				o.Remote = profile
+			}
+		}
+	}
+	if o.Selection.Repository == "" && o.Repository == "" {
+		return fail(store.ErrInvalidInput)
 	}
 	h, err := hostconfig.LoadCheckoutClient(o.Remote, o.Selection.Root)
 	if err != nil {
-		return writeCheckoutResult(os.Stdout, o.Format, workspace.CheckoutResult{}, err)
+		return fail(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
-	r, err := workspace.CheckoutInitial(ctx, h, o.Selection)
-	return writeCheckoutResult(os.Stdout, o.Format, r, err)
+	if o.Repository != "" {
+		q := wire.ScopeRequest{AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, Repository: o.Repository, Strand: o.Strand}
+		s, err := sshtransport.ResolveScope(ctx, h.Profile, q, h.StageDir)
+		if err != nil {
+			return fail(store.ErrUnavailable)
+		}
+		o.Selection.Repository, o.Selection.Strand = s.RepositoryID, s.StrandID
+	}
+	var r workspace.CheckoutResult
+	if o.Command == "init" {
+		r, err = workspace.InitExisting(ctx, h, o.Selection)
+	} else {
+		r, err = workspace.CheckoutInitial(ctx, h, o.Selection)
+	}
+	return writeWorkspaceResult(os.Stdout, command, o.Format, r, err)
 }

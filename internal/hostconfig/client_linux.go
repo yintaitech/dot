@@ -209,7 +209,8 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 	if alias == "" {
 		alias = c.DefaultProfile
 	}
-	if !profileName(alias) || !clientPath(root) || filepath.Dir(root) != c.WorkspaceParent {
+	alias, err = selectClientProfile(alias)
+	if err != nil || !clientPath(root) || filepath.Dir(root) != c.WorkspaceParent {
 		return zero, ErrConfig
 	}
 	for _, path := range []string{c.Registry, c.Stage, c.WorkspaceParent} {
@@ -253,4 +254,68 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage,
 		WorkspaceParent: c.WorkspaceParent, WorkspaceParentID: parentID, ProfileName: alias, Profile: p,
 	}, nil
+}
+
+func LocateRegisteredWorkspace(path string, implicit bool) (workspace.CheckoutSelection, string, bool, error) {
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return workspace.CheckoutSelection{}, "", false, ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
+		return workspace.CheckoutSelection{}, "", false, ErrConfig
+	}
+	return workspace.LocateRegisteredWorkspace(c.Registry, c.RegistryID, path, implicit)
+}
+
+// A user@host locator is a selector of one already trusted profile,
+// never an endpoint constructed from untrusted command-line text.
+func selectClientProfile(selector string) (string, error) {
+	if profileName(selector) {
+		return selector, nil
+	}
+	user, host, ok := strings.Cut(selector, "@")
+	if !ok || user == "" || host == "" || strings.ContainsAny(host, "@/:") {
+		return "", ErrConfig
+	}
+	dir, err := openRootDir("/etc/dot/profiles")
+	if err != nil {
+		return "", ErrConfig
+	}
+	defer unix.Close(dir)
+	fd, err := unix.Openat(dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", ErrConfig
+	}
+	f := os.NewFile(uintptr(fd), "profiles")
+	defer f.Close()
+	names, err := f.Readdirnames(257)
+	if err != nil && err != io.EOF || len(names) > 256 {
+		return "", ErrConfig
+	}
+	match := ""
+	for _, name := range names {
+		alias, ok := strings.CutSuffix(name, ".json")
+		if !ok || !profileName(alias) {
+			continue
+		}
+		raw, err := readClientFile("/etc/dot/profiles", name)
+		if err != nil {
+			return "", err
+		}
+		p, err := parseClientProfile(raw)
+		if err != nil {
+			return "", err
+		}
+		if p.User == user && p.Host == host {
+			if match != "" {
+				return "", ErrConfig
+			}
+			match = alias
+		}
+	}
+	if match == "" {
+		return "", ErrConfig
+	}
+	return match, nil
 }
