@@ -453,3 +453,22 @@ func LoadHistoryClient(path, remote string, implicit bool, repository, strand st
 	}
 	return p, stage, binding, repository, strand, nil
 }
+
+// Export paths are explicit user output, never protected registry,
+// credentials, configuration or private transfer staging.
+func CheckExportPath(path, identity string) error {
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || !clientPath(path) {
+		return ErrConfig
+	}
+	for _, protected := range []string{c.Registry, c.Stage, filepath.Dir(identity), "/etc/dot"} {
+		if !separateClientPaths(path, protected) {
+			return ErrConfig
+		}
+	}
+	return nil
+}

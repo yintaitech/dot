@@ -15,7 +15,7 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff / freeze / commit / log / result / resolve (trusted-editor workspace candidate)")
+		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff / show / freeze / commit / log / result / resolve (trusted-editor workspace candidate)")
 		return
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "admin" {
@@ -38,6 +38,9 @@ func main() {
 		}
 		if arg == "freeze" {
 			os.Exit(runFreeze(os.Args[1:]))
+		}
+		if arg == "show" || arg == "diff" && historicalDiffArgs(os.Args[1:]) {
+			os.Exit(runDetail(os.Args[1:]))
 		}
 		if arg == "status" || arg == "diff" {
 			os.Exit(runObserve(os.Args[1:]))

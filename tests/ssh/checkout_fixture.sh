@@ -451,3 +451,53 @@ grep -F '"status":"LIMIT_EXCEEDED"' /fixture/log-limit.json
 printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
 test -z "$(ls -A /client-fs/stage)"
 echo 'LOG_CLI_FIXTURE complete'
+
+# Historical detail and comparison use exact immutable identities.
+detail_dot() {
+  runuser -u dotfixture -- /opt/dot/bin/dot "$1" --remote fixture --repository "$repo_id" --strand "$strand_id" "${@:2}"
+}
+r6=00000000-0000-4000-8000-00000000003c
+r7=00000000-0000-4000-8000-000000000046
+detail_dot show --revision "$r7" --format json > /fixture/show-r7.json
+grep -F '"message":"  fixture R7  "' /fixture/show-r7.json
+grep -F '"context":""' /fixture/show-r7.json
+grep -F '"item_count":"4"' /fixture/show-r7.json
+detail_dot show --transaction 00000000-0000-4000-8000-000000000047 --format jsonl > /fixture/show-t7.jsonl
+test "$(grep -c '"type":"item"' /fixture/show-t7.jsonl)" = 3
+grep -F '"type":"complete"' /fixture/show-t7.jsonl
+grep -F '"kind":"deleted"' /fixture/show-t7.jsonl
+detail_dot show --asset 00000000-0000-4000-8000-000000000008 --format json > /fixture/show-asset.json
+grep -F '"item_count":"3"' /fixture/show-asset.json
+grep -F '"kind":"deleted"' /fixture/show-asset.json
+detail_dot show --asset-version 00000000-0000-4000-8000-000000000021 --format json > /fixture/show-deleted.json
+grep -F '"kind":"deleted"' /fixture/show-deleted.json
+grep -F '"content":null' /fixture/show-deleted.json
+detail_dot show --revision "$r7" --path binary.dat --output - > /fixture/show-raw
+printf '\000\377\001' | cmp - /fixture/show-raw
+detail_dot show --revision "$r6" --path empty.md --output - > /fixture/show-empty
+test ! -s /fixture/show-empty
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/exports
+printf 'previous' > /client-fs/exports/file
+chown "$uid:$gid" /client-fs/exports/file
+detail_dot show --revision "$r7" --path facts.md --output /client-fs/exports/file
+printf 'updated\n' | cmp - /client-fs/exports/file
+rc=0
+detail_dot show --revision "$r7" --path empty.md --output /client-fs/exports/file > /fixture/show-missing || rc=$?
+test "$rc" = 3
+test ! -s /fixture/show-missing
+printf 'updated\n' | cmp - /client-fs/exports/file
+detail_dot diff --from "$r6" --to "$r7" --format json > /fixture/diff-rev.json
+grep -F '"item_count":"3"' /fixture/diff-rev.json
+grep -F '"content_comparison":"not_supported"' /fixture/diff-rev.json
+detail_dot diff --from "$r7" --to "$r6" --format jsonl > /fixture/diff-reverse.jsonl
+grep -F '"path":"empty.md","operation":"ADDED"' /fixture/diff-reverse.jsonl
+detail_dot diff --from-version 00000000-0000-4000-8000-000000000009 --to-version 00000000-0000-4000-8000-00000000002c --format json > /fixture/diff-recreated.json
+grep -F '"comparison_operation":"DIFFERENT_IDENTITIES"' /fixture/diff-recreated.json
+grep -F '"item_count":"2"' /fixture/diff-recreated.json
+detail_dot diff --from-version 00000000-0000-4000-8000-000000000021 --to-version 00000000-0000-4000-8000-000000000017 --format json > /fixture/diff-undelete.json
+grep -F '"comparison_operation":"ADDED"' /fixture/diff-undelete.json
+rc=0
+detail_dot diff --from "$r6" --to-version 00000000-0000-4000-8000-000000000017 --format json || rc=$?
+test "$rc" = 2
+test -z "$(ls -A /client-fs/stage)"
+echo 'HISTORICAL_DETAIL_CLI_FIXTURE complete'
