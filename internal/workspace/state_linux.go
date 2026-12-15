@@ -134,10 +134,17 @@ type stateRecord struct {
 	Carry       []string          `json:"carry"`
 	Deferred    *artifactRef      `json:"deferred"`
 	Checkout    *checkoutProgress `json:"checkout"`
-	InitTarget  *baseRef          `json:"init_target"`
+	InitTarget   *baseRef          `json:"init_target"`
+	UpdateCursor *string           `json:"update_cursor"`
 }
 
 func (s stateRecord) valid() bool {
+	if s.UpdateCursor != nil {
+		n, ok := parseDecimal(*s.UpdateCursor)
+		if !ok || n > 2*history.MaxEntries || s.Phase != "MATERIALIZING" || s.Base == nil || s.Checkout != nil || s.Transition == nil || s.Deferred != nil || s.Rejected != nil || s.Disposition != nil {
+			return false
+		}
+	}
 	if s.InitTarget != nil && (s.Phase != "INITIALIZING" || s.Checkout != nil || !s.InitTarget.valid() || s.InitTarget.Sequence != "0") {
 		return false
 	}
@@ -176,7 +183,7 @@ func (s stateRecord) valid() bool {
 	case "READY":
 		return s.Base != nil && s.Pending == nil && s.Transition == nil
 	case "MATERIALIZING":
-		return s.Transition != nil && s.Package == nil && s.Pending == nil && (s.Checkout == nil || s.Base == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && len(s.Carry) == 0)
+		return s.Transition != nil && s.Package == nil && s.Pending == nil && (s.Checkout == nil || s.Base == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && len(s.Carry) == 0) && (s.UpdateCursor != nil || s.Checkout != nil)
 	case "PENDING":
 		return s.Base != nil && s.Package != nil && s.Pending != nil && s.Transition == nil
 	case "TERMINAL_FINALIZING":

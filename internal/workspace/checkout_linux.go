@@ -417,6 +417,10 @@ func verifyCheckoutPrefix(ctx context.Context, live *Root, actions []checkoutAct
 // install uses deterministic protected staging names. A complete retained
 // temp may be re-used after exact verification; damaged temps block recovery.
 func installCheckoutFile(stage, parent *Root, name string, index int, data []byte) error {
+	return installStagedFile(stage, parent, name, index, data, unix.RENAME_NOREPLACE)
+}
+
+func installStagedFile(stage, parent *Root, name string, index int, data []byte, flags uint) error {
 	temp := "install-" + decimalText(uint64(index))
 	fd, err := unix.Openat(stage.fd, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err == nil {
@@ -447,7 +451,7 @@ func installCheckoutFile(stage, parent *Root, name string, index int, data []byt
 	if err := parent.Check(); err != nil {
 		return err
 	}
-	if err := unix.Renameat2(stage.fd, temp, parent.fd, name, unix.RENAME_NOREPLACE); err != nil {
+	if err := unix.Renameat2(stage.fd, temp, parent.fd, name, flags); err != nil {
 		return err
 	}
 	if err := syncFileBytes(parent, name, data); err != nil {
