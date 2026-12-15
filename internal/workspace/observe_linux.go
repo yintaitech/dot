@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 type ObservedContent struct {
@@ -28,18 +29,21 @@ type ObservedChange struct {
 }
 
 type WorkspaceObservation struct {
-	Workspace  string           `json:"workspace_uuid"`
-	Repository string           `json:"repository_id"`
-	Strand     string           `json:"strand_id"`
-	Authority  string           `json:"authority_binding"`
-	Principal  string           `json:"principal_id"`
-	Revision   string           `json:"base_revision_id"`
-	Sequence   string           `json:"base_sequence"`
-	Manifest   string           `json:"manifest_digest"`
-	Phase      string           `json:"local_state"`
-	Dirty      bool             `json:"dirty"`
-	Changes    []ObservedChange `json:"changes"`
-	Expansion  []string         `json:"ignore_expansion"`
+	Workspace    string                `json:"workspace_uuid"`
+	Repository   string                `json:"repository_id"`
+	Strand       string                `json:"strand_id"`
+	Authority    string                `json:"authority_binding"`
+	Principal    string                `json:"principal_id"`
+	Revision     string                `json:"base_revision_id"`
+	Sequence     string                `json:"base_sequence"`
+	Manifest     string                `json:"manifest_digest"`
+	Phase        string                `json:"local_state"`
+	Dirty        bool                  `json:"dirty"`
+	Changes      []ObservedChange      `json:"changes"`
+	Expansion    []string              `json:"ignore_expansion"`
+	PendingKey   *wire.RecoveryRequest `json:"pending_key,omitempty"`
+	PendingInput string                `json:"pending_input_digest,omitempty"`
+	Latest       *wire.RecoveryEnd     `json:"latest_disposition,omitempty"`
 }
 
 // ObserveWorkspace is a local-only read of the verified READY baseline and
@@ -93,16 +97,22 @@ func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, p
 			return zero, err
 		}
 		s, err := decodeState(raw)
-		if err != nil || s.Phase != "READY" || s.Base == nil || s.Root != e.Root ||
+		if err != nil || (s.Phase != "READY" && s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") || s.Base == nil || s.Root != e.Root ||
 			s.RootPath != e.RootPath || s.Workspace != e.Workspace || s.RetiredPackage != nil ||
-			s.Pending != nil || s.Transition != nil || s.Disposition != nil || s.Cleanup != nil || s.CommitCleanup {
+			s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
 			return zero, ErrUnsafe
 		}
 		base, err := readBase(ctx, d, s)
 		if err != nil {
 			return zero, err
 		}
-		if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
+		var pending *pendingView
+		if s.Pending != nil {
+			pending, err = loadPending(ctx, d, s, false)
+			if err != nil {
+				return zero, err
+			}
+		} else if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
 			return zero, err
 		}
 		scan, err := scanSelectedBase(ctx, live, base, s)
@@ -114,6 +124,19 @@ func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, p
 			Principal: s.Principal, Revision: s.Base.Revision, Sequence: s.Base.Sequence,
 			Manifest: s.Base.ManifestDigest, Phase: s.Phase, Dirty: len(scan.Changes) != 0,
 			Changes: []ObservedChange{}, Expansion: append([]string{}, scan.Expansion...),
+		}
+		if pending != nil {
+			q := recoveryQuery(*pending, "result")
+			out.PendingKey, out.PendingInput = &q, pending.Record.Input
+		}
+		if s.LatestCommit != nil {
+			e := s.LatestCommit.End
+			out.Latest = &e
+		}
+		if s.Finalization != nil {
+			e := s.Finalization.Observation.End
+			out.Latest = &e
+			out.Phase = "FINALIZATION_REQUIRED"
 		}
 		for _, change := range scan.Changes {
 			item := ObservedChange{Path: change.Path}

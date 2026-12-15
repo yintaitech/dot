@@ -389,3 +389,18 @@ func LoadRecoveryClient(alias string) (sshtransport.Profile, string, error) {
 	}
 	return p, c.Stage, nil
 }
+
+func LoadRegisteredClient(path, remote string, implicit bool) (workspace.CheckoutHost, workspace.CheckoutSelection, error) {
+	q, profile, found, err := LocateRegisteredWorkspace(path, implicit)
+	if err != nil {
+		return workspace.CheckoutHost{}, q, err
+	}
+	if !found {
+		return workspace.CheckoutHost{}, q, workspace.ErrUnsafe
+	}
+	if remote != "" {
+		profile = remote
+	}
+	h, err := LoadCheckoutClient(profile, q.Root)
+	return h, q, err
+}
