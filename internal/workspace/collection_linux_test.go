@@ -44,7 +44,7 @@ func TestCollectionPinnedResume(t *testing.T) {
 		if name != "" && name != "customers" {
 			t.Fatal(name)
 		}
-		return wire.CatalogResult{Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: append([]wire.CatalogStrand{}, pins...)}, nil
+		return wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: host.Profile.AuthorityID, ActivationID: host.Profile.ActivationID, RepositoryID: repo, Name: name}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: append([]wire.CatalogStrand{}, pins...), Grants: []wire.CatalogGrant{}}, nil
 	}
 	calls := []string{}
 	halted := true

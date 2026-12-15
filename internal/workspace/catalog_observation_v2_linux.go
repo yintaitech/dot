@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
@@ -79,6 +80,10 @@ func readBoundedRegistryFile(dir *Root, name string, limit int) ([]byte, error) 
 	return data, nil
 }
 func validateV2Catalog(s v2ObservationScope, r wire.CatalogResult) error {
+	binding := strings.Split(s.Authority, ":")
+	if len(binding) != 4 || r.Query.Operation != "repository_catalog" || r.Query.AuthorityID != binding[1] || r.Query.ActivationID != binding[2] || r.Query.RepositoryID != s.Repo || r.Query.Name != s.Name || r.Query.StrandID != "" || r.Query.PrincipalID != "" || r.Query.Role != "" || r.Grants == nil {
+		return ErrUnsafe
+	}
 	if !s.valid() || r.Repository == nil || !validUUID(r.Repository.RepositoryID) || r.Repository.Name == "" || r.Repository.Role != "admin" && r.Repository.Role != "operator" || s.Repo != "" && r.Repository.RepositoryID != s.Repo || s.Name != "" && r.Repository.Name != s.Name || r.Strands == nil || len(r.Strands) > wire.MaxCatalogRows || len(r.Grants) != 0 || r.Pin != nil {
 		return ErrUnsafe
 	}
@@ -292,4 +297,60 @@ func loadV2Observation(ctx context.Context, v *registryV2, o registrydb.Observat
 		return zero, nil, e
 	}
 	return result, digest, v.check()
+}
+
+// The selected generation contains the canonical member rows and verified
+// digest. No pending attempt may reference the source when it is removed.
+func retireV2Observation(ctx context.Context, v *registryV2, o registrydb.Observation) error {
+	if _, e := v.db.Observation(ctx, o.Path); !errors.Is(e, sql.ErrNoRows) {
+		return ErrUnsafe
+	}
+	name, e := v2AttemptText(o.Attempt)
+	if e != nil {
+		return e
+	}
+	parent, e := openChild(v.root, "observations")
+	if e != nil {
+		return e
+	}
+	defer parent.Close()
+	dir, e := openChild(parent, name)
+	if errors.Is(e, unix.ENOENT) {
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	defer dir.Close()
+	names, e := dir.List(".", 2)
+	if e != nil {
+		return e
+	}
+	for _, n := range names {
+		if n != "catalog" && n != "seal" {
+			return ErrUnsafe
+		}
+		fd, e := dir.open(n, unix.O_PATH)
+		if e != nil {
+			return e
+		}
+		st, e := stat(fd)
+		unix.Close(fd)
+		if e != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Mode&0777 != 0400 {
+			return ErrUnsafe
+		}
+		if e = unix.Unlinkat(dir.fd, n, 0); e != nil {
+			return e
+		}
+	}
+	if e = syncDir(dir); e != nil {
+		return e
+	}
+	if e = dir.Check(); e != nil {
+		return e
+	}
+	if e = unix.Unlinkat(parent.fd, name, unix.AT_REMOVEDIR); e != nil {
+		return e
+	}
+	return syncDir(parent)
 }

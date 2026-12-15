@@ -247,9 +247,9 @@ func reserveV2Existing(ctx context.Context, v *registryV2, live *Root, initial s
 func ensureV2CheckoutRegistration(ctx context.Context, v *registryV2, live *Root, h CheckoutHost, q CheckoutSelection, authority string) error {
 	c, e := v.db.Claim(ctx, live.path)
 	if errors.Is(e, sql.ErrNoRows) {
-		id, e := history.AllocateUUID()
-		if e != nil {
-			return e
+		id, allocErr := history.AllocateUUID()
+		if allocErr != nil {
+			return allocErr
 		}
 		initial := stateRecord{Version: 1, Workspace: uuidText(id), RootPath: live.path, Root: rootRecord(live.id), Repository: q.Repository, Strand: q.Strand, Principal: h.Profile.PrincipalID, Authority: authority, Profile: h.ProfileName, Phase: "INITIALIZING", Carry: []string{}}
 		if _, e = encodeState(initial); e != nil {

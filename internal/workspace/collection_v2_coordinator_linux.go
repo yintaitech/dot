@@ -201,6 +201,18 @@ func syncCollectionV2WithLimit(ctx context.Context, h CheckoutHost, path, repo, 
 		}
 		selected, e = publishCollectionV2(ctx, v, marker, c, explicitRefresh, limit)
 		if e != nil {
+			if errors.Is(e, history.ErrIntegrity) {
+				_ = retireV2Observation(ctx, v, marker)
+			}
+			return zero, e
+		}
+		// The canonical sealed member rows are now authoritative local
+		// catalogue evidence. Retire the exact unreferenced spool and
+		// any old, unselected immutable generation, never workspace data.
+		if e = retireV2Observation(ctx, v, marker); e != nil {
+			return zero, e
+		}
+		if e = gcV2Catalog(ctx, v, selected); e != nil {
 			return zero, e
 		}
 		selected, e = v.readCollectionPins(ctx, path)

@@ -570,3 +570,28 @@ func createCollectionRootV2(ctx context.Context, v *registryV2, record v2Collect
 	}
 	return live.id, nil
 }
+
+func gcV2Catalog(ctx context.Context, v *registryV2, selected v2Collection) error {
+	return v.db.Write(ctx, func(tx *sql.Tx) error {
+		c, e := collectionV2In(ctx, tx, selected.Record.Path)
+		if e != nil || c.Record.ID != selected.Record.ID || !bytes.Equal(c.Plan, selected.Plan) || !bytes.Equal(c.Observed, selected.Observed) {
+			return ErrUnsafe
+		}
+		id, e := registryUUID(c.Record.ID)
+		if e != nil {
+			return e
+		}
+		if _, e = registrydb.ReadObservation(ctx, tx, c.Record.Path); !errors.Is(e, sql.ErrNoRows) {
+			return ErrUnsafe
+		}
+		// The selected generations are immutable. No other collection can
+		// reference them. The coordinator lock protects the active plan.
+		old := "SELECT id FROM catalog_generation WHERE collection_id=? AND sealed=1 AND (? IS NULL OR id<>?) AND (? IS NULL OR id<>?)"
+		args := []any{id, c.Plan, c.Plan, c.Observed, c.Observed}
+		if _, e = tx.ExecContext(ctx, "DELETE FROM catalog_member WHERE generation IN ("+old+")", args...); e != nil {
+			return e
+		}
+		_, e = tx.ExecContext(ctx, "DELETE FROM catalog_generation WHERE id IN ("+old+")", args...)
+		return e
+	})
+}

@@ -164,5 +164,6 @@ Git imports
   Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
 
 Authority host only: admin principal create/list/key add/key list/key revoke.
+Configured trusted client only: admin registry init | admin registry verify.
 Other commands: strand, verify, admin. Use --version to print the build version.
 `
