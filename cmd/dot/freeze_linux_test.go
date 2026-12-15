@@ -14,9 +14,9 @@ import (
 func TestFreezeOutputBinding(t *testing.T) {
 	f := workspace.FreezeResult{
 		BindingVersion: 2, AuthorityBinding: "original", AssetDigest: "asset",
-		RequestKey: workspace.FrozenKey{Repository: "r", Strand: "s", Owner: "o", Request: "q"},
+		RequestKey:   workspace.FrozenKey{Repository: "r", Strand: "s", Owner: "o", Request: "q"},
 		BaseRevision: "base", BaseSequence: "1", CandidateCount: "1", CandidateComplete: true,
-		Changes: []workspace.ObservedChange{{Path: "x", Operation: "ADD"}},
+		Changes:           []workspace.ObservedChange{{Path: "x", Operation: "ADD"}},
 		CandidateManifest: []workspace.FrozenAsset{{Path: "x"}}, Expansion: []string{},
 	}
 	for _, format := range []string{"json", "jsonl"} {

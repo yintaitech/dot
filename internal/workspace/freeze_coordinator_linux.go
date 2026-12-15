@@ -83,7 +83,7 @@ func FreezeWorkspace(ctx context.Context, regPath string, regID RootIdentity, pa
 	m := v.Package
 	result := FreezeResult{
 		BindingVersion: m.Binding, AuthorityBinding: m.Authority,
-		RequestKey: FrozenKey{Repository: m.Repository, Strand: m.Strand, Owner: m.Owner, Request: m.Request},
+		RequestKey:   FrozenKey{Repository: m.Repository, Strand: m.Strand, Owner: m.Owner, Request: m.Request},
 		BaseRevision: m.Base.Revision, BaseSequence: m.Base.Sequence, BaseManifestDigest: m.Base.ManifestDigest,
 		AssetDigest: m.Asset, Expansion: m.Expansion, Changes: []ObservedChange{},
 		CandidateManifest: []FrozenAsset{}, CandidateCount: decimalText(uint64(len(m.Candidate))), CandidateComplete: true,
