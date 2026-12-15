@@ -1,6 +1,6 @@
 # E4 engineering measurement report — review candidate
 
-Status: **E4 OPEN — original measured local-capacity blocker corrected in E4-R targeted re-test; independent review pending**. Owner authorized E4 after E3 merge and E4-R on 2026-12-15. No formal Must credit, production or E5 authorization, no timeout increase or weaker validation. Original timing data remain pre-fix. See [E4-R correction and result](E4-R-results.md).
+Status: **E4 engineering measurement PASSED — owner re-review and both targeted trials complete; final report CI/merge gate remains.** Original timing data remain pre-fix; no timeout increase, weaker validation, formal Must credit or production scope. See [E4-R complete review response](E4-R-results.md).
 
 ## Provenance and boundaries
 
@@ -65,7 +65,8 @@ Content distributions use 1/4/16 KiB; full records include duplicate-vs-unique c
 | Slow Verify SQL | 186 actual EXPLAIN ANALYZE executions, existing indexes used, did not reproduce rare stall | No speculative tuning; capture live wait/phase trace on recurrence |
 | 100,000/100,001 authority entries | Actual PG PASS in 43.01 s, exact cumulative acceptance/reject/recovery | Authority part verified |
 | Full 100,000-entry local checkout (original) | Actual `RETRYABLE` after 900.006 s, no READY; later local exact/extra entry checks not executed | Original failure retained |
-| E4-R targeted capacity correction | 623.808 s OK/READY; full status/diff/freeze/no-op and 100001 physical excess rejection, exit 0 | [Candidate blocker corrected](E4-R-results.md), independent review pending |
+| E4-R targeted capacity correction | 623.808 s OK/READY; full status/diff/freeze/no-op and 100001 physical excess rejection, exit 0 | [Candidate blocker corrected](E4-R-results.md), historical first successful re-test |
+| Final review follow-up | source 3e98db2: wire 5/5 exact bilateral, strengthened capacity 618.751 s READY, exact pins/empty changes/no-op/physical excess/unchanged SQL manifests, exit 0 | [Both review conditions passed](E4-R-results.md) |
 | 100,000 max metadata history | Actual full Verify 7.024 s; unbounded JSONL 100,000/100,000 rows exactly 34,678,660 bytes in 10.629 s; explicit 100,000 limit same size/count 10.529 s; JSON complete under cap | Verified compact discovery at exact L1 max |
 | Historical windows and metadata | exact R5000..R4901 and R4900..R4801, genesis, exact Message/Context at R1/R50000/R100000; invalid/oversized --limit codes 2/8 | Verified selected boundary; separate 10k fixture/window equivalence, concurrent max-history revocation and max+1 acceptance not executed at this scale |
 | Formal 39 Must, RDS, backup/fenced loss, actual consumer J-* | no new formal credit or RDS/consumer deployment | E5/independent release gates remain separate |
@@ -76,7 +77,7 @@ Content distributions use 1/4/16 KiB; full records include duplicate-vs-unique c
 2. Do not enlarge the 60-second inactivity threshold or add speculative PostgreSQL indexes for the rare Verify stall. At identical-scale synthetic reproduction the original SQL used existing indexes and median batch <0.5 ms. Slow successful Verify spans were DB transitions-dominant; actual failure had no authority completion. Capture live wait and per-batch trace on recurrence; separately review explicit progress signaling if legitimate heavy operations exceed the inactivity threshold.
 3. High-cardinality manifest verification dominates the 10k×10k path. Investigate in-memory data structures only after reviewing the required per-revision final manifest invariant; no persistent cache/projector, skipped validation or numerical performance gate. Maximum 100k×10k stress is optional if feasible; retained current evidence does not establish this combination.
 
-**Review disposition:** Measurement evidence available, E4 remains OPEN pending independent review of the targeted capacity correction and residual §3/§7 combinations. Keep PR draft until independent review and explicit owner disposition; do not proceed to E5 or release automatically.
+**Review disposition:** E4 engineering measurement PASSED on reviewed correction and required actual two-trial evidence. Keep the original failure and residual unexecuted §3/§7 combinations explicit. Owner authorized merging PR #16 after final report checks, then completing PR #17 and full Repository clone/synchronization before E5; no actual RDS or release authorization.
 
 ## Evidence artifacts
 
@@ -88,3 +89,5 @@ Content distributions use 1/4/16 KiB; full records include duplicate-vs-unique c
 - [E4-R actual capacity success](e4-evidence/capacity-e4r-e5781b6.json)
 - [100,000 history verification markers and raw output fingerprints](e4-evidence/max-history-6fb2f6e.txt)
 - [Local case/remaining evidence inventory](E4-local-evidence.md)
+
+- [Final review-response wire and stronger capacity evidence](e4-evidence/review-3e98db2.json)

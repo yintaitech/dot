@@ -1,6 +1,6 @@
 # E4-R — bounded local checkout recovery journal
 
-**Candidate correction implemented and targeted capacity re-test PASS; E4 remains OPEN pending independent review.** Owner authorized the scoped correction on 2026-12-15. No change to the frozen DD-03 safety model or DD-05 resource limits. No E5, production deployment, formal Must credit, or merge.
+**Corrected source independently re-reviewed; both final targeted trials PASS.** The initial candidate observation and final re-review follow-up below are separate. Owner authorized the scoped correction on 2026-12-15. No change to the frozen DD-03 safety model or DD-05 resource limits. No E5, production deployment, formal Must credit, or merge.
 
 ## Scope and implementation
 
@@ -61,3 +61,34 @@ Observed local declared-entry blocker is corrected on the tested candidate. Reta
 ## Independent review response (2026-12-15)
 
 Owner review of 6432f95 found P1-01 (staged directory listing overwritten before journal selection), P2-01 (codec replay overcounts transport), and P2-02 (capacity script did not enforce all exact semantic assertions). Accepted. Candidate remedies: distinct stage/generation listings plus real pre-MATERIALIZING SIGKILL recovery without remote re-fetch; tag-only counting at SSH pipe endpoints rather than generic codec; exact pin/status/diff/freeze/no-op/base/manifest and independent authoritative head/active-version assertions. Original 85 timings and initial E4-R capacity success stay historical; subsequent focused CI/transport/capacity evidence will be reported separately, no automatic closure.
+
+### Final independent re-review and real targeted re-test
+
+Owner re-reviewed exact `3e98db21b0af455aec428e959efdf94fd8006527` at 20:07 China time: code LGTM, all three findings fixed, no new blocker, conditionally approved closing E4 after the two targeted trials pass. [Foundation CI 49534677920](https://github.com/yintaitech/dot/actions/runs/49534677920) actually passed; tagged unit test also passed. The new real pre-MATERIALIZING SIGKILL case recovered the original staged pin without remote re-fetch. The owner independently checked six wrong capacity outputs and all were rejected.
+
+Both subsequent synthetic trials used the same exact code/tree `22d95b1b09808c673638da3f3dce4cdf423876e9` and archive SHA-256 `2efac7aa1636a75a3c2c9bba8b55d26cddd1e49bcac2b8f36c0016142f5b9749` in isolated original TEST, serial execution, no retries.
+
+| New actual SSH wire trial (20 Revisions, 12 assets) | Client read / write bytes | Authority write / read bytes |
+|---|---:|---:|
+| checkout | 90,291 / 337 | 90,291 / 337 |
+| pinned version | 3,664 / 405 | 3,664 / 405 |
+| commit one | 91,704 / 3,092 | 91,704 / 3,092 |
+| update one | 3,303 / 602 | 3,303 / 602 |
+| commit five | 91,833 / 29,997 | 91,833 / 29,997 |
+
+5/5 measured operations balance exactly, as did successful setup/verification exchanges required by the tagged trial invariant. Wire profile exit 0; new metrics/2 counts plaintext SSH endpoint bytes, not ciphertext, internal frame replays, or a claim of matching incomplete exchanges. Original 85 timings remain unchanged; old codec counters were not reliable transport comparisons. No large performance sweep repeated.
+
+| Strengthened full capacity profile | Actual wall seconds | Result |
+|---|---:|---|
+| PostgreSQL exact-entry boundary | 42.650 | exact accept, excess atomic reject, shrink/regrow |
+| checkout | 618.751 | exact final pin, READY, 8,334 files + 91,666 directories |
+| status | 4.718 | clean, same exact base |
+| diff | 4.688 | clean, same exact base |
+| freeze | 91.800 | complete 8,334 assets, empty changes |
+| no-op commit | 407.133 | NOT_ACCEPTED / NO_CHANGES, same base |
+| physical excess | 9.167 | exit 8 LIMIT_EXCEEDED, 100001 entries/sentinel retained |
+| status after fixture excess removal | 9.113 | clean, same base |
+
+Capacity profile exit 0, marker `E4_CAPACITY_ASSERTIONS complete exact_pin clean_status_diff empty_freeze verified_noop unchanged_head_and_manifest`. Five independent SQL head observations all equal sequence 12, Revision `788b6c91-9689-4d6a-b9fd-36743c7f35f3`; all five complete 8,334-row active-version identity/path/digest/length manifests independently hash to `75c284622463d9f63209f7e8792b97a3b86da2d766fd4600eb07540642315c21`. No OOM or scope change; dedicated containers removed, preexisting services healthy and docker0 UP. Checkout client cumulative allocation 2,865,691,656 bytes and actual CPU 61.849972 s; 900 s limit unchanged. [Raw fingerprints and measured metrics](e4-evidence/review-3e98db2.json). Original 6fb2f6e timeout and e5781b6 full capacity success remain retained as separate observations.
+
+**Closure disposition:** owner conditional review criteria satisfied by actual evidence. E4 engineering measurement phase PASSED, subject to final report-only CI/merge; no new formal 39 Must credits, release or production scope. Owner authorized merging PR #16 after reports/checks, then completing ACL PR #17 review and distinct complete Repository clone/update work before E5. Remaining optional/residual evidence remains explicitly untested rather than a retroactive pass.
