@@ -34,7 +34,7 @@ func TestUpdateTransactionRollForward(t *testing.T) {
 	repo, _ := history.ParseUUID(q.Repository)
 	strand, _ := history.ParseUUID(q.Strand)
 	target := map[string]store.File{
-		"nested": updateFile(61, "converted"),
+		"nested":        updateFile(61, "converted"),
 		"new/deep/file": updateFile(62, "added"),
 	}
 	entries := map[string]history.Entry{}

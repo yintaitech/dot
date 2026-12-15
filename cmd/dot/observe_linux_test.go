@@ -18,7 +18,7 @@ func TestObserveMachineOutput(t *testing.T) {
 	}
 	data := workspace.WorkspaceObservation{
 		Phase: "READY", Revision: "fixture", Dirty: true,
-		Changes: []workspace.ObservedChange{{Path: "facts", Operation: "ADD", New: &workspace.ObservedContent{Length: "3"}}},
+		Changes:   []workspace.ObservedChange{{Path: "facts", Operation: "ADD", New: &workspace.ObservedContent{Length: "3"}}},
 		Expansion: []string{},
 	}
 	var b bytes.Buffer
