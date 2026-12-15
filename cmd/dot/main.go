@@ -25,6 +25,9 @@ func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
 		measuredExit(runOfflineVerify(os.Args[1:]))
 	}
+	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
+		measuredExit(runPrincipalAdmin(os.Args[1:]))
+	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
 		measuredExit(runRepositoryCreate(os.Args[1:]))
 	}
@@ -151,5 +154,6 @@ Git imports
   exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
   Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
 
+Authority host only: admin principal create/list/key add/key list/key revoke.
 Other commands: strand, verify, admin. Use --version to print the build version.
 `

@@ -1,0 +1,225 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/hostconfig"
+	"github.com/yintaitech/dot/internal/store"
+)
+
+type principalOptions struct {
+	Operation, Name, Principal, KeyFile, Fingerprint, Format string
+	ID                                                       history.UUID
+}
+
+func parsePrincipalArgs(args []string) (principalOptions, error) {
+	o := principalOptions{Format: "human"}
+	if len(args) < 3 || args[0] != "admin" || args[1] != "principal" {
+		return o, store.ErrInvalidInput
+	}
+	i := 3
+	o.Operation = args[2]
+	if o.Operation == "key" {
+		if len(args) < 4 {
+			return o, store.ErrInvalidInput
+		}
+		o.Operation = "key_" + args[3]
+		i++
+	}
+	seen := map[string]bool{}
+	for ; i < len(args); i += 2 {
+		if i+1 >= len(args) || args[i+1] == "" || seen[args[i]] {
+			return o, store.ErrInvalidInput
+		}
+		seen[args[i]] = true
+		v := args[i+1]
+		switch args[i] {
+		case "--name":
+			o.Name = v
+		case "--principal":
+			o.Principal = v
+		case "--key-file":
+			o.KeyFile = v
+		case "--fingerprint":
+			o.Fingerprint = v
+		case "--format":
+			o.Format = v
+		default:
+			return o, store.ErrInvalidInput
+		}
+	}
+	if o.Format != "human" && o.Format != "json" && o.Format != "jsonl" {
+		return o, store.ErrInvalidInput
+	}
+	if o.Principal != "" {
+		id, e := history.ParseUUID(o.Principal)
+		if e != nil || id[6]>>4 != 4 || id[8]>>6 != 2 {
+			return o, store.ErrInvalidInput
+		}
+		o.ID = id
+	}
+	switch o.Operation {
+	case "create":
+		if o.Name == "" || o.Principal != "" || o.KeyFile != "" || o.Fingerprint != "" {
+			return o, store.ErrInvalidInput
+		}
+	case "list":
+		if o.Name != "" || o.Principal != "" || o.KeyFile != "" || o.Fingerprint != "" {
+			return o, store.ErrInvalidInput
+		}
+	case "key_add":
+		if o.Name != "" || o.Principal == "" || o.KeyFile == "" || o.Fingerprint != "" {
+			return o, store.ErrInvalidInput
+		}
+	case "key_list":
+		if o.Name != "" || o.KeyFile != "" || o.Fingerprint != "" {
+			return o, store.ErrInvalidInput
+		}
+	case "key_revoke":
+		if o.Name != "" || o.Principal == "" || o.KeyFile != "" || !hostconfig.ValidKeyFingerprint(o.Fingerprint) {
+			return o, store.ErrInvalidInput
+		}
+	default:
+		return o, store.ErrInvalidInput
+	}
+	return o, nil
+}
+
+// Same dedicated root-only TLS bootstrap login already used for repository
+// creation. No environment/argument connection or role overrides.
+func principalBootstrap(ctx context.Context) (*pgx.Conn, error) {
+	dsn, err := hostconfig.LoadBootstrapURL()
+	if err != nil {
+		return nil, err
+	}
+	os.Clearenv()
+	if err = os.Setenv("HOME", "/nonexistent"); err != nil {
+		return nil, err
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil || cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify || cfg.TLSConfig.ServerName == "" || len(cfg.Fallbacks) != 0 {
+		return nil, hostconfig.ErrConfig
+	}
+	cfg.ConnectTimeout = 10 * time.Second
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = conn.Exec(ctx, "SET ROLE dot_bootstrap"); err != nil {
+		conn.Close(ctx)
+		return nil, err
+	}
+	return conn, nil
+}
+func principalOutput(o principalOptions, data any, err error) int {
+	status, code := "OK", 0
+	switch {
+	case err == nil:
+	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, hostconfig.ErrKeyInput):
+		status, code = "INVALID_INPUT", 2
+	case errors.Is(err, hostconfig.ErrKeyConflict), errors.Is(err, hostconfig.ErrKeyMissing), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, store.ErrUnavailable):
+		status, code = "DENIED_OR_UNAVAILABLE", 3
+	case errors.Is(err, history.ErrLimit):
+		status, code = "LIMIT_EXCEEDED", 8
+	default:
+		status, code = "INCOMPLETE", 5
+	}
+	command := "admin principal " + o.Operation
+	if o.Format == "human" {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, status)
+			return code
+		}
+		switch v := data.(type) {
+		case store.PrincipalRecord:
+			fmt.Fprintf(os.Stdout, "%s %q\n", v.PrincipalID, v.Name)
+		case []store.PrincipalRecord:
+			for _, p := range v {
+				fmt.Fprintf(os.Stdout, "%s %q\n", p.PrincipalID, p.Name)
+			}
+		case []hostconfig.PrincipalKey:
+			for _, k := range v {
+				fmt.Fprintln(os.Stdout, k.Principal, k.Fingerprint, k.Algorithm)
+			}
+		}
+		return code
+	}
+	var buf bytes.Buffer
+	env := map[string]any{"schema": "dot-cli/1", "command": command, "status": status}
+	if err == nil {
+		env["data"] = data
+	}
+	if o.Format == "jsonl" {
+		env["type"] = "complete"
+		if err != nil {
+			env["type"] = "error"
+		}
+	}
+	if json.NewEncoder(&buf).Encode(env) != nil || buf.Len() > maxLogJSON {
+		return 8
+	}
+	if _, e := buf.WriteTo(os.Stdout); e != nil {
+		return 5
+	}
+	return code
+}
+
+func runPrincipalAdmin(args []string) int {
+	o, err := parsePrincipalArgs(args)
+	if err != nil {
+		return principalOutput(o, nil, err)
+	}
+	if os.Geteuid() != 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "" {
+		return principalOutput(o, nil, hostconfig.ErrConfig)
+	}
+	// Revocation and local listing remain usable during DB outage. Existing
+	// authenticated sessions are not killed; revoke repository access or fence
+	// sessions for immediate authority denial.
+	if o.Operation == "key_list" || o.Operation == "key_revoke" {
+		op := "list"
+		if o.Operation == "key_revoke" {
+			op = "revoke"
+		}
+		v, e := hostconfig.ManagePrincipalKeys(op, o.Principal, hostconfig.PrincipalKey{}, o.Fingerprint)
+		return principalOutput(o, v, e)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
+	defer cancel()
+	var key hostconfig.PrincipalKey
+	if o.Operation == "key_add" {
+		key, err = hostconfig.ReadPrincipalPublicKey(o.KeyFile)
+		if err != nil {
+			return principalOutput(o, nil, err)
+		}
+	}
+	conn, err := principalBootstrap(ctx)
+	if err != nil {
+		return principalOutput(o, nil, err)
+	}
+	defer conn.Close(context.Background())
+	switch o.Operation {
+	case "create":
+		v, e := store.BootstrapPrincipal(ctx, conn, o.Name)
+		return principalOutput(o, v, e)
+	case "list":
+		v, e := store.BootstrapListPrincipals(ctx, conn)
+		return principalOutput(o, v, e)
+	case "key_add":
+		if err = store.BootstrapPrincipalExists(ctx, conn, o.ID); err != nil {
+			return principalOutput(o, nil, err)
+		}
+		v, e := hostconfig.ManagePrincipalKeys("add", o.Principal, key, "")
+		return principalOutput(o, v, e)
+	}
+	return principalOutput(o, nil, store.ErrInvalidInput)
+}
