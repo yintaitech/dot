@@ -67,7 +67,7 @@ chmod 0640 /etc/dot/authority.json
   # postmaster and all backends start with the configured TLS context.
   exit 0
   ;;
-tls-probe|run)
+tls-probe|run|e4)
   ;;
 *)
   exit 2
@@ -106,6 +106,15 @@ done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 bash /src/tests/ssh/checkout_fixture.sh
+if [ "$1" = e4 ]; then
+  case "${DOT_E4_PROFILE:-}" in
+    base|cardinality) ;;
+    *) echo 'invalid E4 profile' >&2; exit 2 ;;
+  esac
+  install -d -m 0700 -o "$(id -u dotfixture)" -g "$(id -g dotfixture)" /var/lib/dot/e4-metrics
+  python3 /src/tests/ssh/e4_caller.py "$DOT_E4_PROFILE" | tee "/fixture/e4-$DOT_E4_PROFILE.log"
+  exit 0
+fi
 python3 /src/tests/ssh/permission_caller.py | tee /fixture/permission-caller.log
 for case in P01 P02 P03 P04 P05 P06 P07_SNAPSHOT P08 P09 P10; do
   grep -Fx "PERMISSION_${case} complete" /fixture/permission-caller.log
@@ -158,6 +167,9 @@ full)
   exit 2
   ;;
 esac
+# A real CLI/SSH/PG smoke; normal regression is never a benchmark result.
+python3 /src/tests/ssh/e4_caller.py smoke | tee /fixture/e4-smoke.log
+grep -Fx 'E4_SMOKE complete samples=5' /fixture/e4-smoke.log
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an

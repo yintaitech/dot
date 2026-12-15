@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -129,6 +130,8 @@ func ValidatePath(path string) error {
 }
 
 func ValidateManifest(live map[string]Entry) error {
+	defer e4metrics.Start("manifest_validation").Done()
+	e4metrics.Count("manifest_live_entries", uint64(len(live)))
 	if len(live) > MaxLiveAssets {
 		return ErrLimit
 	}
@@ -161,12 +164,14 @@ func ValidateManifest(live map[string]Entry) error {
 			return ErrLimit
 		}
 	}
+	e4metrics.Count("manifest_ancestor_entries", uint64(len(dirs)))
 	return nil
 }
 
 // Commitment is the exact DD-01 V2 encoding. Expected records must be
 // prepared independently before E2 insertion; verification reconstructs them.
 func Commitment(scope Scope, r Revision, records []Record) (binding.Digest, error) {
+	defer e4metrics.Start("commitment").Done()
 	var zero binding.Digest
 	if r.Sequence > MaxRevisions || r.Count != uint64(len(records)) || r.Count > MaxChanges {
 		return zero, bad("revision count")
