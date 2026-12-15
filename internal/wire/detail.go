@@ -396,7 +396,7 @@ func (r DetailResult) valid(q DetailRequest) bool {
 }
 
 func detailCount(r DetailResult) string {
-	return strconv.Itoa(len(r.Manifest)+len(r.Versions)+len(r.Changes))
+	return strconv.Itoa(len(r.Manifest) + len(r.Versions) + len(r.Changes))
 }
 
 type detailEnd struct {
