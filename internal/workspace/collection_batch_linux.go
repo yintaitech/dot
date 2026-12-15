@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/wire"
@@ -66,6 +67,7 @@ func collectionBatchInput(ctx context.Context, v *registryV2, h CheckoutHost, c 
 }
 
 func applyCollectionBatch(ctx context.Context, h CheckoutHost, c collectionRecord, p collectionPin, b sshtransport.BatchResult) (CheckoutResult, error) {
+	defer e4metrics.Start("collection_batch_apply_member").Done()
 	q := CheckoutSelection{Root: filepath.Join(c.Path, p.Strand), Repository: c.Repository, Strand: p.Strand, Revision: p.Revision}
 	used := false
 	fetch := func(_ context.Context, profile sshtransport.Profile, origin string, request wire.SnapshotRequest, _ string) (wire.SnapshotData, error) {
@@ -107,9 +109,11 @@ func materializeCollectionBatches(ctx context.Context, v *registryV2, h Checkout
 	}
 	flush := func() error {
 		for len(pending) > 0 {
+			fetchSpan := e4metrics.Start("collection_batch_fetch")
 			data, e := sshtransport.RunSnapshotBatch(ctx, h.Profile, c.Authority, h.StageDir, hBatch, len(pending), func(i int) (wire.BatchMember, map[binding.Digest][]byte, error) {
 				return collectionBatchInput(ctx, v, h, c, pending[i])
 			})
+			fetchSpan.Done()
 			if e != nil {
 				return e
 			}

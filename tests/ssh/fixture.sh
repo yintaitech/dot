@@ -107,6 +107,7 @@ grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 if [ "$1" = scale ]; then
   bash /src/tests/scale/client_setup.sh
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/scale/repo_trial.py "${DOT_SCALE_MEMBERS:?}"
+  if [ "${DOT_SCALE_FORMAL:-}" = 1 ];then bash /src/tests/scale/catalog_boundary.sh;fi
   exit 0
 fi
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'

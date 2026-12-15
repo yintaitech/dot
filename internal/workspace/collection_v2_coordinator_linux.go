@@ -9,6 +9,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/store"
@@ -23,6 +24,7 @@ func (v *registryV2) collectionLock(path string) (func(), error) {
 }
 
 func v2ObserveMember(ctx context.Context, v *registryV2, path string) (WorkspaceObservation, error) {
+	defer e4metrics.Start("collection_local_observe").Done()
 	var zero WorkspaceObservation
 	r, found, e := v.lookup(ctx, path, false)
 	if e != nil || !found || r.Slot == nil {

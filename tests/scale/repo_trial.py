@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Actual disposable SSH CLI repo clone/update + independent all-member oracle."""
-import hashlib,json,os,pwd,resource,sqlite3,subprocess,sys,tempfile,time
+import hashlib,json,os,pwd,resource,signal,sqlite3,subprocess,sys,tempfile,time
 from pathlib import Path
 from repo_fixture import repo_id,emit_fixture
 assert os.getenv('DOT_E3_SSH_FIXTURE')=='1' and os.geteuid()==0
 n=int(sys.argv[1]);assert n in (1000,10000,120000)
+PLAN=json.loads(Path('/scale-plan.json').read_text()) if n==120000 else None
+if PLAN:assert os.getenv('DOT_SCALE_FORMAL')=='1' and PLAN['members']==n
 ROOT=Path('/fixture/scale-repo');ROOT.mkdir(mode=0o700)
 WORK=Path('/client-fs/work');CLIENT=WORK/'collection'
 METRICS=Path('/var/lib/dot/e4-metrics')
@@ -26,6 +28,8 @@ def cli(label,args,remote=None):
     (ROOT/(label+'.summary.json')).write_text(json.dumps(info,sort_keys=True))
     print('SCALE_REPO_SAMPLE '+json.dumps(info,sort_keys=True),flush=True)
     assert p.returncode==0,(label,p.returncode,err.read_text()[:400])
+    if PLAN:
+        assert dt<=PLAN['phase_max_seconds'][label] and info['client_peak_rss_kib']<=PLAN['max_client_rss_kib'] and info['authority_peak_rss_kib']<=PLAN['max_authority_rss_kib'],('formal threshold',info)
     assert len(clients)==1 and all(m['exit']==0 and m['schema']=='dot-e4-metrics/2' for m in metrics),(label,'metrics')
     if remote is not None:assert (len(auth)>0)==remote,(label,auth[:1])
     assert info['client_rx']==info['authority_tx'] and info['client_tx']==info['authority_rx'],(label,'transport endpoints differ')
@@ -72,6 +76,7 @@ def fs_sample(label):
         for f in [root,*[os.path.join(root,x) for x in files]]:
             item=os.lstat(f);key=(item.st_dev,item.st_ino)
             if key not in seen:seen.add(key);own_bytes+=item.st_blocks*512
+    if PLAN:assert own_bytes<=PLAN['max_owned_bytes'] and len(seen)<=PLAN['max_owned_inode_count'],('owned footprint exceeds plan',label,own_bytes,len(seen))
     print('SCALE_REPO_STORAGE '+json.dumps(dict(label=label,available_bytes=st.f_bavail*st.f_frsize,free_inodes=st.f_ffree,own_allocated_bytes=own_bytes,own_inodes=len(seen),db_bytes=db.stat().st_size,wal_bytes=(db.parent/'registry.sqlite-wal').stat().st_size if (db.parent/'registry.sqlite-wal').exists() else 0),sort_keys=True),flush=True)
 
 base=load('seed')
@@ -79,6 +84,8 @@ fs_sample('before')
 out,info=cli('initial',['clone','--remote','fixture','--repository',repo,'--workspace',str(CLIENT),'--format','jsonl'],True)
 validate('initial',out,base,n,0,True,info)
 fs_sample('initial')
+out,_=cli('initial_registry_verify',['admin','registry','verify'],False)
+assert out.read_text().strip()=='OK'
 out,info=cli('status',['status','--workspace',str(CLIENT),'--format','jsonl'],False)
 validate('status',out,base,0,0,None,info)
 out,info=cli('unchanged',['update','--workspace',str(CLIENT),'--format','jsonl'],True)
@@ -92,4 +99,41 @@ validate('final_status',out,changed,0,0,None,info)
 out,info=cli('registry_verify',['admin','registry','verify'],False)
 assert out.read_text().strip()=='OK'
 assert not list(Path('/client-fs/stage').iterdir())
+if n==120000:
+    assert os.getenv('DOT_SCALE_FORMAL')=='1'
+    # With >100k actual roots, interrupt an otherwise unchanged collection
+    # update only after the valid plan has been published and readiness is
+    # deliberately cleared. We never kill a production process or claim a
+    # partially executed update completed.
+    dbpath='/client-fs/registry/registry.sqlite'
+    def state():
+        with sqlite3.connect(f'file:{dbpath}?mode=ro',uri=True,timeout=2) as c:
+            row=c.execute('SELECT body FROM collection WHERE path=?',(str(CLIENT),)).fetchone()
+            return json.loads(row[0])['ready'] if row else None
+    assert state() is True
+    with (ROOT/'resume-cut.stdout').open('wb') as out,(ROOT/'resume-cut.stderr').open('wb') as err:
+        p=subprocess.Popen(['runuser','-u','dotfixture','--','/opt/dot/bin/dot','update','--workspace',str(CLIENT),'--format','jsonl'],stdout=out,stderr=err,start_new_session=True)
+        deadline=time.monotonic()+600
+        killed=False
+        while time.monotonic()<deadline and p.poll() is None:
+            if state() is False:
+                os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=30);killed=True;break
+            time.sleep(0.03)
+        if not killed:
+            if p.poll() is None:os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=30)
+            raise RuntimeError('controlled resume cut not demonstrated')
+    print('SCALE_REPO_RESUME_CUT verified plan published and READY false',flush=True)
+    out,info=cli('exact_resume',['update','--workspace',str(CLIENT),'--format','jsonl'],True)
+    validate('exact_resume',out,changed,0,len(changed),False,info)
+    extra=CLIENT/'00000000-0000-4000-8fff-000000000001'
+    assert not extra.exists();extra.mkdir()
+    try:
+        result=subprocess.run(['runuser','-u','dotfixture','--','/opt/dot/bin/dot','status','--workspace',str(CLIENT),'--format','summary'],capture_output=True,timeout=60)
+        (ROOT/'extra-child.json').write_bytes(result.stdout)
+        assert result.returncode!=0 and json.loads(result.stdout)['local_state']!='READY'
+    finally:extra.rmdir()
+    out,info=cli('recovered_status',['status','--workspace',str(CLIENT),'--format','jsonl'],False)
+    validate('recovered_status',out,changed,0,0,None,info)
+    assert not list(Path('/client-fs/stage').iterdir())
+
 print(f'SCALE_REPO complete n={n} final={len(changed)}',flush=True)

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
@@ -14,6 +15,7 @@ import (
 // excludes creation/ACL mutations during membership capture. Individual pins
 // are captured under normal Strand locks; no global Revision is introduced.
 func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest) (*wire.CatalogRepository, []wire.CatalogStrand, error) {
+	defer e4metrics.Start("repository_catalog_capture").Done()
 	tx, err := beginAuthority(ctx, a.Conn)
 	if err != nil {
 		return nil, nil, err
@@ -82,6 +84,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	// Parent authorization remains locked; concurrent Strand commits need no
 	// artificial repository-wide revision or retained per-member locks.
 	header := &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}
+	e4metrics.Count("repository_catalog_member_statements", 1)
 	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
  FROM dot.strands s LEFT JOIN dot.revisions r
  ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
@@ -95,6 +98,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	// accumulating more than the bounded canonical response payload.
 	encoded := 0
 	for rows.Next() {
+		e4metrics.Count("repository_catalog_rows", 1)
 		if len(out) == wire.MaxRepositoryCatalogRows {
 			return header, nil, history.ErrLimit
 		}
