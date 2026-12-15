@@ -91,7 +91,8 @@ func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, 
 		return zero, err
 	}
 	defer reg.Close()
-	if err := guardCollectionSelection(reg, h, q, binding, false); err != nil {
+	binding, err = guardCollectionSelection(reg, h, q, binding, false)
+	if err != nil {
 		return zero, err
 	}
 	if requireExisting {

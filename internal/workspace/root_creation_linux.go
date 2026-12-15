@@ -116,6 +116,9 @@ func openCheckoutRoot(d *RecordDir, h CheckoutHost, q CheckoutSelection, authori
 			return nil, ErrUnsafe
 		}
 		s.Creating = r
+		if err := registryCapacity(s, maxRecord); err != nil {
+			return nil, err
+		}
 		next, err := encodeRegistry(s)
 		if err != nil {
 			return nil, err

@@ -779,4 +779,8 @@ test "$rc" = 3
 printf 'Customer A agent update\n' | cmp - "$collection_root/$a/customer.txt"
 cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/customer.txt
 test -z "$(ls -A /client-fs/stage)"
+# Keep a second owner-bound collection populated for the real fenced
+# successor fixture: its original binding must remain unchanged.
+runuser -u dotfixture -- /opt/dot/bin/dot update --workspace "$empty_root" --format json > /fixture/collection-owner-ready.json
+grep -F '"updated":3' /fixture/collection-owner-ready.json
 echo 'REPOSITORY_COLLECTION_CLI_FIXTURE complete'

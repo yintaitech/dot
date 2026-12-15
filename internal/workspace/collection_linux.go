@@ -38,23 +38,49 @@ type collectionRecord struct {
 	Profile         string          `json:"profile"`
 	Ready           bool            `json:"ready"`
 	RefreshRequired bool            `json:"refresh_required,omitempty"`
+	CatalogBlocked  bool            `json:"catalog_blocked,omitempty"`
 	Pins            []collectionPin `json:"pins"`
+	Observed        []collectionPin `json:"observed,omitempty"`
 }
 
 func (c collectionRecord) valid() bool {
 	if !validUUID(c.ID) || !validAbsolute(c.Path) || !c.Parent.valid() || !validUUID(c.Repository) || c.Name == "" ||
 		!validUUID(c.Principal) || !validBinding(c.Authority) || c.Profile == "" || len(c.Profile) > 1024 ||
 		c.Root != nil && !c.Root.valid() || c.Staged != nil && !c.Staged.valid() || c.Root != nil && c.Staged != nil ||
-		c.Ready && c.Root == nil || c.Pins == nil || len(c.Pins) > wire.MaxCatalogRows {
+		c.Ready && c.Root == nil || c.CatalogBlocked && !c.RefreshRequired || c.Pins == nil || len(c.Pins) > wire.MaxCatalogRows {
 		return false
 	}
-	for i, p := range c.Pins {
-		n, ok := parseDecimal(p.Sequence)
-		if !validUUID(p.Strand) || !validUUID(p.Revision) || p.Name == "" || !ok || n > history.MaxRevisions || i > 0 && c.Pins[i-1].Strand >= p.Strand {
+	if !validCollectionPins(c.Pins) {
+		return false
+	}
+	if c.Observed != nil {
+		if !validCollectionPins(c.Observed) || !c.RefreshRequired {
+			return false
+		}
+		newer, err := comparePins(c.Pins, c.Observed)
+		if err != nil || !newer {
 			return false
 		}
 	}
 	return true
+}
+func validCollectionPins(pins []collectionPin) bool {
+	if pins == nil || len(pins) > wire.MaxCatalogRows {
+		return false
+	}
+	for i, p := range pins {
+		n, ok := parseDecimal(p.Sequence)
+		if !validUUID(p.Strand) || !validUUID(p.Revision) || p.Name == "" || !ok || n > history.MaxRevisions || i > 0 && pins[i-1].Strand >= p.Strand {
+			return false
+		}
+	}
+	return true
+}
+func (c collectionRecord) latestPins() []collectionPin {
+	if c.Observed != nil {
+		return c.Observed
+	}
+	return c.Pins
 }
 func (c collectionRecord) member(path string) bool {
 	if filepath.Dir(path) != c.Path {
@@ -157,25 +183,26 @@ func CollectionParent(regPath string, regID RootIdentity, path, profile string) 
 }
 
 // Checked at the mutation boundary, not merely by CLI routing.
-func guardCollectionSelection(reg *RecordDir, h CheckoutHost, q CheckoutSelection, authority string, init bool) error {
+func guardCollectionSelection(reg *RecordDir, h CheckoutHost, q CheckoutSelection, authority string, init bool) (string, error) {
 	s, _, err := loadRegistry(reg)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, c := range s.Collections {
 		if disjoint(c.Path, q.Root) {
 			continue
 		}
 		if init || !c.member(q.Root) || q.Repository != c.Repository || q.Strand != filepath.Base(q.Root) || h.ProfileName != c.Profile ||
-			h.Profile.PrincipalID != c.Principal || authority != c.Authority {
-			return ErrUnsafe
+			h.Profile.PrincipalID != c.Principal || !h.Profile.AllowsOriginal(c.Authority) {
+			return "", ErrUnsafe
 		}
 		id, err := collectionRoot(c)
 		if err != nil || h.WorkspaceParent != c.Path || id != h.WorkspaceParentID {
-			return ErrUnsafe
+			return "", ErrUnsafe
 		}
+		authority = c.Authority
 	}
-	return nil
+	return authority, nil
 }
 
 func publishCollection(reg *RecordDir, s registryState, raw []byte) error {
@@ -314,7 +341,7 @@ type CollectionResult struct {
 }
 
 func collectionResult(c collectionRecord) CollectionResult {
-	r := CollectionResult{Repository: c.Repository, Name: c.Name, State: "INCOMPLETE", Members: make([]CollectionMember, len(c.Pins))}
+	r := CollectionResult{Repository: c.Repository, Name: c.Name, State: "INCOMPLETE", RefreshRequired: c.RefreshRequired, Members: make([]CollectionMember, len(c.Pins))}
 	for i, p := range c.Pins {
 		r.Members[i] = CollectionMember{Strand: p.Strand, Name: p.Name, Path: p.Strand, Revision: p.Revision, State: "PENDING"}
 	}
@@ -422,6 +449,10 @@ type fetchCollection func(context.Context, CheckoutHost, string, string, string)
 type materializeMember func(context.Context, CheckoutHost, CheckoutSelection) (CheckoutResult, error)
 
 func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, fetch fetchCollection, materialize materializeMember, restart ...bool) (CollectionResult, error) {
+	return syncCollectionWithCapacity(ctx, h, path, repo, name, clone, fetch, materialize, maxRecord, restart...)
+}
+
+func syncCollectionWithCapacity(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, fetch fetchCollection, materialize materializeMember, recordLimit int, restart ...bool) (CollectionResult, error) {
 	var zero CollectionResult
 	if !validAbsolute(path) || filepath.Dir(path) != h.WorkspaceParent || history.ValidatePath(filepath.Base(path)) != nil {
 		return zero, store.ErrInvalidInput
@@ -440,11 +471,17 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		return zero, err
 	}
 	if exists {
-		if prior.Authority != authority || prior.Principal != h.Profile.PrincipalID || prior.Profile != h.ProfileName || clone && (repo != "" && repo != prior.Repository || name != "" && name != prior.Name) {
+		if !h.Profile.AllowsOriginal(prior.Authority) || prior.Principal != h.Profile.PrincipalID || prior.Profile != h.ProfileName || clone && (repo != "" && repo != prior.Repository || name != "" && name != prior.Name) {
 			return zero, ErrUnsafe
 		}
 		repo = prior.Repository
 		name = ""
+		if prior.CatalogBlocked && prior.Ready {
+			r := collectionResult(prior)
+			r.State = "STALE"
+			return r, history.ErrLimit
+		}
+
 	} else if !clone {
 		return zero, store.ErrInvalidInput
 	}
@@ -461,6 +498,10 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		}
 	}
 	catalog, err := fetch(ctx, h, authority, repo, name)
+	original := authority
+	if exists {
+		original = prior.Authority
+	}
 	if err != nil {
 		return zero, err
 	}
@@ -480,6 +521,7 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 	i := collectionAt(s, path)
 	var c collectionRecord
 	refresh := false
+	capacityBlocked := false
 	if i < 0 {
 		if exists || s.Creating != nil {
 			return zero, ErrUnsafe
@@ -507,23 +549,65 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		i = collectionAt(s, path)
 	} else {
 		c = s.Collections[i]
-		if !exists || c.ID != prior.ID || c.Repository != catalog.Repository.RepositoryID || c.Authority != authority {
+		if !exists || c.ID != prior.ID || c.Repository != catalog.Repository.RepositoryID || c.Authority != original || !h.Profile.AllowsOriginal(c.Authority) {
 			return zero, ErrUnsafe
+		}
+		// Old plan and latest observed complete catalog are distinct.
+		// A prior stale record without a watermark cannot prove monotonicity.
+		if c.RefreshRequired && c.Observed == nil && !c.CatalogBlocked {
+			return collectionResult(c), history.ErrIntegrity
+		}
+		if _, err = comparePins(c.latestPins(), pins); err != nil {
+			return collectionResult(c), err
 		}
 		refresh, err = comparePins(c.Pins, pins)
 		if err != nil {
 			return collectionResult(c), err
 		}
-		if c.Ready || explicitRefresh {
+		if c.CatalogBlocked {
+			capacityBlocked = true
+			refresh = true
+		} else if c.Ready || explicitRefresh {
 			c.Pins = pins
 			c.Ready = false
 			c.RefreshRequired = false
+			c.Observed = nil
 			refresh = false
-			s.Collections[i] = c
+		} else if refresh {
+			c.Observed = pins
+			c.RefreshRequired = true
 		}
+		s.Collections[i] = c
 	}
-	if err = publishCollection(reg, s, raw); err != nil {
-		return zero, err
+	if capacityBlocked {
+		// Existing blocked observation has no new plan. Continue only the
+		// previously reserved pins so an interrupted registry registration
+		// can finish, never claim the collection current.
+		if err = publishCollection(reg, s, raw); err != nil {
+			return zero, err
+		}
+	} else if err = publishCollectionPlan(reg, s, raw, recordLimit); err != nil {
+		if !exists || !errors.Is(err, history.ErrLimit) {
+			return zero, err
+		}
+		// We cannot retain the complete new watermark. Reserve this small
+		// per-collection stop bit during every capacity admission and fail
+		// closed until trusted offline disposition. Preserve the admitted
+		// plan; if its registration is interrupted it can still finish.
+		c = prior
+		c.CatalogBlocked = true
+		c.RefreshRequired = true
+		s.Collections[i] = c
+		if err = publishCollection(reg, s, raw); err != nil {
+			return zero, err
+		}
+		if c.Ready {
+			r := collectionResult(c)
+			r.State = "STALE"
+			return r, history.ErrLimit
+		}
+		capacityBlocked = true
+		refresh = true
 	}
 	raw, err = reg.ReadRecord()
 	if err != nil {
@@ -587,7 +671,7 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		}
 		if e == nil {
 			r.Members[i].Current = o.Revision
-			if o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != authority || o.Principal != c.Principal || o.Dirty || o.Phase != "READY" || o.PendingKey != nil {
+			if o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != original || o.Principal != c.Principal || o.Dirty || o.Phase != "READY" || o.PendingKey != nil {
 				r.Members[i].State = "BLOCKED"
 				return r, ErrUnsafe
 			}
@@ -609,7 +693,7 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 			r.Members[i].State = "BLOCKED"
 			return r, e
 		}
-		if got.Revision != p.Revision || decimalText(got.Sequence) != p.Sequence || got.Repository != c.Repository || got.Strand != p.Strand || got.Authority != authority || got.Principal != c.Principal || got.Dirty != nil && *got.Dirty {
+		if got.Revision != p.Revision || decimalText(got.Sequence) != p.Sequence || got.Repository != c.Repository || got.Strand != p.Strand || got.Authority != original || got.Principal != c.Principal || got.Dirty != nil && *got.Dirty {
 			return r, history.ErrIntegrity
 		}
 		r.Updated++
@@ -631,7 +715,7 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 			r.Members[i].State = "BLOCKED"
 			return r, ErrUnsafe
 		}
-		if e != nil || o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != authority || o.Principal != c.Principal || o.Revision != p.Revision || o.Sequence != p.Sequence || o.Phase != "READY" || o.Dirty || o.PendingKey != nil {
+		if e != nil || o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != original || o.Principal != c.Principal || o.Revision != p.Revision || o.Sequence != p.Sequence || o.Phase != "READY" || o.Dirty || o.PendingKey != nil {
 			r.Members[i].State = "BLOCKED"
 			return r, ErrUnsafe
 		}
@@ -653,11 +737,16 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		return r, err
 	}
 	s.Collections[i].Ready = true
-	s.Collections[i].RefreshRequired = refresh
+	s.Collections[i].RefreshRequired = refresh || capacityBlocked
 	if err = publishCollection(finish, s, raw); err != nil {
 		return r, err
 	}
 	r.State = "READY"
+	if capacityBlocked {
+		r.State = "STALE"
+		r.RefreshRequired = true
+		return r, history.ErrLimit
+	}
 	if refresh {
 		r.State = "STALE"
 		return r, ErrUnsafe
@@ -722,6 +811,11 @@ func CollectionStatus(ctx context.Context, regPath string, regID RootIdentity, p
 	}
 	if !c.Ready {
 		return r, true, ErrUnsafe
+	}
+	if c.CatalogBlocked {
+		r.State = "STALE"
+		r.RefreshRequired = true
+		return r, true, history.ErrLimit
 	}
 	if c.RefreshRequired {
 		r.State = "STALE"

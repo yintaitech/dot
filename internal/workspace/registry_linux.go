@@ -241,6 +241,9 @@ func registerExistingEmpty(d *RecordDir, live *Root, repository, strand, princip
 	}
 	s.Entries = append(s.Entries, registration{Workspace: name, RootPath: live.path, Root: initial.Root, Initial: &initial})
 	sort.Slice(s.Entries, func(i, j int) bool { return s.Entries[i].RootPath < s.Entries[j].RootPath })
+	if err := registryCapacity(s, maxRecord); err != nil {
+		return "", err
+	}
 	reserved, err := encodeRegistry(s)
 	if err != nil {
 		return "", err

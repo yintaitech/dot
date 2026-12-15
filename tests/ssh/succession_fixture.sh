@@ -118,6 +118,11 @@ rc=0
 recover resolve fixture "$original" "$absent" > /fixture/successor-unapproved.json || rc=$?
 test "$rc" = 5
 grep -F '"reason":"AUTHORITY_UNVERIFIED"' /fixture/successor-unapproved.json
+# Previously registered collection must not accept an unapproved endpoint.
+rc=0
+runuser -u dotfixture -- /opt/dot/bin/dot update --workspace /client-fs/work/empty-collection --format json > /fixture/collection-unapproved-successor.json || rc=$?
+test "$rc" != 0
+! grep -F '"status":"OK"' /fixture/collection-unapproved-successor.json
 mv "$chain.disabled" "$chain"
 rc=0
 recover resolve fixture-retired "$original" "$absent" > /fixture/successor-retired.json || rc=$?
@@ -158,6 +163,18 @@ editor log --limit 1 --format json > /fixture/successor-log.json
 grep -F '"sequence":"2"' /fixture/successor-log.json
 editor update --format json > /fixture/successor-update.json
 grep -F '"sequence":"2"' /fixture/successor-update.json
+# Actual approved successor can retain existing original-bound member
+# snapshots and register a new customer without rebinding collection lineage.
+collection_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='repository-collection-fixture'")
+runuser -u dotfixture -- /opt/dot/bin/dot --remote fixture strand create --repository "$collection_repo" --name succession-customer --format json > /fixture/collection-successor-created.json
+new_customer=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND name='succession-customer'")
+runuser -u dotfixture -- /opt/dot/bin/dot update --workspace /client-fs/work/empty-collection --format json > /fixture/collection-successor-update.json
+grep -F '"updated":1' /fixture/collection-successor-update.json
+grep -F '"skipped":3' /fixture/collection-successor-update.json
+grep -F '"local_state":"READY"' /fixture/collection-successor-update.json
+runuser -u dotfixture -- /opt/dot/bin/dot status --workspace "/client-fs/work/empty-collection/$new_customer" --format json > /fixture/collection-successor-member.json
+grep -F "\"authority_binding\":\"$original\"" /fixture/collection-successor-member.json
+echo 'REPOSITORY_COLLECTION_SUCCESSION complete'
 test -z "$(ls -A /client-fs/stage)"
 # End disposable successor operation without reopening predecessor.
 sed -i 's/"enabled":true/"enabled":false/' /etc/dot/authority.json
