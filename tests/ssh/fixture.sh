@@ -112,6 +112,9 @@ for case in P01 P02 P03 P04 P05 P06 P07_SNAPSHOT P08 P09 P10; do
 done
 grep -Fx 'WIRE_READ_REQUEST_MATRIX complete cases=24 positive_controls=3' /fixture/permission-caller.log
 test "$(grep -c '^WIRE_READ_REQUEST_REJECTED ' /fixture/permission-caller.log)" = 24
+grep -Fx 'P07_SSH_READ_MATRIX complete boundaries=12 positive_controls=3' /fixture/permission-caller.log
+test "$(grep -c '^P07_SSH_READ_BOUNDARY ' /fixture/permission-caller.log)" = 12
+test "$(grep -c '^P07_SSH_READ_CONTROL ' /fixture/permission-caller.log)" = 3
 /fixture/ssh.test -test.v -test.run '^TestOpenSSHCommitFixture$' | tee /fixture/commit-wire.log
 grep -F -- '--- PASS: TestOpenSSHCommitFixture' /fixture/commit-wire.log
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a3'")" = 2

@@ -323,7 +323,7 @@ def parse_one_manifest(raw, revision, sequence, expected_bytes):
 
 
 @contextmanager
-def wire_session():
+def wire_session(identity_file=None):
     p = json.loads(Path("/etc/dot/profiles/catalog-reader.json").read_text())
     known = Path("/fixture/permission-known")
     known.write_text("dot-permission-fixture ssh-ed25519 " + p["host_key"] + "\n")
@@ -334,7 +334,7 @@ def wire_session():
          "-oHostKeyAlias=dot-permission-fixture", "-oUserKnownHostsFile=" + str(known),
          "-oGlobalKnownHostsFile=/dev/null", "-oIdentitiesOnly=yes", "-oIdentityAgent=none",
          "-oControlMaster=no", "-oControlPath=none", "-oConnectTimeout=10",
-         "-i", p["identity_file"], "-p", p["port"], p["user"] + "@" + p["host"],
+         "-i", identity_file or p["identity_file"], "-p", p["port"], p["user"] + "@" + p["host"],
          "/opt/dot/bin/dot serve"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
     try:
@@ -480,3 +480,97 @@ for op, query in requests.items():
               + " protected_payload_bytes=0", flush=True)
 assert rows(repo, concurrent) == "2" and head(repo, concurrent) == "2"
 print("WIRE_READ_REQUEST_MATRIX complete cases=24 positive_controls=3", flush=True)
+
+
+# P07: the separate CI-only forced-command adapter runs the actual store
+# ServeSession, with its real PG admissions, over real OpenSSH/TLS. It
+# pauses inside the output writer *after* a complete admitted frame has
+# been sent and before the next admission. It is not the production serve
+# entrypoint; no production failpoint or network timing assumption.
+keys = Path("/etc/dot/authorized_keys")
+original_keys = keys.read_bytes()
+gate_key = Path("/fixture/read-gate-key")
+subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(gate_key)], check=True)
+gate_pub = Path(str(gate_key) + ".pub").read_text().strip()
+subprocess.run(["install", "-m", "0755", "/fixture/faultproxy",
+                "/opt/dot/bin/faultproxy"], check=True)
+
+
+def all_frames(proc):
+    result = []
+    while True:
+        item = read_frame(proc, allow_eof=True)
+        if item is None:
+            return result
+        result.append(item)
+
+
+def request_frames(proc, query):
+    send(proc, frame(3, query))
+    proc.stdin.close()
+
+
+def at_gate(directory):
+    deadline = time.monotonic() + 10
+    while not (directory / "ready").is_file():
+        assert time.monotonic() < deadline, "read gate not reached"
+        time.sleep(0.01)
+
+
+def read_gate_case(op, query, expected, cut, revoke):
+    token = str(uuid.uuid4())
+    directory = Path("/client-fs/read-gate-" + token)
+    directory.mkdir(mode=0o700)
+    os.chown(directory, USER.pw_uid, USER.pw_gid)
+    forced = f'restrict,command="/opt/dot/bin/faultproxy read-gate {A} {token} {cut}" {gate_pub}\n'
+    keys.write_bytes(original_keys + forced.encode())
+    try:
+        with wire_session(str(gate_key)) as (proc, _):
+            request_frames(proc, query)
+            prefix = [read_frame(proc) for _ in range(cut)]
+            assert prefix == expected[:cut] and all(kind != 5 for kind, _ in prefix)
+            at_gate(directory)
+            if revoke:
+                call("fixture", "admin", "revoke", *scope(repo, concurrent), "--principal", A)
+                assert sql(f"SELECT count(*) FROM dot.strand_grants WHERE repository_id='{repo}' "
+                           f"AND strand_id='{concurrent}' AND principal_id='{A}'") == "0"
+            (directory / "release").touch(exist_ok=False)
+            remaining = all_frames(proc)
+            rc = proc.wait(timeout=10)
+            if revoke:
+                assert remaining == [] and rc == 5, (op, cut, remaining, rc)
+                print("P07_SSH_READ_BOUNDARY operation=" + op + " admitted_frames=" + str(cut)
+                      + " admitted_wire_bytes=" + str(sum(len(payload) + 5 for _, payload in prefix))
+                      + " post_revoke_wire_bytes=0 end=absent", flush=True)
+            else:
+                assert prefix + remaining == expected and rc == 0, (op, cut, rc)
+                print("P07_SSH_READ_CONTROL operation=" + op + " exact_complete=1", flush=True)
+    finally:
+        keys.write_bytes(original_keys)
+        if revoke:
+            grant(repo, concurrent, A, "read")
+        for name in ("ready", "release"):
+            (directory / name).unlink(missing_ok=True)
+        directory.rmdir()
+
+
+boundary_count = 0
+for op, query in requests.items():
+    with wire_session() as (proc, _):
+        request_frames(proc, query)
+        expected = all_frames(proc)
+        assert len(expected) > 1 and expected[-1][0] == 5
+        assert json.loads(expected[-1][1])["status"] == "OK" and proc.wait(timeout=10) == 0
+    # Every complete protected frame before END; the unchanged-grant
+    # positive control proves the gated endpoint can return the full result.
+    read_gate_case(op, query, expected, len(expected) - 1, False)
+    for cut in range(1, len(expected)):
+        read_gate_case(op, query, expected, cut, True)
+        boundary_count += 1
+    with wire_session() as (proc, _):
+        request_frames(proc, query)
+        assert all_frames(proc) == expected and proc.wait(timeout=10) == 0
+assert boundary_count == 12, boundary_count
+assert rows(repo, concurrent) == "2" and head(repo, concurrent) == "2"
+assert keys.read_bytes() == original_keys
+print("P07_SSH_READ_MATRIX complete boundaries=12 positive_controls=3", flush=True)
