@@ -22,6 +22,9 @@ type RecordDir struct {
 	lock      int
 	exclusive bool
 	uncertain bool
+
+	// Private per-handle test seam; nil in normal operation.
+	replaceStep recordStep
 }
 
 const maxRecord = 32 * 1024 * 1024
@@ -120,11 +123,14 @@ func (d *RecordDir) ReadRecord() ([]byte, error) {
 // must first verify the schema, registration, references and restart barrier.
 // An uncertain publication poisons this handle; reopen and recover under lock.
 func (d *RecordDir) ReplaceRecord(payload []byte) error {
+	if d.replaceStep != nil {
+		return d.replaceRecord(payload, d.replaceStep)
+	}
 	return d.replaceRecord(payload, runRecordStep)
 }
 
 // recordStep is a call-scoped seam for exercising actual durable boundaries.
-// Production always uses runRecordStep; no configuration or global hook.
+// Normal operation uses runRecordStep; no configuration or global hook.
 type recordStep func(string, func() error) error
 
 func runRecordStep(_ string, action func() error) error {
