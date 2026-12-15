@@ -101,7 +101,11 @@ jobs:
           docker cp "$e1_dir/ssh.test" "${name}-ssh:/fixture/ssh.test"
           docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl
           docker inspect --format '{{.Image}}' "${name}-ssh"
-          docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh; then
+            # Retain disposable PostgreSQL server diagnostics before teardown.
+            docker logs --tail 200 "${name}-ssh" 2>&1 || true
+            exit 1
+          fi
           docker inspect --format '{{.Image}}' "$name"
       - name: Record resolved image identities
         if: always()

@@ -125,10 +125,10 @@ test -z "$(ls -A /client-fs/stage)"
 echo 'FRIENDLY_CLI_FIXTURE complete'
 
 # Root-only bootstrap uses a separate login with only the bootstrap role.
-psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
-CREATE ROLE dot_fixture_bootstrap LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'disposable-bootstrap-only';
-GRANT dot_bootstrap TO dot_fixture_bootstrap;
-SQL
+# Read-only readiness probe; never retry a bootstrap or another mutation.
+# A database crash is still a fixture failure, not an expected retry.
+psql -X -U postgres -v ON_ERROR_STOP=1 -Atc 'SELECT NOT pg_is_in_recovery()' | grep -qx t
+PGPASSWORD=disposable-bootstrap-only psql 'postgresql://dot_fixture_bootstrap@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem' -Atc 'SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()' | grep -qx t
 printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
 chown root:root /etc/dot/bootstrap.json
 chmod 0600 /etc/dot/bootstrap.json
