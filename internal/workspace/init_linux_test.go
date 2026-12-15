@@ -117,7 +117,7 @@ func TestInitResumeCapacityAndPartialArtifacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer reg.Close()
-			if err = reserveV2Existing(ctx, reg, live, s); err != nil {
+			if err = reserveV2Existing(ctx, reg, live, s, nil); err != nil {
 				t.Fatal(err)
 			}
 			unlock, err := reg.claimLock(s.Workspace)

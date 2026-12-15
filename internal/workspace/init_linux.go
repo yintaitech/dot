@@ -92,7 +92,7 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 			return zero, err
 		}
 		s.InitTarget = target
-		if err = reserveV2Existing(ctx, reg, live, s); err != nil {
+		if err = reserveV2Existing(ctx, reg, live, s, nil); err != nil {
 			return zero, err
 		}
 		c, e = reg.db.Claim(ctx, q.Root)

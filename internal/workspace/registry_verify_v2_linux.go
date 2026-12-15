@@ -24,7 +24,7 @@ func verifyV2Associations(ctx context.Context, v *registryV2) error {
 		return e
 	}
 	defer slots.Close()
-	names, e := slots.List(".", registrydb.MaxClaims)
+	names, e := slots.listBounded(".", registrydb.MaxClaims, registrydb.MaxClaims)
 	if e != nil {
 		return e
 	}

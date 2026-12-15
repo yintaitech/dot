@@ -22,6 +22,7 @@ printf '{"host":"127.0.0.1","port":"2222","user":"dotfixture","identity_file":"/
 chown root:"$gid" /etc/dot/client.json /etc/dot/profiles/fixture.json
 chmod 0640 /etc/dot/client.json /etc/dot/profiles/fixture.json
 runuser -u dotfixture -- /opt/dot/bin/dot admin registry init
+runuser -u dotfixture -- /opt/dot/bin/dot admin registry verify
 checkout() {
   runuser -u dotfixture -- /opt/dot/bin/dot --format json checkout --remote fixture --repository 00000000-0000-4000-8000-000000000001 --strand 00000000-0000-4000-8000-000000000002 --revision "$1" --workspace "$2"
 }
@@ -41,6 +42,8 @@ test "$(find /client-fs/work/r6 -type f | wc -l)" = 4
 checkout 00000000-0000-4000-8000-000000000005 /client-fs/work/genesis > /fixture/genesis.json
 grep -F '"sequence":"0"' /fixture/genesis.json
 test -z "$(ls -A /client-fs/work/genesis)"
+runuser -u dotfixture -- /opt/dot/bin/dot admin registry verify
+echo 'REGISTRY_V2_VERIFY empty_and_registered complete'
 # Nonempty unregistered root must be rejected, even if bytes match target.
 install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/occupied
 printf 'hello\n' > /client-fs/work/occupied/facts.md

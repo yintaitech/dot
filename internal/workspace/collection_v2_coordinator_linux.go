@@ -84,6 +84,9 @@ func syncCollectionV2WithLimit(ctx context.Context, h CheckoutHost, path, repo, 
 		return zero, e
 	}
 	defer unlock()
+	if e = retirePendingV2Observations(ctx, v, path); e != nil {
+		return zero, e
+	}
 	parent, e := OpenRoot(h.WorkspaceParent, h.WorkspaceParentID)
 	if e != nil {
 		return zero, e
@@ -189,7 +192,7 @@ func syncCollectionV2WithLimit(ctx context.Context, h CheckoutHost, path, repo, 
 		if e != nil {
 			return zero, e
 		}
-		if !exists && scope.Repo != "" && repo != "" && scope.Repo != repo || scope.Name != "" && name != "" && scope.Name != name {
+		if catalog.Repository == nil || repo != "" && catalog.Repository.RepositoryID != repo || name != "" && catalog.Repository.Name != name {
 			return zero, ErrUnsafe
 		}
 		c, e := prepareCollectionV2(ctx, v, marker, scope, catalog)

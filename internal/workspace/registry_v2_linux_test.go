@@ -23,7 +23,7 @@ func TestRegistryV2ExplicitInitialization(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = v.db.Verify(ctx); e != nil {
+	if e = verifyV2Associations(ctx, v); e != nil {
 		t.Fatal(e)
 	}
 	v.Close()
@@ -66,7 +66,7 @@ func TestRegistryV2DisjointClaimProgress(t *testing.T) {
 		t.Fatal(e)
 	}
 	initial := stateRecord{Version: 1, Workspace: testUUID(81), RootPath: live.path, Root: rootRecord(live.id), Repository: q.Repository, Strand: q.Strand, Principal: h.Profile.PrincipalID, Authority: binding, Profile: h.ProfileName, Phase: "INITIALIZING", Carry: []string{}}
-	if e = reserveV2Existing(ctx, v, live, initial); e != nil {
+	if e = reserveV2Existing(ctx, v, live, initial, &q.Revision); e != nil {
 		t.Fatal(e)
 	}
 	parentPath, parent := fixtureRoot(t)
@@ -95,7 +95,7 @@ func TestRegistryV2DisjointClaimProgress(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = v.db.Verify(ctx); e != nil {
+	if e = verifyV2Associations(ctx, v); e != nil {
 		t.Fatal(e)
 	}
 }

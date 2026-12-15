@@ -220,6 +220,8 @@ func (s v2Scope) valid() bool {
 type v2Registration struct {
 	registration
 	Scope v2Scope `json:"scope"`
+	// Nil denotes genesis admission; a non-nil empty string denotes HEAD.
+	RequestedRevision *string `json:"requested_revision"`
 }
 
 func decodeV2Registration(c registrydb.Claim) (v2Registration, error) {
@@ -238,8 +240,11 @@ func decodeV2Registration(c registrydb.Claim) (v2Registration, error) {
 	if e != nil || !bytes.Equal(want, c.Workspace) || c.Path != r.RootPath || !validAbsolute(r.RootPath) || !r.Root.valid() || !r.Scope.valid() {
 		return r, ErrUnsafe
 	}
+	if r.RequestedRevision != nil && *r.RequestedRevision != "" && !validUUID(*r.RequestedRevision) {
+		return r, ErrUnsafe
+	}
 	if c.Phase == "INITIALIZING" {
-		if r.Slot != nil || r.Initial == nil || !r.Initial.valid() || r.Initial.Phase != "INITIALIZING" || r.Initial.Workspace != r.Workspace || r.Initial.RootPath != r.RootPath || r.Initial.Root != r.Root || scopeV2(*r.Initial) != r.Scope {
+		if r.Slot != nil || r.Initial == nil || (r.Initial.InitTarget == nil) != (r.RequestedRevision != nil) || !r.Initial.valid() || r.Initial.Phase != "INITIALIZING" || r.Initial.Workspace != r.Workspace || r.Initial.RootPath != r.RootPath || r.Initial.Root != r.Root || scopeV2(*r.Initial) != r.Scope {
 			return r, ErrUnsafe
 		}
 	} else if r.Slot == nil || !r.Slot.valid() || r.Initial != nil {

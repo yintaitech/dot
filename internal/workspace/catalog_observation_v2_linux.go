@@ -299,10 +299,79 @@ func loadV2Observation(ctx context.Context, v *registryV2, o registrydb.Observat
 	return result, digest, v.check()
 }
 
-// The selected generation contains the canonical member rows and verified
-// digest. No pending attempt may reference the source when it is removed.
+// Observation retirement is admitted only in the transaction that removes
+// the verified observation marker. The exact protected directory inode is
+// retained until deletion and parent fsync finish; interruption retains the
+// cleanup record, never an instruction to delete an unreferenced name alone.
+func observationRetirementAnchor(v *registryV2, o registrydb.Observation) (diskRoot, error) {
+	var zero diskRoot
+	name, e := v2AttemptText(o.Attempt)
+	if e != nil {
+		return zero, e
+	}
+	parent, e := openChild(v.root, "observations")
+	if e != nil {
+		return zero, e
+	}
+	defer parent.Close()
+	dir, e := openChild(parent, name)
+	if e != nil {
+		return zero, e
+	}
+	defer dir.Close()
+	if e = registryPrivateDir(dir); e != nil {
+		return zero, e
+	}
+	return rootRecord(dir.id), nil
+}
+func queueV2ObservationRetirement(ctx context.Context, tx *sql.Tx, o registrydb.Observation, anchor diskRoot) error {
+	if !anchor.valid() {
+		return ErrUnsafe
+	}
+	_, e := tx.ExecContext(ctx, "INSERT INTO catalog_retirement(path,attempt,device,inode,mount) VALUES(?,?,?,?,?)", o.Path, o.Attempt, anchor.Device, anchor.Inode, anchor.Mount)
+	return e
+}
+
+// The collection lock serializes cleanup with the next observation. No
+// enumeration of unrelated collections or arbitrary filesystem names.
+func retirePendingV2Observations(ctx context.Context, v *registryV2, path string) error {
+	for {
+		rows, e := v.db.Query(ctx, "SELECT attempt FROM catalog_retirement WHERE path=? ORDER BY attempt LIMIT 64", path)
+		if e != nil {
+			return e
+		}
+		var batch [][]byte
+		for rows.Next() {
+			var attempt []byte
+			if e = rows.Scan(&attempt); e != nil {
+				rows.Close()
+				return e
+			}
+			batch = append(batch, attempt)
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			return e
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		for _, attempt := range batch {
+			if e = retireV2Observation(ctx, v, registrydb.Observation{Path: path, Attempt: attempt}); e != nil {
+				return e
+			}
+		}
+	}
+}
+
 func retireV2Observation(ctx context.Context, v *registryV2, o registrydb.Observation) error {
-	if _, e := v.db.Observation(ctx, o.Path); !errors.Is(e, sql.ErrNoRows) {
+	var anchor diskRoot
+	if e := v.db.QueryRow(ctx, "SELECT device,inode,mount FROM catalog_retirement WHERE path=? AND attempt=?", o.Path, o.Attempt).Scan(&anchor.Device, &anchor.Inode, &anchor.Mount); e != nil || !anchor.valid() {
+		return ErrUnsafe
+	}
+	var referenced int
+	if e := v.db.QueryRow(ctx, "SELECT count(*) FROM catalog_observation WHERE attempt=?", o.Attempt).Scan(&referenced); e != nil || referenced != 0 {
 		return ErrUnsafe
 	}
 	name, e := v2AttemptText(o.Attempt)
@@ -315,42 +384,62 @@ func retireV2Observation(ctx context.Context, v *registryV2, o registrydb.Observ
 	}
 	defer parent.Close()
 	dir, e := openChild(parent, name)
-	if errors.Is(e, unix.ENOENT) {
-		return nil
-	}
-	if e != nil {
+	if e != nil && !errors.Is(e, unix.ENOENT) {
 		return e
 	}
-	defer dir.Close()
-	names, e := dir.List(".", 2)
-	if e != nil {
-		return e
-	}
-	for _, n := range names {
-		if n != "catalog" && n != "seal" {
+	if dir != nil {
+		defer dir.Close()
+		if rootRecord(dir.id) != anchor || registryPrivateDir(dir) != nil {
 			return ErrUnsafe
 		}
-		fd, e := dir.open(n, unix.O_PATH)
+		names, e := dir.List(".", 2)
 		if e != nil {
 			return e
 		}
-		st, e := stat(fd)
-		unix.Close(fd)
-		if e != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Mode&0777 != 0400 {
-			return ErrUnsafe
+		for _, n := range names {
+			if n != "catalog" && n != "seal" {
+				return ErrUnsafe
+			}
+			fd, e := dir.open(n, unix.O_PATH)
+			if e != nil {
+				return e
+			}
+			st, e := stat(fd)
+			unix.Close(fd)
+			if e != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Mode&0777 != 0400 || st.Uid != uint32(os.Geteuid()) {
+				return ErrUnsafe
+			}
+			if e = dir.checkPath(n, st); e != nil {
+				return e
+			}
+			if e = unix.Unlinkat(dir.fd, n, 0); e != nil {
+				return e
+			}
 		}
-		if e = unix.Unlinkat(dir.fd, n, 0); e != nil {
+		if e = syncDir(dir); e != nil {
+			return e
+		}
+		if e = dir.Check(); e != nil {
+			return e
+		}
+		if e = unix.Unlinkat(parent.fd, name, unix.AT_REMOVEDIR); e != nil {
 			return e
 		}
 	}
-	if e = syncDir(dir); e != nil {
+	// Even an already-absent target may be the result of a crash between
+	// rmdir and fsync. Reestablish durability before retiring the queue row.
+	if e = syncDir(parent); e != nil {
 		return e
 	}
-	if e = dir.Check(); e != nil {
-		return e
-	}
-	if e = unix.Unlinkat(parent.fd, name, unix.AT_REMOVEDIR); e != nil {
-		return e
-	}
-	return syncDir(parent)
+	return v.db.Write(ctx, func(tx *sql.Tx) error {
+		r, e := tx.ExecContext(ctx, "DELETE FROM catalog_retirement WHERE path=? AND attempt=? AND device=? AND inode=? AND mount=? AND NOT EXISTS(SELECT 1 FROM catalog_observation WHERE attempt=?)", o.Path, o.Attempt, anchor.Device, anchor.Inode, anchor.Mount, o.Attempt)
+		if e != nil {
+			return e
+		}
+		n, e := r.RowsAffected()
+		if e != nil || n != 1 {
+			return ErrUnsafe
+		}
+		return nil
+	})
 }

@@ -205,7 +205,7 @@ func finishV2Registration(ctx context.Context, v *registryV2, live *Root, initia
 // Admit a standalone pre-existing root (ordinary checkout or explicit
 // Genesis import). The precise INITIALIZING record and physical root are
 // committed with the new quota claim before creating the slot.
-func reserveV2Existing(ctx context.Context, v *registryV2, live *Root, initial stateRecord) error {
+func reserveV2Existing(ctx context.Context, v *registryV2, live *Root, initial stateRecord, revision *string) error {
 	if v.check() != nil || !initial.valid() || initial.Phase != "INITIALIZING" || initial.Root != rootRecord(live.id) || initial.RootPath != live.path || !disjoint(v.root.path, live.path) || v.root.id.Device != live.id.Device || v.root.id.Mount != live.id.Mount {
 		return ErrUnsafe
 	}
@@ -213,7 +213,7 @@ func reserveV2Existing(ctx context.Context, v *registryV2, live *Root, initial s
 	if e != nil {
 		return e
 	}
-	r := v2Registration{registration: registration{Workspace: initial.Workspace, RootPath: live.path, Root: initial.Root, Initial: &initial}, Scope: scopeV2(initial)}
+	r := v2Registration{registration: registration{Workspace: initial.Workspace, RootPath: live.path, Root: initial.Root, Initial: &initial}, Scope: scopeV2(initial), RequestedRevision: revision}
 	body, e := json.Marshal(r)
 	if e != nil {
 		return e
@@ -255,7 +255,7 @@ func ensureV2CheckoutRegistration(ctx context.Context, v *registryV2, live *Root
 		if _, e = encodeState(initial); e != nil {
 			return e
 		}
-		if e = reserveV2Existing(ctx, v, live, initial); e != nil {
+		if e = reserveV2Existing(ctx, v, live, initial, &q.Revision); e != nil {
 			return e
 		}
 		c, e = v.db.Claim(ctx, live.path)
@@ -273,6 +273,9 @@ func ensureV2CheckoutRegistration(ctx context.Context, v *registryV2, live *Root
 	if r.Slot != nil {
 		return nil
 	}
+	if r.RequestedRevision == nil || *r.RequestedRevision != q.Revision {
+		return ErrUnsafe
+	}
 	unlock, e := v.claimLock(r.Workspace)
 	if e != nil {
 		return e
@@ -289,7 +292,7 @@ func ensureV2CheckoutRegistration(ctx context.Context, v *registryV2, live *Root
 	if current.Slot != nil {
 		return nil
 	}
-	if current.Initial == nil || current.Initial.InitTarget != nil {
+	if current.Initial == nil || current.Initial.InitTarget != nil || current.RequestedRevision == nil || *current.RequestedRevision != q.Revision {
 		return ErrUnsafe
 	}
 	_, e = finishV2Registration(ctx, v, live, *current.Initial)

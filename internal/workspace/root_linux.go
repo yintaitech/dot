@@ -222,7 +222,13 @@ func (r *Root) ReadFile(path string, max uint64) ([]byte, error) {
 // List returns bounded exact entry names, including ignored entries. The
 // full scanner must share one remaining entry budget across all directories.
 func (r *Root) List(path string, remaining int) ([]string, error) {
-	if remaining < 0 || remaining > history.MaxEntries || !r.child && path == ".dotignore" {
+	return r.listBounded(path, remaining, history.MaxEntries)
+}
+
+// listBounded is also used by the protected registry namespace, whose entry
+// limit is independent of a single Strand scan.
+func (r *Root) listBounded(path string, remaining, maximum int) ([]string, error) {
+	if remaining < 0 || remaining > maximum || !r.child && path == ".dotignore" {
 		return nil, ErrUnsafe
 	}
 	fd, err := r.open(path, unix.O_RDONLY|unix.O_DIRECTORY)

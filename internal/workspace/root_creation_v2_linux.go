@@ -275,7 +275,7 @@ func openV2CheckoutRoot(ctx context.Context, v *registryV2, h CheckoutHost, q Ch
 	if _, e = encodeState(initial); e != nil {
 		return nil, e
 	}
-	body, e := json.Marshal(v2Registration{registration: registration{Workspace: r.Workspace, RootPath: r.Path, Root: initial.Root, Initial: &initial}, Scope: scope})
+	body, e := json.Marshal(v2Registration{registration: registration{Workspace: r.Workspace, RootPath: r.Path, Root: initial.Root, Initial: &initial}, Scope: scope, RequestedRevision: &r.Revision})
 	if e != nil {
 		return nil, e
 	}

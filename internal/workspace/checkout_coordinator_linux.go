@@ -123,6 +123,15 @@ func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, 
 		s.Principal != h.Profile.PrincipalID || !h.Profile.AllowsOriginal(s.Authority) || s.Profile != h.ProfileName || s.InitTarget != nil {
 		return zero, ErrUnsafe
 	}
+	// Bind the selector until the protected checkout target takes over; the
+	// slot lock makes this phase check authoritative. Once READY, normal
+	// update/checkout semantics apply, not the original creation pin.
+	if s.Phase == "INITIALIZING" {
+		r, found, e := reg.lookup(ctx, q.Root, false)
+		if e != nil || !found || r.Workspace != s.Workspace || r.RequestedRevision == nil || *r.RequestedRevision != q.Revision {
+			return zero, ErrUnsafe
+		}
+	}
 	if allowUpdate && (s.Phase == "READY" || s.Phase == "MATERIALIZING" && s.UpdateCursor != nil) {
 		return updateSelected(ctx, d, live, s, h, q, fetch, limit, incremental...)
 	}

@@ -123,6 +123,16 @@ func TestRootRegistrationPublicationCrash(t *testing.T) {
 				}
 				return data, nil
 			}
+			// The first three cuts retain CREATING, the latter two have
+			// INITIALIZING/REGISTERED without a protected download target.
+			// Wrong explicit Revision and HEAD must both fail before fetch.
+			for _, wrongPin := range []string{testUUID(99), ""} {
+				wrong := q
+				wrong.Revision = wrongPin
+				if _, e := checkoutInitial(context.Background(), h, wrong, fetch, -1); e == nil || calls != 0 {
+					t.Fatal("wrong revision retry accepted or contacted authority", wrongPin, e, calls)
+				}
+			}
 			got, err := checkoutInitial(context.Background(), h, q, fetch, -1)
 			if err != nil || got.Workspace != reserved || got.Revision != q.Revision || calls != 1 {
 				t.Fatal("did not recover exact reservation", got, err, calls)

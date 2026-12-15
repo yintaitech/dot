@@ -268,8 +268,12 @@ func stageCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observat
 // pointers/clear marker in ONE SQLite writer transaction.
 func publishCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observation, prior v2Collection, explicitRefresh bool, limit int) (v2Collection, error) {
 	var out v2Collection
+	anchor, e := observationRetirementAnchor(v, o)
+	if e != nil {
+		return out, e
+	}
 	regressed := false
-	e := v.db.Write(ctx, func(tx *sql.Tx) error {
+	e = v.db.Write(ctx, func(tx *sql.Tx) error {
 		c, e := collectionV2In(ctx, tx, o.Path)
 		if e != nil || c.Record.ID != prior.Record.ID || !bytes.Equal(c.Plan, prior.Plan) || !bytes.Equal(c.Observed, prior.Observed) {
 			return ErrUnsafe
@@ -298,6 +302,9 @@ func publishCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observ
 					return e
 				}
 				if _, e = tx.ExecContext(ctx, "DELETE FROM catalog_generation WHERE id=? AND sealed=0", o.Attempt); e != nil {
+					return e
+				}
+				if e = queueV2ObservationRetirement(ctx, tx, o, anchor); e != nil {
 					return e
 				}
 				if _, e = tx.ExecContext(ctx, "DELETE FROM catalog_observation WHERE path=? AND attempt=?", o.Path, o.Attempt); e != nil {
@@ -402,6 +409,9 @@ func publishCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observ
 			}
 		}
 		if e = updateV2Collection(ctx, tx, c); e != nil {
+			return e
+		}
+		if e = queueV2ObservationRetirement(ctx, tx, o, anchor); e != nil {
 			return e
 		}
 		if e = registrydb.FinishObservation(ctx, tx, o.Path, o.Attempt); e != nil {

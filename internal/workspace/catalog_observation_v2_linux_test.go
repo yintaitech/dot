@@ -196,9 +196,146 @@ func TestCatalogObservationPublicationCrash(t *testing.T) {
 					t.Fatal("wrong source recovery", calls)
 				}
 			}
+			var retired int
+			if e = v.db.QueryRow(ctx, "SELECT count(*) FROM catalog_retirement WHERE path=?", path).Scan(&retired); e != nil || retired != 0 {
+				t.Fatal("orphan retirement not drained", retired, e)
+			}
+			obs, e := openChild(v.root, "observations")
+			if e != nil {
+				t.Fatal(e)
+			}
+			names, e := obs.List(".", 1)
+			obs.Close()
+			if e != nil {
+				t.Fatal(e)
+			}
+			if cut == 1 {
+				if len(names) != 0 {
+					t.Fatal("unexpected source", names)
+				}
+			} else if len(names) != 0 {
+				t.Fatal("published spool retained", names)
+			}
 			if e = v.db.Verify(ctx); e != nil {
 				t.Fatal(e)
 			}
 		})
+	}
+}
+
+// A sealed first-clone observation has no collection record yet. Both
+// selector directions must compare the new request with the resolved repo.
+func TestCatalogRecoveryCrossSelector(t *testing.T) {
+	for _, byName := range []bool{true, false} {
+		t.Run(fmt.Sprint(byName), func(t *testing.T) {
+			ctx := context.Background()
+			h, _, _, _ := checkoutHostFixture(t)
+			parentPath, parent := fixtureRoot(t)
+			h.WorkspaceParent, h.WorkspaceParentID = parentPath, parent.id
+			path := filepath.Join(parentPath, "customers")
+			v, e := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+			if e != nil {
+				t.Fatal(e)
+			}
+			scope := observationScopeForTest(t, h, path, v2Collection{})
+			source := sourceV2(h, 0)
+			wrongRepo, wrongName := testUUID(99), ""
+			rightRepo, rightName := testUUID(1), ""
+			if byName {
+				scope.Repo = ""
+				scope.Name = "customers"
+				source.Query.RepositoryID = ""
+				source.Query.Name = "customers"
+			} else {
+				wrongRepo, wrongName = "", "different"
+				rightRepo, rightName = "", "customers"
+			}
+			o, e := beginV2Observation(ctx, v, scope)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = sealV2Observation(v, o, scope, source); e != nil {
+				t.Fatal(e)
+			}
+			v.Close()
+			fetch := func(context.Context, CheckoutHost, string, string, string) (wire.CatalogResult, error) {
+				t.Fatal("sealed source must not refetch")
+				return wire.CatalogResult{}, nil
+			}
+			materialize := func(context.Context, CheckoutHost, CheckoutSelection) (CheckoutResult, error) {
+				t.Fatal("empty collection has no members")
+				return CheckoutResult{}, nil
+			}
+			if _, e = syncCollection(ctx, h, path, wrongRepo, wrongName, true, fetch, materialize); e == nil {
+				t.Fatal("wrong cross-selector accepted")
+			}
+			if _, e = os.Stat(path); !os.IsNotExist(e) {
+				t.Fatal("wrong repo materialized", e)
+			}
+			v, e = openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+			if e != nil {
+				t.Fatal(e)
+			}
+			marker, e := v.db.Observation(ctx, path)
+			if e != nil || string(marker.Attempt) != string(o.Attempt) {
+				t.Fatal("original marker lost", e)
+			}
+			v.Close()
+			result, e := syncCollection(ctx, h, path, rightRepo, rightName, true, fetch, materialize)
+			if e != nil || result.State != "READY" || result.Repository != testUUID(1) {
+				t.Fatal(result, e)
+			}
+		})
+	}
+}
+
+func TestCatalogRetirementPartialUnlinkAndWrongInode(t *testing.T) {
+	ctx := context.Background()
+	h, _, _, _ := checkoutHostFixture(t)
+	parentPath, parent := fixtureRoot(t)
+	h.WorkspaceParent, h.WorkspaceParentID = parentPath, parent.id
+	path := filepath.Join(parentPath, "customers")
+	v, e := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer v.Close()
+	advanceObservationFixture(t, v, h, path, 1, 0)
+	var attempt []byte
+	if e = v.db.QueryRow(ctx, "SELECT attempt FROM catalog_retirement WHERE path=?", path).Scan(&attempt); e != nil {
+		t.Fatal(e)
+	}
+	name, e := v2AttemptText(attempt)
+	if e != nil {
+		t.Fatal(e)
+	}
+	base := filepath.Join(v.root.path, "observations", name)
+	if e = os.Rename(base, base+"-original"); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Mkdir(base, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = retirePendingV2Observations(ctx, v, path); e == nil {
+		t.Fatal("wrong inode reclaimed")
+	}
+	if e = os.Remove(base); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Rename(base+"-original", base); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Remove(filepath.Join(base, "catalog")); e != nil {
+		t.Fatal(e)
+	}
+	if e = retirePendingV2Observations(ctx, v, path); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = os.Stat(base); !os.IsNotExist(e) {
+		t.Fatal("partial deletion not resumed", e)
+	}
+	var count int
+	if e = v.db.QueryRow(ctx, "SELECT count(*) FROM catalog_retirement WHERE path=?", path).Scan(&count); e != nil || count != 0 {
+		t.Fatal(count, e)
 	}
 }
