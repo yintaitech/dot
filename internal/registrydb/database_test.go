@@ -36,7 +36,7 @@ func TestQuotaReservationReopenAndConversion(t *testing.T) {
 		if _, e := tx.Exec("INSERT INTO collection(id,path,body,blocked) VALUES(?,?,?,0)", collection, "/repo", []byte("collection")); e != nil {
 			return e
 		}
-		return reserveClaimsLimit(ctx, tx, []Claim{
+		return ReserveClaimsLimit(ctx, tx, []Claim{
 			{Path: "/ordinary", Workspace: id(1), Phase: "INITIALIZING", Body: []byte("initial")},
 			{Path: "/repo/a", Workspace: id(2), Collection: collection, Strand: id(20), Phase: "RESERVED", Body: []byte("reserved")},
 			{Path: "/repo/b", Workspace: id(3), Collection: collection, Strand: id(21), Phase: "RESERVED", Body: []byte("reserved")},
@@ -50,7 +50,7 @@ func TestQuotaReservationReopenAndConversion(t *testing.T) {
 	}
 	defer other.Close()
 	if e = other.Write(ctx, func(tx *sql.Tx) error {
-		return reserveClaimsLimit(ctx, tx, []Claim{{Path: "/outside", Workspace: id(4), Phase: "INITIALIZING", Body: []byte("other")}}, 3)
+		return ReserveClaimsLimit(ctx, tx, []Claim{{Path: "/outside", Workspace: id(4), Phase: "INITIALIZING", Body: []byte("other")}}, 3)
 	}); !errors.Is(e, ErrLimit) {
 		t.Fatalf("quota stolen: %v", e)
 	}
@@ -74,7 +74,7 @@ func TestQuotaReservationReopenAndConversion(t *testing.T) {
 		t.Fatal(e)
 	}
 	if e = other.Write(ctx, func(tx *sql.Tx) error {
-		return reserveClaimsLimit(ctx, tx, []Claim{{Path: "/outside", Workspace: id(4), Phase: "INITIALIZING", Body: []byte("other")}}, 3)
+		return ReserveClaimsLimit(ctx, tx, []Claim{{Path: "/outside", Workspace: id(4), Phase: "INITIALIZING", Body: []byte("other")}}, 3)
 	}); !errors.Is(e, ErrLimit) {
 		t.Fatalf("conversion freed quota: %v", e)
 	}

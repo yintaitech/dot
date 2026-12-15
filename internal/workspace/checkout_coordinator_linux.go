@@ -86,64 +86,29 @@ func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, 
 	if err != nil || !validBinding(binding) || !validUUID(h.Profile.PrincipalID) {
 		return zero, sshtransport.ErrAuthority
 	}
-	reg, err := LockRecords(h.RegistryPath, h.RegistryID, true)
+	reg, err := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
 	if err != nil {
 		return zero, err
 	}
 	defer reg.Close()
-	binding, err = guardCollectionSelection(reg, h, q, binding, false)
+	binding, err = guardV2CollectionSelection(ctx, reg, h, q, binding, false)
 	if err != nil {
 		return zero, err
 	}
 	if requireExisting {
-		r, _, err := loadRegistry(reg)
-		if err != nil || r.Creating != nil {
-			return zero, ErrUnsafe
-		}
-		found := false
-		for _, e := range r.Entries {
-			if e.RootPath == q.Root && e.Slot != nil {
-				found = true
-			}
-		}
-		if !found {
+		r, found, e := reg.lookup(ctx, q.Root, false)
+		if e != nil || !found || r.Slot == nil {
 			return zero, ErrUnsafe
 		}
 	}
-	live, err := openCheckoutRoot(reg, h, q, binding)
+	live, err := openV2CheckoutRoot(ctx, reg, h, q, binding)
 	if err != nil {
 		return zero, err
 	}
 	defer live.Close()
-	id := live.id
-	if _, err := resumeRegistration(reg, live, q, h.Profile.PrincipalID, binding, h.ProfileName); err != nil {
+	if err = ensureV2CheckoutRegistration(ctx, reg, live, h, q, binding); err != nil {
 		return zero, err
 	}
-	r, _, err := loadRegistry(reg)
-	if err != nil {
-		return zero, err
-	}
-	slots, err := registrySlots(reg, r)
-	if err != nil {
-		return zero, err
-	}
-	slots.Close()
-	registered := false
-	for _, e := range r.Entries {
-		if e.RootPath == q.Root {
-			if e.Root != rootRecord(id) {
-				return zero, ErrUnsafe
-			}
-			registered = true
-			break
-		}
-	}
-	if !registered {
-		if _, err := registerExistingEmpty(reg, live, q.Repository, q.Strand, h.Profile.PrincipalID, binding, h.ProfileName); err != nil {
-			return zero, err
-		}
-	}
-	reg.Close()
 	d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
 	if err != nil {
 		return zero, err

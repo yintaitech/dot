@@ -180,6 +180,17 @@ func (d *DB) Write(ctx context.Context, fn func(*sql.Tx) error) error {
 	// identities. Never retry a different reservation based on this error.
 	return tx.Commit()
 }
+
+// Read uses the driver's deferred, read-only begin mode. It never
+// acquires the serialized writer admission lock for a metadata snapshot.
+func (d *DB) Read(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, e := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	return fn(tx)
+}
 func (d *DB) Query(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
 	return d.db.QueryContext(ctx, q, args...)
 }
@@ -238,9 +249,9 @@ func ClaimsIn(ctx context.Context, tx *sql.Tx, path string) (Claim, error) {
 	return scanClaim(tx.QueryRowContext(ctx, "SELECT "+claimColumns+" FROM claim WHERE path=?", path))
 }
 func ReserveClaims(ctx context.Context, tx *sql.Tx, claims []Claim) error {
-	return reserveClaimsLimit(ctx, tx, claims, MaxClaims)
+	return ReserveClaimsLimit(ctx, tx, claims, MaxClaims)
 }
-func reserveClaimsLimit(ctx context.Context, tx *sql.Tx, claims []Claim, limit int) error {
+func ReserveClaimsLimit(ctx context.Context, tx *sql.Tx, claims []Claim, limit int) error {
 	if limit < 1 || limit > MaxClaims || len(claims) > limit {
 		return ErrLimit
 	}

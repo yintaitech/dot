@@ -13,3 +13,11 @@ Design baseline fba79a4, same PR #20. This is an implementation checkpoint, not 
 ## Exit gate
 
 Remain OPEN until all actual Registry paths use v2, durable quota/watermark recovery and negative cases are verified, fixture/SSH/PG regressions pass, and independent code review is available. Formal scale acceptance follows review, not before.
+
+## Command-path integration checkpoint
+
+- Foundation run 49567054886 at 96977a9 passed on the existing Linux/ext4/PG/SSH runner (longitudinal skipped as planned). This verifies the foundation and previous command paths, not the subsequent v2 switch.
+- New actual checkout/init/update/status/freeze/commit/history-scope lookup and clone/update/status collection paths now use Registry v2, not v1 JSON. The trusted configured client UID explicitly invokes `dot admin registry init` against an empty isolated registry, work and stage directory; `dot admin registry verify` runs local database integrity checks. Existing nonempty registry is never migrated, removed or silently reinitialized.
+- Collection attempts use durable pre-receipt markers, immutable bounded source/seal, canonical source and pins digests, batched SQL generations, independent prior-plan/latest-watermark checks and one publication transaction with all missing claims. Known regressive observations are refused without forgetting the previous verified watermark; ambiguous incomplete receipts remain blocked. Root and slot publishing reuse no-replace and filesystem sync barriers, with scoped locks and exact reservation conversion.
+- Existing unit/SSH test fixtures have been updated to use the explicit v2 setup. Small synthetic quota/observation cases and Linux test compilation passed locally; actual new runtime path Foundation verification is pending. The former v1 capacity fixture is retained as historical comparison, not a deployed compatibility path.
+- OPEN: complete real short regression, inspect remaining fault boundaries and resource/cleanup behavior, and document selected-schema/driver evidence before independent code review. No formal scale or longitudinal tests started.

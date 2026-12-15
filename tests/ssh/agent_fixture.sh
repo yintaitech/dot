@@ -20,7 +20,7 @@ grep -F '"sequence":"0"' /fixture/agent-checkout.json
 root_id=$(stat -c '%d:%i' "$root")
 # Actual DAC denial outside the sandbox too. Only the trusted fixture can
 # change live-root group access, and never grants access to its parent.
-for p in /client-fs/registry/state /client-fs/registry/lock /client-fs/client /client-fs/catalog-reader /etc/dot/authority.json /etc/dot/profiles/fixture.json /client-fs/work/r6/facts.md; do
+for p in /client-fs/registry/registry.sqlite /client-fs/registry/locks /client-fs/client /client-fs/catalog-reader /etc/dot/authority.json /etc/dot/profiles/fixture.json /client-fs/work/r6/facts.md; do
   runuser -u dotagent -- sh -c 'test ! -r "$1" && test ! -w "$1" && ! head -c 1 "$1" >/dev/null 2>&1 && ! ( : >> "$1" ) 2>/dev/null' sh "$p"
 done
 runuser -u dotagent -- sh -c 'test ! -r /var/lib/dot/spool && test ! -w /var/lib/dot/spool && test ! -x /var/lib/dot/spool'

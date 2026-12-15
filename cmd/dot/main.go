@@ -25,6 +25,9 @@ func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
 		measuredExit(runOfflineVerify(os.Args[1:]))
 	}
+	if len(os.Args) >= 3 && os.Args[1] == "admin" && os.Args[2] == "registry" {
+		measuredExit(runClientRegistry(os.Args[1:]))
+	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
 		measuredExit(runPrincipalAdmin(os.Args[1:]))
 	}

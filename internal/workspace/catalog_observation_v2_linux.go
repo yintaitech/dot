@@ -1,0 +1,295 @@
+//go:build linux
+
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+
+	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/registrydb"
+	"github.com/yintaitech/dot/internal/wire"
+	"golang.org/x/sys/unix"
+)
+
+type v2ObservationScope struct {
+	Path      string   `json:"path"`
+	Parent    diskRoot `json:"parent"`
+	Repo      string   `json:"repository"`
+	Name      string   `json:"name"`
+	Authority string   `json:"active_authority"`
+	Original  string   `json:"original_authority"`
+	Principal string   `json:"principal"`
+	Profile   string   `json:"profile"`
+	Plan      string   `json:"prior_plan"`
+	Observed  string   `json:"prior_observed"`
+}
+
+func (s v2ObservationScope) valid() bool {
+	return validAbsolute(s.Path) && s.Parent.valid() && (validUUID(s.Repo) && s.Name == "" || s.Repo == "" && s.Name != "") && validBinding(s.Authority) && validBinding(s.Original) && validUUID(s.Principal) && s.Profile != "" && len(s.Profile) <= 1024 && (s.Plan == "" || validUUID(s.Plan)) && (s.Observed == "" || validUUID(s.Observed))
+}
+
+type v2ObservationSeal struct {
+	Attempt      string             `json:"attempt"`
+	Scope        v2ObservationScope `json:"scope"`
+	Bytes        int                `json:"bytes"`
+	SourceDigest string             `json:"source_digest"`
+	PinsDigest   string             `json:"pins_digest"`
+	Count        int                `json:"count"`
+}
+
+func v2AttemptText(id []byte) (string, error) {
+	if len(id) != 16 {
+		return "", ErrUnsafe
+	}
+	var u history.UUID
+	copy(u[:], id)
+	s := uuidText(u)
+	if !validUUID(s) {
+		return "", ErrUnsafe
+	}
+	return s, nil
+}
+func readBoundedRegistryFile(dir *Root, name string, limit int) ([]byte, error) {
+	// Read only an anchored immutable regular file; no traversal, devices,
+	// symlinks or hardlinks. A catalogue is larger than per-asset limits.
+	fd, e := dir.open(name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW)
+	if e != nil {
+		return nil, e
+	}
+	f := os.NewFile(uintptr(fd), name)
+	defer f.Close()
+	st, e := stat(fd)
+	if e != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0400 || st.Nlink != 1 || st.Size < 0 || st.Size > int64(limit) || st.Uid != uint32(os.Geteuid()) {
+		return nil, ErrUnsafe
+	}
+	data, e := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if e != nil || len(data) != int(st.Size) {
+		return nil, ErrUnsafe
+	}
+	if e = dir.checkPath(name, st); e != nil {
+		return nil, e
+	}
+	return data, nil
+}
+func validateV2Catalog(s v2ObservationScope, r wire.CatalogResult) error {
+	if !s.valid() || r.Repository == nil || !validUUID(r.Repository.RepositoryID) || r.Repository.Name == "" || r.Repository.Role != "admin" && r.Repository.Role != "operator" || s.Repo != "" && r.Repository.RepositoryID != s.Repo || s.Name != "" && r.Repository.Name != s.Name || r.Strands == nil || len(r.Strands) > wire.MaxCatalogRows || len(r.Grants) != 0 || r.Pin != nil {
+		return ErrUnsafe
+	}
+	for _, m := range r.Strands {
+		if m.RepositoryID != r.Repository.RepositoryID || m.RepositoryName != r.Repository.Name || m.Role != r.Repository.Role {
+			return ErrUnsafe
+		}
+	}
+	if !validCollectionPins(catalogPins(r)) {
+		return ErrUnsafe
+	}
+	return nil
+}
+func pinsDigestV2(pins []collectionPin) ([]byte, error) {
+	if !validCollectionPins(pins) {
+		return nil, ErrUnsafe
+	}
+	raw, e := json.Marshal(pins)
+	if e != nil {
+		return nil, e
+	}
+	hash := sha256.Sum256(raw)
+	return hash[:], nil
+}
+
+func beginV2Observation(ctx context.Context, v *registryV2, scope v2ObservationScope) (registrydb.Observation, error) {
+	var zero registrydb.Observation
+	if !scope.valid() || v.check() != nil {
+		return zero, ErrUnsafe
+	}
+	scopeBytes, e := json.Marshal(scope)
+	if e != nil {
+		return zero, e
+	}
+	existing, e := v.db.Observation(ctx, scope.Path)
+	if e == nil {
+		if !bytes.Equal(existing.Scope, scopeBytes) {
+			return zero, ErrUnsafe
+		}
+		return existing, nil
+	}
+	if !errors.Is(e, sql.ErrNoRows) {
+		return zero, e
+	}
+	id, e := history.AllocateUUID()
+	if e != nil {
+		return zero, e
+	}
+	o := registrydb.Observation{Path: scope.Path, Attempt: id[:], Scope: scopeBytes}
+	e = v.db.Write(ctx, func(tx *sql.Tx) error {
+		if e := v.check(); e != nil {
+			return e
+		}
+		if scope.Plan == "" && scope.Observed == "" {
+			if _, e := collectionV2In(ctx, tx, scope.Path); errors.Is(e, sql.ErrNoRows) {
+				if e = registryPathFree(ctx, tx, scope.Path, nil); e != nil {
+					return e
+				}
+			} else if e != nil {
+				return e
+			}
+		}
+		if e := v.preflight(wire.MaxSpool+64*1024*1024, 5); e != nil {
+			return e
+		}
+		return registrydb.BeginObservation(ctx, tx, o)
+	})
+	return o, e
+}
+
+// Spool is never a fetch fallback. If an admitted attempt has no valid
+// completion seal after interruption, the collection remains blocked.
+// This intentionally trades availability for a non-forgotten watermark.
+func sealV2Observation(v *registryV2, o registrydb.Observation, scope v2ObservationScope, r wire.CatalogResult) error {
+	if e := validateV2Catalog(scope, r); e != nil {
+		return e
+	}
+	name, e := v2AttemptText(o.Attempt)
+	if e != nil {
+		return e
+	}
+	parent, e := openChild(v.root, "observations")
+	if e != nil {
+		return e
+	}
+	defer parent.Close()
+	dir, e := mkdirGeneration(parent, name)
+	if e != nil {
+		return e
+	}
+	defer dir.Close()
+	raw, e := json.Marshal(r)
+	if e != nil {
+		return e
+	}
+	if len(raw) > wire.MaxSpool {
+		return history.ErrLimit
+	}
+	if e = newGenerationFile(dir, "catalog", raw); e != nil {
+		return e
+	}
+	if e = syncDir(dir); e != nil {
+		return e
+	}
+	pins := catalogPins(r)
+	pinned, e := pinsDigestV2(pins)
+	if e != nil {
+		return e
+	}
+	seal := v2ObservationSeal{name, scope, len(raw), digestText(raw), fmtDigest(pinned), len(pins)}
+	meta, e := json.Marshal(seal)
+	if e != nil {
+		return e
+	}
+	// A complete marker is durable only after both files and ancestors sync.
+	if e = newGenerationFile(dir, "seal", meta); e != nil {
+		return e
+	}
+	if e = syncDir(dir); e != nil {
+		return e
+	}
+	if e = syncDir(parent); e != nil {
+		return e
+	}
+	return v.check()
+}
+func fmtDigest(b []byte) string {
+	const h = "0123456789abcdef"
+	p := make([]byte, len(b)*2)
+	for i, x := range b {
+		p[2*i] = h[x>>4]
+		p[2*i+1] = h[x&15]
+	}
+	return string(p)
+}
+func loadV2Observation(ctx context.Context, v *registryV2, o registrydb.Observation) (wire.CatalogResult, []byte, error) {
+	var zero wire.CatalogResult
+	name, e := v2AttemptText(o.Attempt)
+	if e != nil {
+		return zero, nil, e
+	}
+	var scope v2ObservationScope
+	if e = decodeStrictJSON(o.Scope, &scope); e != nil || !scope.valid() || scope.Path != o.Path {
+		return zero, nil, ErrUnsafe
+	}
+	parent, e := openChild(v.root, "observations")
+	if e != nil {
+		return zero, nil, e
+	}
+	defer parent.Close()
+	dir, e := openChild(parent, name)
+	if e != nil {
+		return zero, nil, e
+	}
+	defer dir.Close()
+	raw, e := readBoundedRegistryFile(dir, "catalog", wire.MaxSpool)
+	if e != nil {
+		return zero, nil, e
+	}
+	meta, e := readBoundedRegistryFile(dir, "seal", 16384)
+	if e != nil {
+		return zero, nil, e
+	}
+	var seal v2ObservationSeal
+	if e = decodeStrictJSON(meta, &seal); e != nil || seal.Attempt != name || seal.Scope != scope || seal.Bytes != len(raw) || seal.SourceDigest != digestText(raw) {
+		return zero, nil, ErrUnsafe
+	}
+	// The spool has a separate explicit 512 MiB bound, not the old Registry
+	// JSON limit. Canonical roundtrip rejects trailing/unknown/duplicate data.
+	var result wire.CatalogResult
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if e = d.Decode(&result); e != nil {
+		return zero, nil, e
+	}
+	canonical, e := json.Marshal(result)
+	if e != nil || !bytes.Equal(canonical, raw) {
+		return zero, nil, ErrUnsafe
+	}
+	if e = validateV2Catalog(scope, result); e != nil {
+		return zero, nil, e
+	}
+	pins := catalogPins(result)
+	digest, e := pinsDigestV2(pins)
+	if e != nil || seal.Count != len(pins) || seal.PinsDigest != fmtDigest(digest) {
+		return zero, nil, ErrUnsafe
+	}
+	// Re-establish the complete spool durability barrier before marking
+	// verified. The database tracks canonical pin digest; seal binds raw bytes.
+	for _, f := range []string{"catalog", "seal"} {
+		fd, e := dir.open(f, unix.O_RDONLY|unix.O_NOFOLLOW)
+		if e != nil {
+			return zero, nil, e
+		}
+		e = unix.Fsync(fd)
+		unix.Close(fd)
+		if e != nil {
+			return zero, nil, e
+		}
+	}
+	if e = syncDir(dir); e != nil {
+		return zero, nil, e
+	}
+	if e = syncDir(parent); e != nil {
+		return zero, nil, e
+	}
+	o.Digest = digest
+	o.Count = sql.NullInt64{Int64: int64(len(pins)), Valid: true}
+	e = v.db.Write(ctx, func(tx *sql.Tx) error { return registrydb.VerifyObservation(ctx, tx, o) })
+	if e != nil {
+		return zero, nil, e
+	}
+	return result, digest, v.check()
+}

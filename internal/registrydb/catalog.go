@@ -11,6 +11,8 @@ import (
 // The path/attempt/scope identity is durable before network receipt. The
 // workspace layer binds the protected spool to this attempt and does not
 // verify a complete catalogue before its durable completion seal exists.
+var ErrRegression = errors.New("catalog regressed")
+
 type Observation struct {
 	Path                   string
 	Attempt, Scope, Digest []byte
@@ -189,12 +191,12 @@ func RejectRegression(ctx context.Context, tx *sql.Tx, old, next []byte) error {
 		return ErrUnsafe
 	}
 	var bad int
-	e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM catalog_member p LEFT JOIN catalog_member n ON n.generation=? AND n.strand=p.strand WHERE p.generation=? AND (n.strand IS NULL OR n.seq<p.seq OR (n.seq=p.seq AND n.revision<>p.revision)))`, next, old).Scan(&bad)
+	e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM catalog_member p LEFT JOIN catalog_member n ON n.generation=? AND n.strand=p.strand WHERE p.generation=? AND (n.strand IS NULL OR n.seq<p.seq OR (n.seq=p.seq AND n.revision<>p.revision) OR (n.seq>p.seq AND n.revision=p.revision)))`, next, old).Scan(&bad)
 	if e != nil {
 		return e
 	}
 	if bad != 0 {
-		return ErrUnsafe
+		return ErrRegression
 	}
 	return nil
 }

@@ -4,6 +4,9 @@ package workspace
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"github.com/yintaitech/dot/internal/registrydb"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,26 +42,23 @@ func TestRootCreationResumeAfterRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := LockRecords(h.RegistryPath, h.RegistryID, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	s, _, err := loadRegistry(d)
+	d, err := openRegistryV2(context.Background(), h.RegistryPath, h.RegistryID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := testUUID(81)
-	s.Creating = &rootCreation{
-		Workspace: id, Path: q.Root, Parent: rootRecord(parent.id),
-		Repository: q.Repository, Strand: q.Strand, Revision: q.Revision,
-		Principal: h.Profile.PrincipalID, Authority: binding, Profile: h.ProfileName,
-	}
-	raw, err := encodeRegistry(s)
+	wid, err := registryUUID(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ReplaceRecord(raw); err != nil {
+	reservation := rootCreation{Workspace: id, Path: q.Root, Parent: rootRecord(parent.id), Repository: q.Repository, Strand: q.Strand, Revision: q.Revision, Principal: h.Profile.PrincipalID, Authority: binding, Profile: h.ProfileName}
+	raw, err := json.Marshal(reservation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.db.Write(context.Background(), func(tx *sql.Tx) error {
+		return registrydb.ReserveClaims(context.Background(), tx, []registrydb.Claim{{Path: q.Root, Workspace: wid, Phase: "CREATING", Body: raw}})
+	}); err != nil {
 		t.Fatal(err)
 	}
 	staged, err := mkdirGeneration(d.root, "root-"+id)
@@ -67,15 +67,20 @@ func TestRootCreationResumeAfterRename(t *testing.T) {
 	}
 	defer staged.Close()
 	rootID := rootRecord(staged.id)
-	s.Creating.Staged = &rootID
-	raw, err = encodeRegistry(s)
+	reservation.Staged = &rootID
+	raw, err = json.Marshal(reservation)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ReplaceRecord(raw); err != nil {
+	if err = d.db.Write(context.Background(), func(tx *sql.Tx) error {
+		if e := bindRegistryPhysical(context.Background(), tx, q.Root, "staged", rootID); e != nil {
+			return e
+		}
+		return registrydb.ConvertClaim(context.Background(), tx, q.Root, wid, "CREATING", "CREATING", raw)
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(staged.path, q.Root); err != nil {
+	if err = os.Rename(staged.path, q.Root); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()

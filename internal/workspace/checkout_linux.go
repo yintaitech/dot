@@ -160,69 +160,14 @@ func syncTarget(ctx context.Context, d *RecordDir, s stateRecord, ref baseRef) (
 // then acquire the existing workspace lock. The registry lock is released
 // before materialization; a completed slot association is immutable.
 func openInitialCheckout(regPath string, regID RootIdentity, live *Root) (*RecordDir, error) {
-	reg, err := LockRecords(regPath, regID, true)
-	if err != nil {
-		return nil, err
+	ctx := context.Background()
+	reg, e := openRegistryV2(ctx, regPath, regID)
+	if e != nil {
+		return nil, e
 	}
 	defer reg.Close()
-	if !disjoint(reg.root.path, live.path) || reg.root.id.Device != live.id.Device || reg.root.id.Mount != live.id.Mount {
-		return nil, ErrUnsafe
-	}
-	s, raw, err := loadRegistry(reg)
-	if err != nil {
-		return nil, err
-	}
-	slots, err := registrySlots(reg, s)
-	if err != nil {
-		return nil, err
-	}
-	defer slots.Close()
-	for _, e := range s.Entries {
-		if e.RootPath != live.path {
-			continue
-		}
-		if e.Root != rootRecord(live.id) {
-			return nil, ErrUnsafe
-		}
-		slot, err := openChild(slots, e.Workspace)
-		if err != nil {
-			return nil, err
-		}
-		defer slot.Close()
-		if rootRecord(slot.id) != *e.Slot {
-			return nil, ErrUnsafe
-		}
-		d, err := LockRecords(slot.path, slot.id, true)
-		if err != nil {
-			return nil, err
-		}
-		fail := func(err error) (*RecordDir, error) {
-			d.Close()
-			return nil, err
-		}
-		payload, err := d.ReadRecord()
-		if err != nil {
-			return fail(err)
-		}
-		state, err := decodeState(payload)
-		if err != nil || state.Workspace != e.Workspace || state.RootPath != e.RootPath || state.Root != e.Root {
-			return fail(ErrUnsafe)
-		}
-		if err := syncDir(slot); err != nil {
-			return fail(err)
-		}
-		if err := syncDir(slots); err != nil {
-			return fail(err)
-		}
-		if err := reg.syncSelectedRecord(raw); err != nil {
-			return fail(err)
-		}
-		if err := d.syncSelectedRecord(payload); err != nil {
-			return fail(err)
-		}
-		return d, nil
-	}
-	return nil, ErrUnsafe
+	d, _, e := openRegisteredV2Slot(ctx, reg, live, true)
+	return d, e
 }
 
 // beginInitialCheckout publishes one immutable intent after all protected

@@ -19,7 +19,13 @@ import (
 // protected lock inode is permanent; no removal/recreation on retry.
 // No global lock is held while the slot or working files are checked.
 func (v *registryV2) claimLock(workspace string) (func(), error) {
-	if !validUUID(workspace) || v.check() != nil {
+	if !validUUID(workspace) {
+		return nil, ErrUnsafe
+	}
+	return v.registryLockKey(workspace)
+}
+func (v *registryV2) registryLockKey(workspace string) (func(), error) {
+	if history.ValidatePath(workspace) != nil || v.check() != nil {
 		return nil, ErrUnsafe
 	}
 	locks, e := openChild(v.root, "locks")
@@ -219,6 +225,9 @@ func reserveV2Existing(ctx context.Context, v *registryV2, live *Root, initial s
 		if e := v.check(); e != nil {
 			return e
 		}
+		if e := v.preflight(65536, 12); e != nil {
+			return e
+		}
 		if e := registryPathFree(ctx, tx, live.path, nil); e != nil {
 			return e
 		}
@@ -231,4 +240,58 @@ func reserveV2Existing(ctx context.Context, v *registryV2, live *Root, initial s
 		}
 		return e
 	})
+}
+
+// Complete an existing exact claim, or admit a new empty standalone root.
+// No globally incomplete registration can block this disjoint path.
+func ensureV2CheckoutRegistration(ctx context.Context, v *registryV2, live *Root, h CheckoutHost, q CheckoutSelection, authority string) error {
+	c, e := v.db.Claim(ctx, live.path)
+	if errors.Is(e, sql.ErrNoRows) {
+		id, e := history.AllocateUUID()
+		if e != nil {
+			return e
+		}
+		initial := stateRecord{Version: 1, Workspace: uuidText(id), RootPath: live.path, Root: rootRecord(live.id), Repository: q.Repository, Strand: q.Strand, Principal: h.Profile.PrincipalID, Authority: authority, Profile: h.ProfileName, Phase: "INITIALIZING", Carry: []string{}}
+		if _, e = encodeState(initial); e != nil {
+			return e
+		}
+		if e = reserveV2Existing(ctx, v, live, initial); e != nil {
+			return e
+		}
+		c, e = v.db.Claim(ctx, live.path)
+	}
+	if e != nil {
+		return e
+	}
+	r, e := decodeV2Registration(c)
+	if e != nil {
+		return e
+	}
+	if r.Root != rootRecord(live.id) || r.Scope.Repository != q.Repository || r.Scope.Strand != q.Strand || r.Scope.Principal != h.Profile.PrincipalID || r.Scope.Profile != h.ProfileName || !h.Profile.AllowsOriginal(r.Scope.Authority) {
+		return ErrUnsafe
+	}
+	if r.Slot != nil {
+		return nil
+	}
+	unlock, e := v.claimLock(r.Workspace)
+	if e != nil {
+		return e
+	}
+	defer unlock()
+	c, e = v.db.Claim(ctx, live.path)
+	if e != nil {
+		return e
+	}
+	current, e := decodeV2Registration(c)
+	if e != nil || current.Root != r.Root || current.Scope != r.Scope || current.Workspace != r.Workspace {
+		return ErrUnsafe
+	}
+	if current.Slot != nil {
+		return nil
+	}
+	if current.Initial == nil || current.Initial.InitTarget != nil {
+		return ErrUnsafe
+	}
+	_, e = finishV2Registration(ctx, v, live, *current.Initial)
+	return e
 }

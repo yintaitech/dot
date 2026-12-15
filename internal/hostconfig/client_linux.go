@@ -571,3 +571,46 @@ func ObserveLocalCollection(ctx context.Context, path string) (workspace.Collect
 	}
 	return workspace.CollectionStatus(ctx, c.Registry, c.RegistryID, path)
 }
+
+// Registry setup is restricted to the configured trusted client UID. This
+// command has no argument that can override the protected directory.
+func ClientRegistry(ctx context.Context, initialize bool) error {
+	raw, e := readClientFile("/etc/dot", "client.json")
+	if e != nil {
+		return ErrConfig
+	}
+	c, e := parseClient(raw)
+	if e != nil || c.UID != uint32(os.Geteuid()) {
+		return ErrConfig
+	}
+	for _, p := range []string{c.Registry, c.Stage, c.WorkspaceParent} {
+		if checkPrivateClientPath(p, c.UID, true) != nil {
+			return ErrConfig
+		}
+	}
+	id, e := workspace.ObserveRoot(c.Registry)
+	if e != nil || id != c.RegistryID {
+		return ErrConfig
+	}
+	if !initialize {
+		return workspace.VerifyRegistryV2(ctx, c.Registry, id)
+	}
+	// No live old workspaces or unaccounted protected stage may be silently
+	// treated as a clean v2 deployment.
+	for _, p := range []string{c.WorkspaceParent, c.Stage} {
+		got, e := workspace.ObserveRoot(p)
+		if e != nil || got.Device != id.Device || got.Mount != id.Mount {
+			return ErrConfig
+		}
+		r, e := workspace.OpenRoot(p, got)
+		if e != nil {
+			return ErrConfig
+		}
+		_, e = r.List(".", 0)
+		r.Close()
+		if e != nil {
+			return ErrConfig
+		}
+	}
+	return workspace.InitializeRegistryV2(ctx, c.Registry, id)
+}

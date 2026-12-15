@@ -19,8 +19,10 @@ import (
 
 func checkoutHostFixture(t *testing.T) (CheckoutHost, CheckoutSelection, *Root, wire.SnapshotData) {
 	t.Helper()
-	regRoot, reg := registryFixture(t)
-	reg.Close()
+	_, regRoot := fixtureRoot(t)
+	if e := InitializeRegistryV2(context.Background(), regRoot.path, regRoot.id); e != nil {
+		t.Fatal(e)
+	}
 	_, live := fixtureRoot(t)
 	stage, _ := fixtureRoot(t)
 	key := binding.Join([]byte{0, 0, 0, 11}, []byte("ssh-ed25519"), []byte{0, 0, 0, 32}, bytes.Repeat([]byte{42}, 32))

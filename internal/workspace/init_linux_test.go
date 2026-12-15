@@ -60,12 +60,20 @@ func TestInitExistingGenesisPreservesBytes(t *testing.T) {
 	if err != nil || !observation.Dirty || len(observation.Changes) != 1 || observation.Changes[0].Operation != "ADD" || observation.Changes[0].Old != nil || observation.Changes[0].New.Digest != digestText(b) {
 		t.Fatal(observation, err)
 	}
-	reg, err := LockRecords(h.RegistryPath, h.RegistryID, false)
+	slot, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reg.Close()
-	scan, err := registeredScan(ctx, reg, live)
+	defer slot.Close()
+	payload, err := slot.ReadRecord()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := decodeState(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := readyScan(ctx, slot, live, selected.Workspace)
 	if err != nil || len(scan.Changes) != 1 || scan.Changes[0] != (ScanChange{"existing", 1}) {
 		t.Fatal(scan, err)
 	}
@@ -104,21 +112,21 @@ func TestInitResumeCapacityAndPartialArtifacts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			reg, err := LockRecords(h.RegistryPath, h.RegistryID, true)
+			reg, err := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer reg.Close()
-			raw, err := encodeRegistry(registryState{Version: 1, Entries: []registration{
-				{Workspace: s.Workspace, RootPath: s.RootPath, Root: s.Root, Initial: &s},
-			}})
+			if err = reserveV2Existing(ctx, reg, live, s); err != nil {
+				t.Fatal(err)
+			}
+			unlock, err := reg.claimLock(s.Workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := reg.ReplaceRecord(raw); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := finishRegistration(reg, live, s); err != nil {
+			_, err = finishV2Registration(ctx, reg, live, s)
+			unlock()
+			if err != nil {
 				t.Fatal(err)
 			}
 			reg.Close()

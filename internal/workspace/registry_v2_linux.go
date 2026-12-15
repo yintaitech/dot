@@ -22,6 +22,7 @@ type registryV2 struct {
 	root     *Root
 	db       *registrydb.DB
 	identity unix.Stat_t
+	step     func(string)
 }
 
 func registryAnchor(r *Root) string {
@@ -273,6 +274,9 @@ func (v *registryV2) lookup(ctx context.Context, path string, implicit bool) (v2
 // or the indexed bytewise prefix interval [path+"/", path+"0"). Collections
 // alone may contain explicitly reserved direct UUID children.
 func registryPathFree(ctx context.Context, tx *sql.Tx, path string, collectionID []byte) error {
+	return registryPathFreeExcept(ctx, tx, path, collectionID, nil)
+}
+func registryPathFreeExcept(ctx context.Context, tx *sql.Tx, path string, collectionID, observation []byte) error {
 	if !validAbsolute(path) {
 		return ErrUnsafe
 	}
@@ -293,8 +297,16 @@ func registryPathFree(ctx context.Context, tx *sql.Tx, path string, collectionID
 		if e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return e
 		}
+		var pending []byte
+		e = tx.QueryRowContext(ctx, "SELECT attempt FROM catalog_observation WHERE path=?", p).Scan(&pending)
+		if e == nil && !bytes.Equal(pending, observation) && !(p == filepath.Dir(path) && collectionID != nil) {
+			return ErrUnsafe
+		}
+		if e != nil && !errors.Is(e, sql.ErrNoRows) {
+			return e
+		}
 	}
-	for _, table := range []string{"claim", "collection"} { // fixed trusted table names
+	for _, table := range []string{"claim", "collection", "catalog_observation"} { // fixed trusted table names
 		e := tx.QueryRowContext(ctx, "SELECT path FROM "+table+" WHERE path>=? AND path<? LIMIT 1", path+"/", path+"0").Scan(&actual)
 		if e == nil {
 			return ErrUnsafe
@@ -319,6 +331,91 @@ func (v *registryV2) verifyPhysical(ctx context.Context, path, kind string, expe
 	e := v.db.QueryRow(ctx, "SELECT device,inode,mount FROM physical_binding WHERE path=? AND kind=?", path, kind).Scan(&got.Device, &got.Inode, &got.Mount)
 	if e != nil || got != expected {
 		return ErrUnsafe
+	}
+	return nil
+}
+
+// openRegisteredV2Slot verifies both the immutable indexed registration
+// and the actual protected slot. It does not enumerate sibling slots.
+func openRegisteredV2Slot(ctx context.Context, v *registryV2, live *Root, exclusive bool) (*RecordDir, v2Registration, error) {
+	var zero v2Registration
+	if !disjoint(v.root.path, live.path) || v.root.id.Device != live.id.Device || v.root.id.Mount != live.id.Mount {
+		return nil, zero, ErrUnsafe
+	}
+	r, found, e := v.lookup(ctx, live.path, false)
+	if e != nil || !found || r.Root != rootRecord(live.id) || r.Slot == nil {
+		return nil, zero, ErrUnsafe
+	}
+	slots, e := openChild(v.root, "workspaces")
+	if e != nil {
+		return nil, zero, e
+	}
+	defer slots.Close()
+	slot, e := openChild(slots, r.Workspace)
+	if e != nil {
+		return nil, zero, e
+	}
+	defer slot.Close()
+	if rootRecord(slot.id) != *r.Slot {
+		return nil, zero, ErrUnsafe
+	}
+	d, e := LockRecords(slot.path, slot.id, exclusive)
+	if e != nil {
+		return nil, zero, e
+	}
+	fail := func(e error) (*RecordDir, v2Registration, error) { d.Close(); return nil, zero, e }
+	payload, e := d.ReadRecord()
+	if e != nil {
+		return fail(e)
+	}
+	state, e := decodeState(payload)
+	if e != nil || state.Workspace != r.Workspace || state.RootPath != r.RootPath || state.Root != r.Root || scopeV2(state) != r.Scope {
+		return fail(ErrUnsafe)
+	}
+	if exclusive {
+		if e = syncDir(slot); e != nil {
+			return fail(e)
+		}
+		if e = syncDir(slots); e != nil {
+			return fail(e)
+		}
+		if e = d.syncSelectedRecord(payload); e != nil {
+			return fail(e)
+		}
+	}
+	if e = v.check(); e != nil {
+		return fail(e)
+	}
+	return d, r, nil
+}
+
+// VerifyRegistryV2 is a local integrity check under the host's explicit
+// quiescence boundary. It does not authorize remote operations.
+func VerifyRegistryV2(ctx context.Context, path string, id RootIdentity) error {
+	v, e := openRegistryV2(ctx, path, id)
+	if e != nil {
+		return e
+	}
+	defer v.Close()
+	return v.db.Verify(ctx)
+}
+
+func (v *registryV2) completedStep(name string) {
+	if v.step != nil {
+		v.step(name)
+	}
+}
+
+// Conservative local admission forecast; free space is not a reservation
+// against other processes. SQLite FULL/durable intent recovery remains the
+// authority if actual writes later fail.
+func (v *registryV2) preflight(bytes, inodes uint64) error {
+	var st unix.Statfs_t
+	if e := unix.Fstatfs(v.root.fd, &st); e != nil || st.Bsize <= 0 {
+		return ErrUnsafe
+	}
+	if uint64(st.Bavail) < (bytes+uint64(st.Bsize)-1)/uint64(st.Bsize) || st.Ffree < inodes {
+		return history.ErrLimit
 	}
 	return nil
 }

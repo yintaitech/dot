@@ -3,8 +3,8 @@
 package workspace
 
 import (
+	"context"
 	"path/filepath"
-	"strings"
 )
 
 // LocateRegisteredWorkspace consults only the trusted registry. The
@@ -27,28 +27,15 @@ func locateRegisteredWorkspace(regPath string, regID RootIdentity, path string, 
 	if !validAbsolute(path) {
 		return zero, "", false, ErrUnsafe
 	}
-	d, err := LockRecords(regPath, regID, false)
+	ctx := context.Background()
+	d, err := openRegistryV2(ctx, regPath, regID)
 	if err != nil {
 		return zero, "", false, err
 	}
 	defer d.Close()
-	s, _, err := loadRegistry(d)
-	if err != nil {
+	match, found, err := d.lookup(ctx, path, implicit)
+	if err != nil || !found {
 		return zero, "", false, err
-	}
-	var match *registration
-	for i := range s.Entries {
-		e := &s.Entries[i]
-		if path != e.RootPath && (!implicit || !strings.HasPrefix(path, e.RootPath+"/")) {
-			continue
-		}
-		if match != nil {
-			return zero, "", false, ErrUnsafe
-		}
-		match = e
-	}
-	if match == nil {
-		return zero, "", false, nil
 	}
 	id, err := ObserveRoot(match.RootPath)
 	if err != nil || rootRecord(id) != match.Root {
@@ -92,7 +79,7 @@ func locateRegisteredWorkspace(regPath string, regID RootIdentity, path string, 
 			return zero, "", false, err
 		}
 	}
-	if state.Root != match.Root || state.RootPath != match.RootPath || state.Workspace != match.Workspace {
+	if state.Root != match.Root || state.RootPath != match.RootPath || state.Workspace != match.Workspace || scopeV2(state) != match.Scope {
 		return zero, "", false, ErrUnsafe
 	}
 	if original != nil {

@@ -137,6 +137,9 @@ func openV2CheckoutRoot(ctx context.Context, v *registryV2, h CheckoutHost, q Ch
 				return ErrUnsafe
 			}
 			if missing {
+				if e := v.preflight(65536, 12); e != nil {
+					return e
+				}
 				if e := registryPathFree(ctx, tx, q.Root, nil); e != nil {
 					return e
 				}
@@ -155,6 +158,7 @@ func openV2CheckoutRoot(ctx context.Context, v *registryV2, h CheckoutHost, q Ch
 		if e != nil {
 			return nil, e
 		}
+		v.completedStep("admitted")
 		c, e = v.db.Claim(ctx, q.Root)
 		if e != nil {
 			return nil, e
@@ -231,6 +235,7 @@ func openV2CheckoutRoot(ctx context.Context, v *registryV2, h CheckoutHost, q Ch
 		if e != nil {
 			return nil, e
 		}
+		v.completedStep("staged")
 	}
 	if staged != nil {
 		if rootRecord(staged.id) != *r.Staged {
@@ -265,6 +270,7 @@ func openV2CheckoutRoot(ctx context.Context, v *registryV2, h CheckoutHost, q Ch
 			return nil, e
 		}
 	}
+	v.completedStep("renamed")
 	initial := stateRecord{Version: 1, Workspace: r.Workspace, RootPath: r.Path, Root: rootRecord(live.id), Repository: r.Repository, Strand: r.Strand, Principal: r.Principal, Authority: r.Authority, Profile: r.Profile, Phase: "INITIALIZING", Carry: []string{}}
 	if _, e = encodeState(initial); e != nil {
 		return nil, e
@@ -291,8 +297,10 @@ func openV2CheckoutRoot(ctx context.Context, v *registryV2, h CheckoutHost, q Ch
 	if e != nil {
 		return nil, e
 	}
+	v.completedStep("initializing")
 	if _, e = finishV2Registration(ctx, v, live, initial); e != nil {
 		return nil, e
 	}
+	v.completedStep("registered")
 	return OpenRoot(live.path, live.id)
 }

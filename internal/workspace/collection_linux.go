@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"sort"
@@ -162,24 +163,26 @@ func collectionRoot(c collectionRecord) (RootIdentity, error) {
 // may choose a new arbitrary parent; the protected collection is the anchor.
 func CollectionParent(regPath string, regID RootIdentity, path, profile string) (RootIdentity, error) {
 	var zero RootIdentity
-	reg, err := LockRecords(regPath, regID, false)
+	ctx := context.Background()
+	reg, err := openRegistryV2(ctx, regPath, regID)
 	if err != nil {
 		return zero, err
 	}
 	defer reg.Close()
-	s, _, err := loadRegistry(reg)
+	c, err := reg.collection(ctx, filepath.Dir(path))
+	if err != nil || c.Plan == nil || c.Record.Profile != profile {
+		return zero, ErrUnsafe
+	}
+	strand, err := registryUUID(filepath.Base(path))
 	if err != nil {
 		return zero, err
 	}
-	i := collectionAt(s, filepath.Dir(path))
-	if i < 0 {
+	var found int
+	err = reg.db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM catalog_member m JOIN catalog_generation g ON g.id=m.generation WHERE m.generation=? AND m.strand=? AND g.sealed=1)", c.Plan, strand).Scan(&found)
+	if err != nil || found != 1 {
 		return zero, ErrUnsafe
 	}
-	c := s.Collections[i]
-	if c.Profile != profile || !c.member(path) {
-		return zero, ErrUnsafe
-	}
-	return collectionRoot(c)
+	return collectionRoot(c.Record)
 }
 
 // Checked at the mutation boundary, not merely by CLI routing.
@@ -396,20 +399,20 @@ func lockCollectionCoordinator(h CheckoutHost) (func(), error) {
 }
 
 func readCollection(h CheckoutHost, path string) (collectionRecord, bool, error) {
-	reg, err := LockRecords(h.RegistryPath, h.RegistryID, false)
+	ctx := context.Background()
+	reg, err := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
 	if err != nil {
 		return collectionRecord{}, false, err
 	}
 	defer reg.Close()
-	s, _, err := loadRegistry(reg)
+	c, err := reg.collection(ctx, path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return collectionRecord{}, false, nil
+	}
 	if err != nil {
 		return collectionRecord{}, false, err
 	}
-	i := collectionAt(s, path)
-	if i < 0 {
-		return collectionRecord{}, false, nil
-	}
-	return s.Collections[i], true, nil
+	return c.Record, true, nil
 }
 
 func CollectionProfile(regPath string, regID RootIdentity, path string) (string, bool, error) {
@@ -449,7 +452,7 @@ type fetchCollection func(context.Context, CheckoutHost, string, string, string)
 type materializeMember func(context.Context, CheckoutHost, CheckoutSelection) (CheckoutResult, error)
 
 func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, fetch fetchCollection, materialize materializeMember, restart ...bool) (CollectionResult, error) {
-	return syncCollectionWithCapacity(ctx, h, path, repo, name, clone, fetch, materialize, maxRecord, restart...)
+	return syncCollectionV2(ctx, h, path, repo, name, clone, fetch, materialize, restart...)
 }
 
 func syncCollectionWithCapacity(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, fetch fetchCollection, materialize materializeMember, recordLimit int, restart ...bool) (CollectionResult, error) {
@@ -757,73 +760,7 @@ func syncCollectionWithCapacity(ctx context.Context, h CheckoutHost, path, repo,
 // CollectionStatus is a local-only verified completeness check. READY means
 // exact captured pins, not an assertion about present remote heads.
 func CollectionStatus(ctx context.Context, regPath string, regID RootIdentity, path string) (CollectionResult, bool, error) {
-	h := CheckoutHost{RegistryPath: regPath, RegistryID: regID}
-	c, found, err := readCollection(h, path)
-	if err != nil || !found {
-		return CollectionResult{}, found, err
-	}
-	unlock, err := lockCollectionCoordinator(h)
-	if err != nil {
-		return collectionResult(c), true, err
-	}
-	defer unlock()
-	c, found, err = readCollection(h, path)
-	if err != nil || !found {
-		return CollectionResult{}, found, err
-	}
-	r := collectionResult(c)
-	if c.Root == nil {
-		return r, true, ErrUnsafe
-	}
-	id, err := collectionRoot(c)
-	if err != nil {
-		return r, true, err
-	}
-	root, err := OpenRoot(c.Path, id)
-	if err != nil {
-		return r, true, err
-	}
-	defer root.Close()
-	if err = checkCollectionChildren(c, root, c.Ready); err != nil {
-		return r, true, err
-	}
-	observed, err := observeCollectionMembers(ctx, h, c)
-	if err != nil {
-		return r, true, err
-	}
-	for i, p := range c.Pins {
-		v, ok := observed[p.Strand]
-		o, e := v.Value, v.Err
-		if !ok {
-			r.Members[i].State = "BLOCKED"
-			return r, true, ErrUnsafe
-		}
-		if e != nil {
-			r.Members[i].State = "BLOCKED"
-			return r, true, e
-		}
-		r.Members[i].Current = o.Revision
-		if o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != c.Authority || o.Principal != c.Principal || o.Revision != p.Revision || o.Sequence != p.Sequence || o.Dirty || o.Phase != "READY" || o.PendingKey != nil {
-			r.Members[i].State = "BLOCKED"
-			return r, true, ErrUnsafe
-		}
-		r.Members[i].State = "READY"
-	}
-	if !c.Ready {
-		return r, true, ErrUnsafe
-	}
-	if c.CatalogBlocked {
-		r.State = "STALE"
-		r.RefreshRequired = true
-		return r, true, history.ErrLimit
-	}
-	if c.RefreshRequired {
-		r.State = "STALE"
-		r.RefreshRequired = true
-		return r, true, ErrUnsafe
-	}
-	r.State = "READY"
-	return r, true, nil
+	return collectionStatusV2(ctx, regPath, regID, path)
 }
 
 // Incomplete registry reservation is global to the existing Strand
