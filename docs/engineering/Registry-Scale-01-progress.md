@@ -1,6 +1,6 @@
 # Registry Scale-01 implementation evidence (OPEN)
 
-Design baseline fba79a4, same PR #20. This is an implementation checkpoint, not a completed replacement or acceptance claim.
+Design baseline fba79a4, PR #20. Code implementation and independent review completed; formal scale acceptance OPEN. Historical checkpoints below retain their original evidence scope.
 
 ## Foundation checkpoint
 
@@ -51,3 +51,9 @@ The 200k claim ceiling applies across all repositories on the client, not to eac
 - P1 initial-clone succession: on a resumed sealed observation with no collection record, both the marker's active source binding and original binding must pass the current Profile's verified/approved/fenced succession check; its first-clone scope must have matching original/source identity and no prior plan/watermark. Restore original from that scope, not the current successor. Existing collections still require exact original equality. A real SIGKILL after the first source seal tests unchanged marker on unapproved/unfenced/different-lineage retries (zero materialization/refetch), then legal successor recovery with both real synthetic member registrations retaining the predecessor's original binding.
 - P2 publication contention is explicitly OPEN, not a proven performance result. Mandatory calibration protocol now measures actual publish wall time, writer-lock hold upper bound, independent real registration contention/timeout/retry and exact count/watermark oracle. `DOT_REGISTRY_COLLECTION_PUBLICATION=1000|10000|100000` enables the gated fresh-plan measurement; ordinary Foundation skips it. Measure refresh/existing-member paths in the coordinated Scale-02 acceptance as well and freeze acceptable latency/lock limits before formal size runs. Optimize/re-review if needed; no change made to atomic publication semantics merely to obtain a throughput result.
 - 3ca24cf Foundation CI 49574925926 passed (including original four review corrections, real Verify/SSH/PG). New P1 short test and gated calibration compile for Linux AMD64 with CGO disabled; native registrydb short test passed. Current HEAD Foundation pending. No actual scale or longitudinal test run.
+
+## Code review accepted and merged (2026-12-15 23:46 UTC+08)
+
+- Owner independently approved `6266a0f` at 23:41; no new blocking code defects. Foundation [49577268758](https://github.com/yintaitech/dot/actions/runs/49577268758) and Ready-for-review [49579285353](https://github.com/yintaitech/dot/actions/runs/49579285353) passed; the former actual log records `TestFirstCloneSealedObservationSuccession` PASS, Registry verify and real SSH collection/succession fixtures complete. Both skip longitudinal; physical/metadata scale and publication calibration not executed. Final merge `d9a7f5679ca813b69a2461e00c9b0a18002026df`.
+- Retain P2 writer contention as OPEN until calibrated. Owner requested two nonblocking strengthening measures: observe independent registration actual SQLite write acquisition attempt (not outer operation overlap), and independently verify every reserved member identity/path/revision plus selected plan and observed generation. Both are mandatory in the [joint Scale-01/02 acceptance design](../dd/Repo-Scale-02.md), including fresh-plan/refresh. No claim of measured 120k capacity.
+- Proceed to Scale-02 separately. After both implementations and independent reviews, execute coordinated scale acceptance; E5 separately gated.
