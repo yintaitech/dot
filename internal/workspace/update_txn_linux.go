@@ -295,7 +295,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	}
 	s, err := decodeState(selected)
 	if err != nil || s.Phase != "READY" || s.Base == nil || s.Package != nil ||
-		s.Rejected != nil || s.Deferred != nil || s.Disposition != nil || s.Cleanup != nil ||
+		s.Rejected != nil || s.Deferred != nil || s.Disposition != nil || s.Cleanup != nil || s.CommitCleanup ||
 		s.Root != rootRecord(live.id) || s.RootPath != live.path {
 		return ErrUnsafe
 	}

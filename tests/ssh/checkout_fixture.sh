@@ -267,3 +267,79 @@ test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='$strand_id'")" = 7
 test -z "$(ls -A /client-fs/stage)"
 echo 'DETACHED_RECOVERY_CLI_FIXTURE complete'
+
+# Independent shell/openssl encoding of the final metadata binding.
+# No Dot binding helper or commit-produced digest is used for approval.
+be64() {
+  local n=$1 shift
+  for shift in 56 48 40 32 24 16 8 0; do
+    printf '%b' "\\$(printf '%03o' "$(( (n >> shift) & 255 ))")"
+  done
+}
+hex_bytes() {
+  printf '%b' "$(printf '%s' "$1" | sed 's/../\\x&/g')"
+}
+local_dot() {
+  (cd /client-fs/work/local; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
+}
+local_dot freeze --format json > /fixture/approved-freeze.json
+asset=$(sed -n 's/.*"asset_digest":"\([^"]*\)".*/\1/p' /fixture/approved-freeze.json)
+approved_key=$(sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p' /fixture/approved-freeze.json)
+message='guarded commit'
+{
+  printf 'DOT-COMMIT-METADATA-V1\000'
+  be64 "${#message}"
+  printf '%s\000' "$message"
+} > /fixture/approved-metadata
+{
+  printf 'DOT-METADATA-BINDING-V1\000\001'
+  be64 "$(stat -c %s /fixture/approved-metadata)"
+  openssl dgst -sha256 -binary /fixture/approved-metadata
+} > /fixture/approved-metadata-binding
+full=$({
+  printf 'DOT-INPUT-BINDING-V2\000'
+  hex_bytes "$asset"
+  openssl dgst -sha256 -binary /fixture/approved-metadata-binding
+} | sha256sum | cut -d' ' -f1)
+test "${#full}" = 64
+test -n "$approved_key"
+rc=0
+local_dot commit -m 'changed approval' --expect "$full" --format json > /fixture/review-mismatch.json || rc=$?
+test "$rc" = 2
+grep -F '"status":"REVIEW_MISMATCH"' /fixture/review-mismatch.json
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE request_id='$approved_key'")" = 0
+printf 'after approval' > /client-fs/work/local/binary.dat
+local_dot commit -m "$message" --expect "$full" --format json > /fixture/guarded-commit.json
+grep -F '"authority_outcome":"ACCEPTED"' /fixture/guarded-commit.json
+grep -F '"local_state":"READY"' /fixture/guarded-commit.json
+grep -F "\"request_id\":\"$approved_key\"" /fixture/guarded-commit.json
+grep -F "\"input_digest\":\"$full\"" /fixture/guarded-commit.json
+printf 'after approval' | cmp - /client-fs/work/local/binary.dat
+printf 'ignored' | cmp - /client-fs/work/local/cache/keep
+local_dot status --format json > /fixture/after-guarded.json
+grep -F '"dirty":true' /fixture/after-guarded.json
+grep -F '"base_sequence":"1"' /fixture/after-guarded.json
+local_dot commit -m 'direct followup' --format json > /fixture/direct-commit.json
+grep -F '"authority_outcome":"ACCEPTED"' /fixture/direct-commit.json
+grep -F '"sequence":"2"' /fixture/direct-commit.json
+local_dot status --format json > /fixture/after-direct.json
+grep -F '"dirty":false' /fixture/after-direct.json
+local_dot commit --format json > /fixture/no-change.json
+grep -F '"reason":"NO_CHANGES"' /fixture/no-change.json
+rc=0
+local_dot commit -m 'metadata only' --format json > /fixture/metadata-only.json || rc=$?
+test "$rc" = 4
+grep -F '"reason":"METADATA_ONLY"' /fixture/metadata-only.json
+printf 'third accepted' > /client-fs/work/local/binary.dat
+local_dot commit -m 'after rejection' --format json > /fixture/third-commit.json
+grep -F '"sequence":"3"' /fixture/third-commit.json
+rc=0
+local_dot result --pending --format json > /fixture/no-pending.json || rc=$?
+test "$rc" = 7
+grep -F '"status":"NO_PENDING"' /fixture/no-pending.json
+grep -F '"latest_disposition":' /fixture/no-pending.json
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a0' AND outcome=1")" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a0' AND outcome=2")" = 2
+test -z "$(ls -A /client-fs/stage)"
+echo 'COMMIT_CLI_FIXTURE complete'

@@ -144,6 +144,9 @@ func writeCommit(w io.Writer, o commitOptions, r workspace.CommitResult, err err
 	}
 	env := map[string]any{"schema": "dot-cli/1", "command": o.Command, "status": status,
 		"reason": reason, "authority_outcome": authority, "local_state": local}
+	if r.ReviewInput != "" {
+		env["original_input_digest"] = r.ReviewInput
+	}
 	if r.Query.Request != "" {
 		env["authority_binding"] = r.Query.Original
 		env["request"] = map[string]string{"repository_id": r.Query.Repository, "strand_id": r.Query.Strand,

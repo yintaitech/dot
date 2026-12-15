@@ -5,7 +5,6 @@ package workspace
 import (
 	"context"
 	"errors"
-	"io"
 
 	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
@@ -260,6 +259,3 @@ func reconcileCommit(ctx context.Context, d *RecordDir, h CheckoutHost, p pendin
 	return result, nil
 }
 
-func CheckCommitQuery(q wire.RecoveryRequest) error {
-	return wire.WriteRecoveryRequest(io.Discard, q)
-}

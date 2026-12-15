@@ -28,9 +28,9 @@ type commitFinalizing struct {
 }
 
 type deferredRule struct {
-	Origin  string      `json:"accepted_revision"`
-	Present bool        `json:"present"`
-	Bytes   []byte      `json:"bytes"`
+	Origin  string `json:"accepted_revision"`
+	Present bool   `json:"present"`
+	Bytes   []byte `json:"bytes"`
 }
 
 func observationRef(o commitObservation) (*artifactRef, error) {
