@@ -1,0 +1,300 @@
+{
+  "authority_markers": [
+    "e4_capacity_test.go:102: E4_ENTRY_BOUNDARY exact=100000 assets=8334 excess=REJECT scope=991dd1a9-a1cc-4858-bcad-c06cea80ea97 pin=59630fe9-8ac1-4dcf-9337-d1711fd87bc8",
+    "e4_capacity_test.go:132: E4_ENTRY_BOUNDARY shrink and equivalent later growth verified final_pin=a89e5ed6-4233-441e-8536-dafe48f6e47d",
+    "--- PASS: TestPostgresE4ManifestEntryBoundary (42.90s)"
+  ],
+  "bench_sha256": "8b7c07399e3fca464321b713874ed786dba4160fd927378932ef16ead6e0289f",
+  "container_oom": false,
+  "operations": {
+    "checkout": {
+      "changes_count": null,
+      "command": "checkout",
+      "count": "8334",
+      "dirty": null,
+      "local_state": "READY",
+      "metrics": {
+        "allocated_bytes": 2865888408,
+        "allocations": 43688151,
+        "counters": {
+          "manifest_ancestor_entries": 1374990,
+          "manifest_live_entries": 125010,
+          "read_byte_payload": 900138,
+          "read_control_payload": 856,
+          "read_framed_bytes": 901094,
+          "read_frames": 20,
+          "write_control_payload": 327,
+          "write_framed_bytes": 337,
+          "write_frames": 2
+        },
+        "cpu_system_seconds": 48.399515,
+        "cpu_user_seconds": 13.611708,
+        "exit": 0,
+        "gc_count": 367,
+        "gc_pause_ns": 12711566,
+        "goos": "linux",
+        "max_rss_native": 67696,
+        "pid": 2117,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 15,
+            "nanoseconds": 187214428
+          }
+        },
+        "wall_ns": 623808255359
+      },
+      "metrics_sha256": "1fadf67810f91d6c108aed62a30e8eefcdbc94f79accf3f98243db7c6b4a9af5",
+      "raw_bytes": 648,
+      "raw_sha256": "e53fb3a497d00934f143eeffaa13cc6ea30c73f741f8c5e000ec5efccbdc09a6",
+      "reason": null,
+      "status": "OK"
+    },
+    "diff": {
+      "changes_count": 0,
+      "command": "diff",
+      "count": null,
+      "dirty": false,
+      "local_state": "READY",
+      "metrics": {
+        "allocated_bytes": 317321776,
+        "allocations": 5326814,
+        "counters": {
+          "manifest_ancestor_entries": 274998,
+          "manifest_live_entries": 25002
+        },
+        "cpu_system_seconds": 3.642383,
+        "cpu_user_seconds": 1.202086,
+        "exit": 0,
+        "gc_count": 46,
+        "gc_pause_ns": 1651319,
+        "goos": "linux",
+        "max_rss_native": 39448,
+        "pid": 2203,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 3,
+            "nanoseconds": 35898624
+          }
+        },
+        "wall_ns": 4706968332
+      },
+      "metrics_sha256": "c59e481b658227a836759b352e1b33388dd477b1d2c55c61695de1d5f0724f0a",
+      "raw_bytes": 816,
+      "raw_sha256": "beb2ea8e3d63946f58f179590981bbfad0e142cc033bf740755b42a49b582d6d",
+      "reason": null,
+      "status": "OK"
+    },
+    "freeze": {
+      "changes_count": 0,
+      "command": "freeze",
+      "count": null,
+      "dirty": null,
+      "local_state": "READY",
+      "metrics": {
+        "allocated_bytes": 2024841152,
+        "allocations": 32987273,
+        "counters": {
+          "manifest_ancestor_entries": 1283324,
+          "manifest_live_entries": 116676
+        },
+        "cpu_system_seconds": 36.187928,
+        "cpu_user_seconds": 9.317386,
+        "exit": 0,
+        "gc_count": 183,
+        "gc_pause_ns": 6477182,
+        "goos": "linux",
+        "max_rss_native": 79836,
+        "pid": 2213,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 14,
+            "nanoseconds": 172657114
+          }
+        },
+        "wall_ns": 93487291316
+      },
+      "metrics_sha256": "4e9cece96da1364f48c51412a2056e9b572f9ea683e5cc9726d1325bc5356019",
+      "raw_bytes": 2026592,
+      "raw_sha256": "9c573d2e3dbd457838711a616584750a744cc1ddd866e1d0b2abba23876dc319",
+      "reason": null,
+      "status": "OK"
+    },
+    "noop": {
+      "changes_count": null,
+      "command": "commit",
+      "count": null,
+      "dirty": null,
+      "local_state": "READY",
+      "metrics": {
+        "allocated_bytes": 7415097960,
+        "allocations": 121936733,
+        "counters": {
+          "manifest_ancestor_entries": 5224962,
+          "manifest_live_entries": 475038,
+          "read_control_payload": 1434,
+          "read_framed_bytes": 1459,
+          "read_frames": 5,
+          "write_byte_payload": 214,
+          "write_control_payload": 1181,
+          "write_framed_bytes": 1450,
+          "write_frames": 11
+        },
+        "cpu_system_seconds": 128.306175,
+        "cpu_user_seconds": 33.72875,
+        "exit": 0,
+        "gc_count": 694,
+        "gc_pause_ns": 24310503,
+        "goos": "linux",
+        "max_rss_native": 83072,
+        "pid": 2239,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 57,
+            "nanoseconds": 674010684
+          }
+        },
+        "wall_ns": 407407372533
+      },
+      "metrics_sha256": "c34b7484c30bf3a27cdf192623d907a60ee7ec223aa5bfb772cc80667a27c296",
+      "raw_bytes": 1014,
+      "raw_sha256": "a160375c5d7ec573a004a47f243389bae24ce430fbc5bd380e32c5d528c527c8",
+      "reason": "NO_CHANGES",
+      "status": "NOT_ACCEPTED"
+    },
+    "physical-excess": {
+      "changes_count": null,
+      "command": "status",
+      "count": null,
+      "dirty": null,
+      "local_state": null,
+      "metrics": {
+        "allocated_bytes": 613154680,
+        "allocations": 9916199,
+        "counters": {
+          "manifest_ancestor_entries": 641662,
+          "manifest_live_entries": 58338
+        },
+        "cpu_system_seconds": 7.126787,
+        "cpu_user_seconds": 2.26839,
+        "exit": 8,
+        "gc_count": 60,
+        "gc_pause_ns": 2568354,
+        "goos": "linux",
+        "max_rss_native": 78368,
+        "pid": 2278,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 7,
+            "nanoseconds": 84684244
+          }
+        },
+        "wall_ns": 9146710669
+      },
+      "metrics_sha256": "64ce9a35aa8ceb06a196e2d89a1375ced5fc5b2d10b79d6a7d8d95c99fa1d3c1",
+      "raw_bytes": 68,
+      "raw_sha256": "876a2865bf68cbde2ffba161e87dc553c669ea4f3bf6b11d234a56059c1f00a5",
+      "reason": null,
+      "status": "LIMIT_EXCEEDED"
+    },
+    "status": {
+      "changes_count": 0,
+      "command": "status",
+      "count": null,
+      "dirty": false,
+      "local_state": "READY",
+      "metrics": {
+        "allocated_bytes": 317329360,
+        "allocations": 5326813,
+        "counters": {
+          "manifest_ancestor_entries": 274998,
+          "manifest_live_entries": 25002
+        },
+        "cpu_system_seconds": 3.632669,
+        "cpu_user_seconds": 1.229611,
+        "exit": 0,
+        "gc_count": 45,
+        "gc_pause_ns": 1759525,
+        "goos": "linux",
+        "max_rss_native": 39996,
+        "pid": 2193,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 3,
+            "nanoseconds": 36844594
+          }
+        },
+        "wall_ns": 4727301657
+      },
+      "metrics_sha256": "d2753d7088211dfc83406732d6a79ba468554b9416a2e55fc057df7c37b38f2f",
+      "raw_bytes": 818,
+      "raw_sha256": "6f3e4a154f4b42abc0ebe6ad524118aeb63f2ea735a54aac22a6d93646ac3656",
+      "reason": null,
+      "status": "OK"
+    },
+    "status-after-excess": {
+      "changes_count": 0,
+      "command": "status",
+      "count": null,
+      "dirty": false,
+      "local_state": "READY",
+      "metrics": {
+        "allocated_bytes": 613177016,
+        "allocations": 9916579,
+        "counters": {
+          "manifest_ancestor_entries": 641662,
+          "manifest_live_entries": 58338
+        },
+        "cpu_system_seconds": 7.119807,
+        "cpu_user_seconds": 2.271873,
+        "exit": 0,
+        "gc_count": 62,
+        "gc_pause_ns": 2282011,
+        "goos": "linux",
+        "max_rss_native": 79800,
+        "pid": 2294,
+        "role": "client",
+        "rss_unit": "KiB on Linux; bytes on Darwin",
+        "schema": "dot-e4-metrics/1",
+        "spans": {
+          "manifest_validation": {
+            "calls": 7,
+            "nanoseconds": 81970498
+          }
+        },
+        "wall_ns": 9142666382
+      },
+      "metrics_sha256": "b19e18f653742691bf4e4e1456bf41fee38c77ebfd70fbf6771c212faa1aeb88",
+      "raw_bytes": 1789,
+      "raw_sha256": "446f5122d4db25333862a56eea63374a5f56c088eab09b10fa29b6d1bf0238f6",
+      "reason": null,
+      "status": "OK"
+    }
+  },
+  "physical_dirs": 91666,
+  "physical_entries": 100000,
+  "physical_files": 8334,
+  "profile_exit": 0,
+  "same_base_after_noop_and_excess": true,
+  "schema": "dot-e4r-capacity-evidence/1",
+  "source": "e5781b633061a83881fde40e911d6c76fafe7ca2",
+  "source_archive_sha256": "28562c128ac1397f81ec821fb419499714428541ebf867bba5bfe5dbe52a4072",
+  "tree": "3880f1cf023cff22a3143b0f420abde3337c529b"
+}
