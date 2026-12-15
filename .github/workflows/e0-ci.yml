@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: dot-e0-${{ github.ref }}
   cancel-in-progress: true
@@ -17,19 +16,23 @@ jobs:
     # Existing isolated Linux self-hosted CI runner; never use a production host.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 180
-    steps:
+    timeout-minutes: 30
+    env:
+      DOT_E3_LONGITUDINAL: regression
+    steps: &suite_steps
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         id: checkout
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Classify longitudinal acceptance
-        id: longitudinal
+      - name: Record acceptance mode
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tests/ci/longitudinal_mode.py
+        run: |
+          set -euo pipefail
+          case "$DOT_E3_LONGITUDINAL" in
+            regression|full) printf 'LONGITUDINAL_MODE=%s\n' "$DOT_E3_LONGITUDINAL" ;;
+            *) exit 2 ;;
+          esac
       - name: Record source provenance
         shell: bash
         run: |
@@ -132,7 +135,7 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL=${{ steps.longitudinal.outputs.mode }} "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
             docker logs "${name}-ssh" 2>&1 || true
             exit 1
@@ -153,3 +156,15 @@ jobs:
           for image in golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7; do
             docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$image" || true
           done
+
+  longitudinal:
+    # Draft iterations never repeat the 3000-revision campaign. A review
+    # candidate (including every new head after becoming ready) or explicit
+    # dispatch must produce fresh full evidence on its own checked-out SHA.
+    needs: foundation
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft) }}
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 180
+    env:
+      DOT_E3_LONGITUDINAL: full
+    steps: *suite_steps
