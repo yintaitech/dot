@@ -129,5 +129,5 @@ func TestPostgresE4ManifestEntryBoundary(t *testing.T) {
 	if e = r.Verify(ctx, scope); e != nil {
 		t.Fatal(e)
 	}
-	t.Log("E4_ENTRY_BOUNDARY shrink and equivalent later growth verified")
+	t.Logf("E4_ENTRY_BOUNDARY shrink and equivalent later growth verified final_pin=%s", wireUUID(p.ID))
 }

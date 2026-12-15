@@ -2,9 +2,9 @@
 # On the pre-authorized, isolated Linux/ext4 TEST host only. No host ports,
 # no production DB/config/containers, no generic cleanup or network changes.
 set -euo pipefail
-[[ $# = 3 ]] || { echo 'usage: run-isolated.sh base|cardinality|capacity commit-sha tree-sha' >&2; exit 2; }
+[[ $# = 3 ]] || { echo 'usage: run-isolated.sh base|cardinality|capacity|history commit-sha tree-sha' >&2; exit 2; }
 profile=$1; commit=$2; tree=$3
-[[ $profile = base || $profile = cardinality || $profile = capacity ]] || exit 2
+[[ $profile = base || $profile = cardinality || $profile = capacity || $profile = history ]] || exit 2
 [[ $commit =~ ^[0-9a-f]{40}$ && $tree =~ ^[0-9a-f]{40}$ ]] || exit 2
 test "$(uname -s)" = Linux; test "$(uname -m)" = x86_64
 src=$(cd "$(dirname "$0")/../.." && pwd -P)
@@ -27,6 +27,7 @@ cleanup(){
     docker inspect --format '{{json .State}}' "$name" >"$root/evidence/container-state.json"
     docker logs "$name" >"$root/evidence/postgres.log" 2>&1
     docker cp "$name:/fixture/e4-$profile" "$root/evidence/" 2>/dev/null || true
+    if [ "$profile" = history ]; then docker cp "$name:/fixture/e4-history-full" "$root/evidence/" 2>/dev/null || true; fi
     docker cp "$name:/var/lib/dot/e4-metrics" "$root/evidence/" 2>/dev/null || true
     docker rm -fv "$name" >/dev/null 2>&1
   fi

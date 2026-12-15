@@ -108,12 +108,16 @@ grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = e4 ]; then
   case "${DOT_E4_PROFILE:-}" in
-    base|cardinality|capacity) ;;
+    base|cardinality|capacity|history) ;;
     *) echo 'invalid E4 profile' >&2; exit 2 ;;
   esac
   install -d -m 0700 -o "$(id -u dotfixture)" -g "$(id -g dotfixture)" /var/lib/dot/e4-metrics
   if [ "$DOT_E4_PROFILE" = capacity ]; then
     bash /src/tests/ssh/e4_capacity.sh | tee /fixture/e4-capacity.log
+  elif [ "$DOT_E4_PROFILE" = history ]; then
+    python3 /src/tests/ssh/e4_history.py full | tee /fixture/e4-history.log
+    grep -Fx "E4_HISTORY_FULL complete revisions=100000" /fixture/e4-history.log
+    echo "E4_HISTORY complete"
   else
     python3 /src/tests/ssh/e4_caller.py "$DOT_E4_PROFILE" | tee "/fixture/e4-$DOT_E4_PROFILE.log"
   fi
@@ -174,6 +178,8 @@ esac
 # A real CLI/SSH/PG smoke; normal regression is never a benchmark result.
 python3 /src/tests/ssh/e4_caller.py smoke | tee /fixture/e4-smoke.log
 grep -Fx 'E4_SMOKE complete samples=5' /fixture/e4-smoke.log
+python3 /src/tests/ssh/e4_history.py smoke | tee /fixture/e4-history-smoke.log
+grep -Fx 'E4_HISTORY_SMOKE complete revisions=20' /fixture/e4-history-smoke.log
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an
