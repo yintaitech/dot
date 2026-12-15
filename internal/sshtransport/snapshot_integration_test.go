@@ -43,7 +43,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 		AuthorityID: p.AuthorityID, ActivationID: p.ActivationID,
 		RepositoryID: "00000000-0000-4000-8000-000000000001",
 		StrandID: "00000000-0000-4000-8000-000000000002",
-		RevisionID: "00000000-0000-4000-8000-00000000003c",
+		RevisionID:   "00000000-0000-4000-8000-00000000003c",
 	}
 	got, err := RunSnapshot(ctx, p, b, q, "/fixture")
 	if err != nil || len(got.Manifest.Entries) == 0 {

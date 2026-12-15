@@ -123,3 +123,22 @@ fi
 test ! -e /client-fs/work/ambiguous
 test -z "$(ls -A /client-fs/stage)"
 echo 'FRIENDLY_CLI_FIXTURE complete'
+
+# Root-only bootstrap uses a separate login with only the bootstrap role.
+psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE dot_fixture_bootstrap LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'disposable-bootstrap-only';
+GRANT dot_bootstrap TO dot_fixture_bootstrap;
+SQL
+printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
+chown root:root /etc/dot/bootstrap.json
+chmod 0600 /etc/dot/bootstrap.json
+if runuser -u dotfixture -- /opt/dot/bin/dot admin repository create --name forbidden-bootstrap --owner 00000000-0000-4000-8000-000000000003; then
+  echo 'runtime invoked local bootstrap' >&2
+  exit 1
+fi
+/opt/dot/bin/dot admin repository create --name operator-bootstrap-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/bootstrap.json
+grep -F '"status":"OK"' /fixture/bootstrap.json
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories r JOIN dot.repository_admins a USING(repository_id) WHERE r.name='operator-bootstrap-fixture' AND a.principal_id='00000000-0000-4000-8000-000000000003'")" = 1
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories WHERE name='forbidden-bootstrap'")" = 0
+rm /etc/dot/bootstrap.json
+echo 'BOOTSTRAP_CLI_FIXTURE complete'

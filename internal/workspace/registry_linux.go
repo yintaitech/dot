@@ -27,7 +27,7 @@ type registration struct {
 }
 
 type registryState struct {
-	Version  int           `json:"version"`
+	Version  int            `json:"version"`
 	Entries  []registration `json:"entries"`
 	Creating *rootCreation  `json:"creating"`
 }

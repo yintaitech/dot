@@ -28,8 +28,8 @@ func TestCheckoutArgsAndEnvelope(t *testing.T) {
 		t.Fatal(code)
 	}
 	var result struct {
-		Schema string `json:"schema"`
-		State  string `json:"local_state"`
+		Schema string            `json:"schema"`
+		State  string            `json:"local_state"`
 		Data   map[string]string `json:"data"`
 	}
 	if err := json.Unmarshal(output.Bytes(), &result); err != nil || result.Schema != "dot-cli/1" || result.State != "READY" || result.Data["sequence"] != "9" {

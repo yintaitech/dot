@@ -35,15 +35,15 @@ type CheckoutSelection struct {
 }
 
 type CheckoutResult struct {
-	Workspace     string
-	Repository    string
-	Strand        string
-	Revision      string
-	Sequence      uint64
-	Manifest      string
-	Authority     string
-	Principal     string
-	Count         uint64
+	Workspace  string
+	Repository string
+	Strand     string
+	Revision   string
+	Sequence   uint64
+	Manifest   string
+	Authority  string
+	Principal  string
+	Count      uint64
 }
 
 type snapshotFetch func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error)
