@@ -22,7 +22,7 @@ No p95 (n=5), no latency or cost pass target. High-active profiles measure pinne
 
 ## Bottleneck and resource measurements
 
-| Profile / operation | Authority prefix s | Manifest s | DB transition s | Write scope hold s | Acceptance prefix s | Peak authority RSS MiB | Client framed read+write MiB | Total Go allocated MiB |
+| Profile / operation | Authority prefix s | Manifest s | DB transition s | Write scope hold s | Acceptance prefix s | Peak authority RSS MiB | Historical codec-counted read+write MiB (overcounts replay) | Total Go allocated MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 100/200 checkout | 0.014 | 0.004 | 0.005 | 0.000 | 0.000 | 14.980 | 1.388 | 70.452 |
 | 100/200 pinned_version | 0.012 | 0.003 | 0.004 | 0.000 | 0.000 | 13.625 | 0.004 | 4.229 |
@@ -42,7 +42,7 @@ No p95 (n=5), no latency or cost pass target. High-active profiles measure pinne
 | 1000/10000 pinned_version | 1.473 | 1.384 | 0.042 | 0.000 | 0.000 | 26.656 | 0.004 | 665.944 |
 | 10000/10000 pinned_version | 15.103 | 14.636 | 0.214 | 0.000 | 0.000 | 53.238 | 0.004 | 6332.620 |
 
-Medians of individual per-operation aggregates. Spans are inclusive and may overlap; do not add them. Write hold includes repository lock acquisition aftermath through commit/rollback; acquisition latency metrics include SQL round trip, not pure server wait. Client framed bytes are application wire, not encrypted network bytes. RSS is process max, not aggregate container memory; total allocation is cumulative, not live memory. Detailed raw samples also contain observed DB row/value bytes (not physical I/O), authorization/lock timing, CPU/GC count and pauses. No persistent telemetry.
+Medians of individual per-operation aggregates. Spans are inclusive and may overlap; do not add them. Write hold includes repository lock acquisition aftermath through commit/rollback; acquisition latency metrics include SQL round trip, not pure server wait. **Review correction P2-01:** these pre-fix values count codec invocations, including internal frame replay, so they are not exact application transport bytes and are not valid wire-efficiency comparisons. Preserve raw records and all original timing medians. Corrected metrics/2 counts actual SSH plaintext pipe endpoints; require two-sided equality on completed tagged exchanges. No encrypted-network byte claim. RSS is process max, not aggregate container memory; total allocation is cumulative, not live memory. Detailed raw samples also contain observed DB row/value bytes (not physical I/O), authorization/lock timing, CPU/GC count and pauses. No persistent telemetry.
 
 ## Fixture storage and setup
 

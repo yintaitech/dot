@@ -17,8 +17,8 @@ func recoverCheckoutIntent(d *RecordDir, live *Root, s stateRecord, stage *Root)
 	if _, err := live.List(".", 0); err != nil {
 		return false, err
 	}
-	names, err := stage.List(".", 2)
-	if err != nil || !(len(names) == 1 && names[0] == "intent" || len(names) == 2 && names[0] == checkoutLogName && names[1] == "intent") {
+	stageNames, err := stage.List(".", 2)
+	if err != nil || !(len(stageNames) == 1 && stageNames[0] == "intent" || len(stageNames) == 2 && stageNames[0] == checkoutLogName && stageNames[1] == "intent") {
 		return false, ErrUnsafe
 	}
 	raw, err := stage.ReadFile("intent", history.MaxAssetBytes)
@@ -39,8 +39,8 @@ func recoverCheckoutIntent(d *RecordDir, live *Root, s stateRecord, stage *Root)
 		return false, err
 	}
 	defer gens.Close()
-	names, err = gens.List(".", 1)
-	if err != nil || len(names) != 1 || names[0] != in.Target.Generation.ID {
+	generationNames, err := gens.List(".", 1)
+	if err != nil || len(generationNames) != 1 || generationNames[0] != in.Target.Generation.ID {
 		return false, ErrUnsafe
 	}
 	if _, err := syncTarget(context.Background(), d, s, in.Target); err != nil {
@@ -49,7 +49,7 @@ func recoverCheckoutIntent(d *RecordDir, live *Root, s stateRecord, stage *Root)
 	if err := syncFileBytes(stage, "intent", raw); err != nil {
 		return false, err
 	}
-	logged := len(names) == 2
+	logged := len(stageNames) == 2
 	if logged {
 		seed := digestText(raw)
 		j, _, err := openCheckoutLog(stage, seed, 0, seed, false)

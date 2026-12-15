@@ -5,7 +5,6 @@ package wire
 import (
 	"encoding/binary"
 	"errors"
-	"github.com/yintaitech/dot/internal/e4metrics"
 	"io"
 )
 
@@ -51,7 +50,6 @@ func ReadFrame(r io.Reader) (Frame, error) {
 		}
 		return Frame{}, err
 	}
-	e4metrics.Frame("read", byte(t), len(p))
 	return Frame{Type: t, Payload: p}, nil
 }
 
@@ -70,7 +68,6 @@ func WriteFrame(w io.Writer, f Frame) error {
 	if err := writeExact(w, f.Payload); err != nil {
 		return err
 	}
-	e4metrics.Frame("write", byte(f.Type), len(f.Payload))
 	return nil
 }
 
