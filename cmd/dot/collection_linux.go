@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -111,7 +112,8 @@ func writeCollectionResult(w io.Writer, command, format string, r workspace.Coll
 		}
 		return code
 	}
-	enc := json.NewEncoder(w)
+	var staged bytes.Buffer
+	enc := json.NewEncoder(&staged)
 	out := map[string]any{"schema": "dot-cli/1", "command": command, "status": status, "local_state": r.State, "data": r}
 	if format == "jsonl" {
 		out["type"] = "complete"
@@ -120,6 +122,12 @@ func writeCollectionResult(w io.Writer, command, format string, r workspace.Coll
 		}
 	}
 	if e := enc.Encode(out); e != nil {
+		return 7
+	}
+	if staged.Len() > maxLogJSON {
+		return writeWorkspaceResult(w, command, format, workspace.CheckoutResult{}, history.ErrLimit)
+	}
+	if _, e := staged.WriteTo(w); e != nil {
 		return 7
 	}
 	return code

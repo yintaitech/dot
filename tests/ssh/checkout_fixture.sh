@@ -173,6 +173,10 @@ fi
 grep -F '"status":"OK"' /fixture/bootstrap.json
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories r JOIN dot.repository_grants a USING(repository_id) WHERE r.name='operator-bootstrap-fixture' AND a.principal_id='00000000-0000-4000-8000-000000000003'")" = 1
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories WHERE name='forbidden-bootstrap'")" = 0
+# Provision second disposable Repo during the same authorized bootstrap
+# lifetime; later collection tests do not recreate operator credentials.
+/opt/dot/bin/dot admin repository create --name repository-collection-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/collection-create.json
+grep -F '"status":"OK"' /fixture/collection-create.json
 rm /etc/dot/bootstrap.json
 echo 'BOOTSTRAP_CLI_FIXTURE complete'
 
@@ -691,12 +695,11 @@ echo 'CATALOG_CLI_FIXTURE complete'
 # Whole-repository read/checkout/update through real SSH and PostgreSQL.
 # Separate Repo with 2 identically named Strands and independently edited data.
 collection_name=repository-collection-fixture
-/opt/dot/bin/dot admin repository create --name "$collection_name" --owner "$catalog_admin" --format json > /fixture/collection-create.json
 collection_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='$collection_name'")
 test -n "$collection_repo"
 collection_root=/client-fs/work/collection
 empty_root=/client-fs/work/empty-collection
-catalog_dot clone "fixture:$collection_name" "$empty_root" --format json > /fixture/collection-empty.json
+catalog_dot clone "fixture:$collection_name" "$empty_root" --format json | tee /fixture/collection-empty.json
 grep -F '"local_state":"READY"' /fixture/collection-empty.json
 test -z "$(ls -A "$empty_root")"
 catalog_dot strand create --repository "$collection_repo" --name 'equal-name' --format json > /fixture/collection-a.json
@@ -716,7 +719,7 @@ rc=0
 reader_dot clone "catalog-reader:$collection_name" "$collection_root" --format json > /fixture/collection-denied.json || rc=$?
 test "$rc" = 3;test ! -e "$collection_root"
 catalog_dot admin grant --repository "$collection_repo" --principal "$catalog_user" --role operator --format json
-reader_dot clone "catalog-reader:$collection_name" "$collection_root" --format json > /fixture/collection-clone.json
+reader_dot clone "catalog-reader:$collection_name" "$collection_root" --format json | tee /fixture/collection-clone.json
 grep -F '"local_state":"READY"' /fixture/collection-clone.json
 grep -F '"updated":2' /fixture/collection-clone.json
 cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt
@@ -762,11 +765,17 @@ test "$rc" != 0
 rc=0
 reader_dot checkout --repository "$collection_repo" --strand "$a" --workspace "$collection_root" --format json || rc=$?
 test "$rc" != 0
+printf 'Customer A agent update\n' > "$collection_root/$a/customer.txt"
+(cd "$collection_root/$a"; runuser -u dotfixture -- /opt/dot/bin/dot commit -m 'selected customer change' --format json) > /fixture/collection-child-commit.json
+grep -F '"authority_outcome":"ACCEPTED"' /fixture/collection-child-commit.json
+collection_dot update --format json > /fixture/collection-own-commit.json
+grep -F '"skipped":3' /fixture/collection-own-commit.json
+grep -F '"updated":0' /fixture/collection-own-commit.json
 catalog_dot admin revoke --repository "$collection_repo" --principal "$catalog_user" --format json
 rc=0
 collection_dot update --format json > /fixture/collection-revoked.json || rc=$?
 test "$rc" = 3
-cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt
+printf 'Customer A agent update\n' | cmp - "$collection_root/$a/customer.txt"
 cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/customer.txt
 test -z "$(ls -A /client-fs/stage)"
 echo 'REPOSITORY_COLLECTION_CLI_FIXTURE complete'

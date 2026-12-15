@@ -558,6 +558,7 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 	if err != nil {
 		return r, err
 	}
+	var observed map[string]memberObservation
 	for _, i := range order {
 		p := c.Pins[i]
 		if err = ctx.Err(); err != nil {
@@ -567,7 +568,23 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		// Existing READY exact pin can be skipped without network transfer.
 		// Read the local verified observation to avoid claiming completeness of
 		// altered live files or a pending workspace.
-		o, e := ObserveWorkspace(ctx, h.RegistryPath, h.RegistryID, target)
+		// If a registry root/slot reservation is unfinished, the first
+		// ordered member must resume it before a complete batch can be read.
+		if observed == nil {
+			observed, _ = observeCollectionMembers(ctx, h, c)
+		}
+		var o WorkspaceObservation
+		var e error
+		if observed != nil {
+			v, ok := observed[p.Strand]
+			if ok {
+				o, e = v.Value, v.Err
+			} else {
+				e = ErrUnsafe
+			}
+		} else {
+			o, e = ObserveWorkspace(ctx, h.RegistryPath, h.RegistryID, target)
+		}
 		if e == nil {
 			r.Members[i].Current = o.Revision
 			if o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != authority || o.Principal != c.Principal || o.Dirty || o.Phase != "READY" || o.PendingKey != nil {
@@ -603,8 +620,17 @@ func syncCollection(ctx context.Context, h CheckoutHost, path, repo, name string
 		return r, err
 	}
 	// Re-evaluate every child against the actual final local state.
+	final, err := observeCollectionMembers(ctx, h, c)
+	if err != nil {
+		return r, err
+	}
 	for i, p := range c.Pins {
-		o, e := ObserveWorkspace(ctx, h.RegistryPath, h.RegistryID, filepath.Join(c.Path, p.Strand))
+		v, ok := final[p.Strand]
+		o, e := v.Value, v.Err
+		if !ok {
+			r.Members[i].State = "BLOCKED"
+			return r, ErrUnsafe
+		}
 		if e != nil || o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != authority || o.Principal != c.Principal || o.Revision != p.Revision || o.Sequence != p.Sequence || o.Phase != "READY" || o.Dirty || o.PendingKey != nil {
 			r.Members[i].State = "BLOCKED"
 			return r, ErrUnsafe
@@ -647,6 +673,15 @@ func CollectionStatus(ctx context.Context, regPath string, regID RootIdentity, p
 	if err != nil || !found {
 		return CollectionResult{}, found, err
 	}
+	unlock, err := lockCollectionCoordinator(h)
+	if err != nil {
+		return collectionResult(c), true, err
+	}
+	defer unlock()
+	c, found, err = readCollection(h, path)
+	if err != nil || !found {
+		return CollectionResult{}, found, err
+	}
 	r := collectionResult(c)
 	if c.Root == nil {
 		return r, true, ErrUnsafe
@@ -663,8 +698,17 @@ func CollectionStatus(ctx context.Context, regPath string, regID RootIdentity, p
 	if err = checkCollectionChildren(c, root, c.Ready); err != nil {
 		return r, true, err
 	}
+	observed, err := observeCollectionMembers(ctx, h, c)
+	if err != nil {
+		return r, true, err
+	}
 	for i, p := range c.Pins {
-		o, e := ObserveWorkspace(ctx, regPath, regID, filepath.Join(c.Path, p.Strand))
+		v, ok := observed[p.Strand]
+		o, e := v.Value, v.Err
+		if !ok {
+			r.Members[i].State = "BLOCKED"
+			return r, true, ErrUnsafe
+		}
 		if e != nil {
 			r.Members[i].State = "BLOCKED"
 			return r, true, e
@@ -762,4 +806,42 @@ func canRefreshCollection(ctx context.Context, h CheckoutHost, c collectionRecor
 		}
 	}
 	return nil
+}
+
+type memberObservation struct {
+	Value WorkspaceObservation
+	Err   error
+}
+
+func observeCollectionMembers(ctx context.Context, h CheckoutHost, c collectionRecord) (map[string]memberObservation, error) {
+	reg, err := LockRecords(h.RegistryPath, h.RegistryID, false)
+	if err != nil {
+		return nil, err
+	}
+	defer reg.Close()
+	s, _, err := loadRegistry(reg)
+	if err != nil {
+		return nil, err
+	}
+	slots, err := registrySlots(reg, s)
+	if err != nil {
+		return nil, err
+	}
+	defer slots.Close()
+	result := map[string]memberObservation{}
+	for _, e := range s.Entries {
+		if !c.member(e.RootPath) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		o, err := observeRegistered(ctx, slots, e)
+		// Keep only the bounded summary; individual change lists are unnecessary.
+		o.Changes = nil
+		o.Expansion = nil
+		o.Latest = nil
+		result[filepath.Base(e.RootPath)] = memberObservation{o, err}
+	}
+	return result, nil
 }
