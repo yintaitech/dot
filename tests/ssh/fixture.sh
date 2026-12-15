@@ -65,15 +65,8 @@ chmod 0640 /etc/dot/authority.json
 /usr/sbin/sshd -t -f /fixture/sshd_config
 /usr/sbin/sshd -f /fixture/sshd_config -E /fixture/sshd.log
 trap 'kill "$(cat /fixture/sshd.pid)" 2>/dev/null || true' EXIT
-/fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture
-# An arbitrary command must fail, even with the authorized client key.
-printf 'dot-fixture ssh-ed25519 %s\n' "$(awk '{print $2}' /fixture/host.pub)" > /fixture/known
-if /usr/bin/ssh -F /dev/null -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oHostKeyAlias=dot-fixture -oUserKnownHostsFile=/fixture/known -oGlobalKnownHostsFile=/dev/null -i /fixture/client -p 2222 dotfixture@127.0.0.1 'id'; then
-  echo 'arbitrary command unexpectedly succeeded' >&2
-  exit 1
-fi
-test -z "$(ls -A /var/lib/dot/spool)"
-
+/fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
+bash /src/tests/ssh/checkout_fixture.sh
 # An arbitrary command must fail, even with the authorized client key.
 printf 'dot-fixture ssh-ed25519 %s\n' "$(awk '{print $2}' /fixture/host.pub)" > /fixture/known
 if /usr/bin/ssh -F /dev/null -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oHostKeyAlias=dot-fixture -oUserKnownHostsFile=/fixture/known -oGlobalKnownHostsFile=/dev/null -i /fixture/client -p 2222 dotfixture@127.0.0.1 'id'; then

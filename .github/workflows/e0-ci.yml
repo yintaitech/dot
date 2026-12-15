@@ -87,7 +87,7 @@ jobs:
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           trap 'docker rm -fv "$name" "${name}-ssh" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test"; rmdir "$e1_dir" || true' EXIT
           printf '%s\n' 'FROM postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7' 'RUN apt-get update && apt-get install -y --no-install-recommends openssh-server openssh-client openssl && rm -rf /var/lib/apt/lists/*' | docker build -t "$ssh_image" -
-          docker run -d --name "${name}-ssh" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" "$ssh_image"
+          docker run -d --name "${name}-ssh" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" -v /client-fs "$ssh_image"
           for i in $(seq 1 60); do
             if docker exec "${name}-ssh" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
             sleep 1
