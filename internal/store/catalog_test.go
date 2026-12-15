@@ -184,7 +184,10 @@ func TestPostgresCatalogLabelBoundary(t *testing.T) {
 	if e = a.ServeCatalog(ctx, &in, &out, id); !errors.Is(e, history.ErrLimit) {
 		t.Fatal("legacy label diagnostic", e)
 	}
-	if got, e := wire.ReceiveCatalog(&out, q); !errors.Is(e, wire.ErrLogLimit) || got.Strands != nil {
-		t.Fatal("partial catalogue or wrong error", e)
+	// Match the SSH adapter: a standalone Error frame, followed by EOF.
+	// ReceiveCatalog is the successful-stream decoder, not the dispatcher.
+	first, e := wire.ReadFrame(&out)
+	if e != nil || !errors.Is(wire.ReadCatalogError(first, q), wire.ErrLogLimit) || wire.RequireEOF(&out) != nil {
+		t.Fatal("partial catalogue or wrong error", e, first.Type)
 	}
 }
