@@ -11,6 +11,18 @@ import (
 // returned labels are never used to re-resolve identity. This lookup
 // is not permission to mutate; the coordinator revalidates under lock.
 func LocateRegisteredWorkspace(regPath string, regID RootIdentity, path string, implicit bool) (CheckoutSelection, string, bool, error) {
+	return locateRegisteredWorkspace(regPath, regID, path, implicit, nil)
+}
+
+// LocateReadScope captures the original binding under the same shared
+// registry/slot locks as the scope. A changed profile must not rebind it.
+func LocateReadScope(regPath string, regID RootIdentity, path string, implicit bool) (CheckoutSelection, string, string, bool, error) {
+	var original string
+	q, profile, found, err := locateRegisteredWorkspace(regPath, regID, path, implicit, &original)
+	return q, profile, original, found, err
+}
+
+func locateRegisteredWorkspace(regPath string, regID RootIdentity, path string, implicit bool, original *string) (CheckoutSelection, string, bool, error) {
 	var zero CheckoutSelection
 	if !validAbsolute(path) {
 		return zero, "", false, ErrUnsafe
@@ -82,6 +94,12 @@ func LocateRegisteredWorkspace(regPath string, regID RootIdentity, path string, 
 	}
 	if state.Root != match.Root || state.RootPath != match.RootPath || state.Workspace != match.Workspace {
 		return zero, "", false, ErrUnsafe
+	}
+	if original != nil {
+		if match.Slot == nil {
+			return zero, "", false, ErrUnsafe
+		}
+		*original = state.Authority
 	}
 	return CheckoutSelection{Root: state.RootPath, Repository: state.Repository, Strand: state.Strand}, state.Profile, true, nil
 }

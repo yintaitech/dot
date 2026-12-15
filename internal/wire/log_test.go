@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 func logFixture() (Identity, LogRequest, LogCompletion) {
 	id := Identity{"11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"}
-	q := LogRequest{id.AuthorityID, id.ActivationID, "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666", 2}
+	q := LogRequest{id.AuthorityID, id.ActivationID, "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666", 2, false}
 	h := sha256.Sum256([]byte("items"))
 	c := LogCompletion{q.RepositoryID, q.StrandID, q.RevisionID, 2, StreamSpec{"log_items", 5, hex.EncodeToString(h[:])}}
 	return id, q, c
@@ -139,5 +140,34 @@ func TestProtectedSenderFreshAdmission(t *testing.T) {
 	}
 	if err := s.Send(Frame{End, []byte("{}")}); !errors.Is(err, ErrProtocol) || n != 4 {
 		t.Fatal("sender reopened after END")
+	}
+}
+
+func TestHumanLogMessageProjection(t *testing.T) {
+	id, q, _ := logFixture()
+	q.Message = true
+	var b bytes.Buffer
+	if err := WriteLogRequest(&b, q); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadLogRequest(&b, id); err != nil || got != q {
+		t.Fatal(got, err)
+	}
+	q.Limit = 1
+	pin, _ := EncodeLogPin(q.RevisionID, 2)
+	item := LogItem{RevisionID: q.RevisionID, Sequence: "2", TransactionID: q.RepositoryID,
+		BaseRevisionID: q.StrandID, BaseSequence: "1", OwnerPrincipalID: id.PrincipalID, RequestID: id.AuthorityID}
+	msg := strings.Repeat("<", 4096)
+	raw, _ := json.Marshal(HumanLogItem{LogItem: item, Message: msg})
+	data := append(append(append([]byte{}, pin...), '\n'), raw...)
+	data = append(data, '\n')
+	h := sha256.Sum256(data)
+	spec := StreamSpec{Kind: "log_items", Length: uint64(len(data)), Digest: hex.EncodeToString(h[:])}
+	if _, err := DecodeLogItems(bytes.NewReader(data), q, spec); err != nil {
+		t.Fatal(err)
+	}
+	q.Message = false
+	if _, err := DecodeLogItems(bytes.NewReader(data), q, spec); err == nil {
+		t.Fatal("machine log accepted message projection")
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 // LogPin and LogItem are the compact internal JSONL stream records. The
@@ -24,9 +26,17 @@ type LogItem struct {
 	RequestID        string `json:"request_id"`
 }
 
-func readLogLine(r *bufio.Reader) ([]byte, error) {
+// Human log may include one 4096-byte message, escaped as JSON.
+const MaxLogLine = 32768
+
+type HumanLogItem struct {
+	LogItem
+	Message string `json:"message"`
+}
+
+func readLogLine(r *bufio.Reader, limit int) ([]byte, error) {
 	p, err := r.ReadSlice('\n')
-	if err != nil || len(p) > 1024 || len(p) < 2 {
+	if err != nil || len(p) > limit || len(p) < 2 {
 		return nil, ErrProtocol
 	}
 	return p[:len(p)-1], nil
@@ -40,8 +50,12 @@ func DecodeLogItems(r io.Reader, q LogRequest, spec StreamSpec) (LogCompletion, 
 	if !q.valid() || spec.Kind != "log_items" || spec.Length > MaxSpool || !hexLower(spec.Digest, 64) {
 		return LogCompletion{}, ErrProtocol
 	}
-	b := bufio.NewReaderSize(r, 1024)
-	p, err := readLogLine(b)
+	limit := 1024
+	if q.Message {
+		limit = MaxLogLine
+	}
+	b := bufio.NewReaderSize(r, limit)
+	p, err := readLogLine(b, 1024)
 	if err != nil {
 		return LogCompletion{}, err
 	}
@@ -63,13 +77,23 @@ func DecodeLogItems(r io.Reader, q LogRequest, spec StreamSpec) (LogCompletion, 
 	seenTx := make(map[string]bool)
 	seenKeys := make(map[[2]string]bool)
 	for i := uint64(0); i < count; i++ {
-		p, err = readLogLine(b)
+		p, err = readLogLine(b, limit)
 		if err != nil {
 			return LogCompletion{}, err
 		}
-		m, err = object(p, "revision_id", "sequence", "transaction_id", "base_revision_id", "base_sequence", "owner_principal_id", "request_id")
+		keys := []string{"revision_id", "sequence", "transaction_id", "base_revision_id", "base_sequence", "owner_principal_id", "request_id"}
+		if q.Message {
+			keys = append(keys, "message")
+		}
+		m, err = object(p, keys...)
 		if err != nil {
 			return LogCompletion{}, err
+		}
+		if q.Message {
+			msg, ok := stringValue(m["message"])
+			if !ok || len(msg) == 0 || len(msg) > 4096 || !utf8.ValidString(msg) || strings.ContainsRune(msg, 0) {
+				return LogCompletion{}, ErrProtocol
+			}
 		}
 		rid, _ := stringValue(m["revision_id"])
 		tid, _ := stringValue(m["transaction_id"])

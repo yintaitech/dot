@@ -404,3 +404,52 @@ func LoadRegisteredClient(path, remote string, implicit bool) (workspace.Checkou
 	h, err := LoadCheckoutClient(profile, q.Root)
 	return h, q, err
 }
+
+// LoadHistoryClient selects an explicit authorized scope or the original
+// registered scope, without scanning or changing the workspace.
+func LoadHistoryClient(path, remote string, implicit bool, repository, strand string) (sshtransport.Profile, string, string, string, string, error) {
+	var zero sshtransport.Profile
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return zero, "", "", "", "", ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) {
+		return zero, "", "", "", "", ErrConfig
+	}
+	original := ""
+	if repository == "" && strand == "" {
+		if checkPrivateClientPath(c.Registry, c.UID, true) != nil {
+			return zero, "", "", "", "", ErrConfig
+		}
+		q, hint, binding, found, err := workspace.LocateReadScope(c.Registry, c.RegistryID, path, implicit)
+		if err != nil {
+			return zero, "", "", "", "", err
+		}
+		if !found {
+			return zero, "", "", "", "", workspace.ErrUnsafe
+		}
+		repository, strand, original = q.Repository, q.Strand, binding
+		if remote == "" {
+			remote = hint
+		}
+	} else if repository == "" || strand == "" {
+		return zero, "", "", "", "", ErrConfig
+	}
+	if remote == "" {
+		remote = c.DefaultProfile
+	}
+	alias, err := selectClientProfile(remote)
+	if err != nil {
+		return zero, "", "", "", "", ErrConfig
+	}
+	p, stage, err := LoadRecoveryClient(alias)
+	if err != nil {
+		return zero, "", "", "", "", err
+	}
+	binding, err := p.Binding()
+	if err != nil || original != "" && original != binding {
+		return zero, "", "", "", "", sshtransport.ErrAuthority
+	}
+	return p, stage, binding, repository, strand, nil
+}

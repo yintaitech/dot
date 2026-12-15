@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -94,7 +95,7 @@ func (a Authority) ServeLog(ctx context.Context, input io.Reader, output io.Writ
 		one := uint64(1)
 		limit = &one
 	}
-	log, err := (Reader{Conn: a.Conn}).Log(ctx, s, p, limit)
+	log, err := (Reader{Conn: a.Conn}).Log(ctx, s, p, limit, q.Message)
 	if err != nil {
 		return err
 	}
@@ -111,7 +112,11 @@ func (a Authority) ServeLog(ctx context.Context, input io.Reader, output io.Writ
 	var size uint64
 	line := func(b []byte) error {
 		b = append(b, '\n')
-		if len(b) > 1024 || uint64(len(b)) > wire.MaxSpool-size {
+		bound := 1024
+		if q.Message {
+			bound = wire.MaxLogLine
+		}
+		if len(b) > bound || uint64(len(b)) > wire.MaxSpool-size {
 			return history.ErrLimit
 		}
 		n, err := f.Write(b)
@@ -132,13 +137,21 @@ func (a Authority) ServeLog(ctx context.Context, input io.Reader, output io.Writ
 	if err = line(b); err != nil {
 		return err
 	}
-	for _, item := range log.Entries {
-		b, err = wire.EncodeLogItem(wire.LogItem{
+	for i, item := range log.Entries {
+		row := wire.LogItem{
 			RevisionID: wireUUID(item.RevisionID), Sequence: strconv.FormatUint(item.Sequence, 10),
 			TransactionID: wireUUID(item.TransactionID), BaseRevisionID: wireUUID(item.BaseRevisionID),
 			BaseSequence: strconv.FormatUint(item.BaseSequence, 10), OwnerPrincipalID: wireUUID(item.Owner),
 			RequestID: wireUUID(item.Request),
-		})
+		}
+		if q.Message {
+			if len(log.Messages) != len(log.Entries) {
+				return corrupt("log message count")
+			}
+			b, err = json.Marshal(wire.HumanLogItem{LogItem: row, Message: log.Messages[i]})
+		} else {
+			b, err = wire.EncodeLogItem(row)
+		}
 		if err != nil {
 			return err
 		}

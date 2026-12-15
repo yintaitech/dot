@@ -15,13 +15,16 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff / freeze / commit / result / resolve (trusted-editor workspace candidate)")
+		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff / freeze / commit / log / result / resolve (trusted-editor workspace candidate)")
 		return
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "admin" {
 		os.Exit(runRepositoryCreate(os.Args[1:]))
 	}
 	for _, arg := range os.Args[1:] {
+		if arg == "log" {
+			os.Exit(runLog(os.Args[1:]))
+		}
 		if arg == "commit" {
 			os.Exit(runCommit(os.Args[1:]))
 		}

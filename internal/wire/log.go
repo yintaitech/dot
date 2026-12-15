@@ -15,6 +15,7 @@ type LogRequest struct {
 	StrandID     string
 	RevisionID   string
 	Limit        uint64
+	Message      bool
 }
 
 func (q LogRequest) valid() bool {
@@ -35,15 +36,23 @@ func WriteLogRequest(w io.Writer, q LogRequest) error {
 		StrandID     string `json:"strand_id"`
 		RevisionID   string `json:"revision_id,omitempty"`
 		Limit        string `json:"limit,omitempty"`
+		Message      string `json:"message,omitempty"`
 	}{
 		Operation: "log", AuthorityID: q.AuthorityID, ActivationID: q.ActivationID,
 		RepositoryID: q.RepositoryID, StrandID: q.StrandID, RevisionID: q.RevisionID,
-		Limit: limitString(q.Limit),
+		Limit: limitString(q.Limit), Message: logMessageSelector(q.Message),
 	})
 	if err != nil {
 		return err
 	}
 	return WriteFrame(w, Frame{Type: Control, Payload: p})
+}
+
+func logMessageSelector(include bool) string {
+	if include {
+		return "include"
+	}
+	return ""
 }
 
 func limitString(n uint64) string {
@@ -68,7 +77,7 @@ func ReadLogRequest(r io.Reader, trusted Identity) (LogRequest, error) {
 		return LogRequest{}, ErrProtocol
 	}
 	required := []string{"operation", "authority_id", "activation_id", "repository_id", "strand_id"}
-	m, err := fields(f.Payload, required, []string{"revision_id", "limit"})
+	m, err := fields(f.Payload, required, []string{"revision_id", "limit", "message"})
 	if err != nil {
 		return LogRequest{}, err
 	}
@@ -91,6 +100,13 @@ func ReadLogRequest(r io.Reader, trusted Identity) (LogRequest, error) {
 		if !ok || q.Limit == 0 {
 			return LogRequest{}, ErrProtocol
 		}
+	}
+	if raw, exists := m["message"]; exists {
+		v, ok := stringValue(raw)
+		if !ok || v != "include" {
+			return LogRequest{}, ErrProtocol
+		}
+		q.Message = true
 	}
 	if op != "log" || a != trusted.AuthorityID || x != trusted.ActivationID || !q.valid() {
 		return LogRequest{}, ErrProtocol
