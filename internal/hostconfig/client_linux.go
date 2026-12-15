@@ -465,8 +465,40 @@ func CheckExportPath(path, identity string) error {
 	if err != nil || c.UID != uint32(os.Geteuid()) || !clientPath(path) {
 		return ErrConfig
 	}
-	for _, protected := range []string{c.Registry, c.Stage, filepath.Dir(identity), "/etc/dot"} {
+	for _, protected := range []string{c.Registry, c.Stage, identity, "/etc/dot"} {
 		if !separateClientPaths(path, protected) {
+			return ErrConfig
+		}
+	}
+	// A selected key's parent may also contain legitimate export
+	// directories. Protect the exact credentials of ALL trusted profiles,
+	// not their entire common parent. Enumeration is bounded and fails closed.
+	dir, err := openRootDir("/etc/dot/profiles")
+	if err != nil {
+		return ErrConfig
+	}
+	defer unix.Close(dir)
+	fd, err := unix.Openat(dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return ErrConfig
+	}
+	f := os.NewFile(uintptr(fd), "profiles")
+	defer f.Close()
+	names, err := f.Readdirnames(257)
+	if err != nil && err != io.EOF || len(names) > 256 {
+		return ErrConfig
+	}
+	for _, name := range names {
+		alias, ok := strings.CutSuffix(name, ".json")
+		if !ok || !profileName(alias) {
+			continue
+		}
+		raw, err := readClientFile("/etc/dot/profiles", name)
+		if err != nil {
+			return ErrConfig
+		}
+		p, err := parseClientProfile(raw)
+		if err != nil || !separateClientPaths(path, p.IdentityFile) {
 			return ErrConfig
 		}
 	}

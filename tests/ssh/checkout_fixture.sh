@@ -481,6 +481,18 @@ printf 'previous' > /client-fs/exports/file
 chown "$uid:$gid" /client-fs/exports/file
 detail_dot show --revision "$r7" --path facts.md --output /client-fs/exports/file
 printf 'updated\n' | cmp - /client-fs/exports/file
+# Protect credentials and registry even when their common parent also
+# contains a valid ordinary export directory.
+key_before=$(sha256sum /client-fs/client)
+registry_before=$(sha256sum /client-fs/registry/state)
+for protected in /client-fs/client /client-fs/registry/state /client-fs/stage/forbidden; do
+  rc=0
+  detail_dot show --revision "$r7" --path facts.md --output "$protected" || rc=$?
+  test "$rc" = 3
+done
+test "$(sha256sum /client-fs/client)" = "$key_before"
+test "$(sha256sum /client-fs/registry/state)" = "$registry_before"
+test ! -e /client-fs/stage/forbidden
 rc=0
 detail_dot show --revision "$r7" --path empty.md --output /client-fs/exports/file > /fixture/show-missing || rc=$?
 test "$rc" = 3
