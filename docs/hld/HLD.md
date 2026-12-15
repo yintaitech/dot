@@ -116,7 +116,9 @@ Two Repository roles only: Admin includes Operator. Every existing and future St
 | Create Strand; commit | yes | yes |
 | Result/resolve own request | yes | yes |
 | Result/resolve another principal's request | no | yes, explicitly target exact owner/scope |
-| Manage Repository authorization | no | yes |
+| Manage Repository authorization | no | yes, except own downgrade/revoke |
+
+Remote Admin cannot downgrade or revoke its own grant, even with multiple Admins. Transfer by appointing another Admin first, then let that principal perform the change. Deny before mutation; trusted offline recovery may still clear grants.
 
 Every remote command binds authenticated principal from server-side SSH mapping, not client-supplied identity. Forced command dot serve, no arbitrary shell, forwarding, PTY or untrusted command interpolation. Database credentials accessible to server only; verify host identity. For result/resolve, effective role and request ownership follow §6; disclosure and mutation remain distinct operations, not separately configured permissions.
 

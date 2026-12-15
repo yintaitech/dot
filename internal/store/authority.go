@@ -161,6 +161,12 @@ func (a Authority) SetRepositoryGrant(ctx context.Context, repo, target history.
 	if e = requireRepositoryRole(ctx, tx, repo, a.Actor, Admin); e != nil {
 		return e
 	}
+	// An authenticated Admin must not remove its own administrative role.
+	// Transfer to another Admin first; offline disaster recovery is separate.
+	// Reject under the same exclusive repository lock, before any mutation.
+	if target == a.Actor.Principal && role != Admin {
+		return ErrUnavailable
+	}
 	var exists bool
 	if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)", sqlID(target)).Scan(&exists); e != nil {
 		return e

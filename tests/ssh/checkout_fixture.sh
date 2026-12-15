@@ -635,7 +635,39 @@ test "$rc" = 2
 rc=0
 reader_dot strand create --repository "$repo_id" --name 'forbidden' --format json || rc=$?
 test "$rc" = 3
+# Sole Admin self downgrade/revoke must produce a definitive denial, not
+# INCOMPLETE after a committed mutation. Test again after delegation.
+catalog_admin=00000000-0000-4000-8000-000000000003
+assert_admin_count() {
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repository_grants WHERE repository_id='$catalog_repo' AND role=3")" = "$1"
+}
+deny_admin_self() {
+  rc=0
+  "$@" --format json > /fixture/admin-self-denial.json || rc=$?
+  test "$rc" = 3
+  grep -F '"status":"DENIED_OR_UNAVAILABLE"' /fixture/admin-self-denial.json
+}
+assert_admin_count 1
+deny_admin_self catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role operator
+deny_admin_self catalog_dot admin revoke --repository "$catalog_repo" --principal "$catalog_admin"
+assert_admin_count 1
 catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role admin --format json
+assert_admin_count 2
+deny_admin_self catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role operator
+deny_admin_self catalog_dot admin revoke --repository "$catalog_repo" --principal "$catalog_admin"
+deny_admin_self reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role operator
+deny_admin_self reader_dot admin revoke --repository "$catalog_repo" --principal "$catalog_user"
+assert_admin_count 2
+# Actual administration handover via another Admin, then restore fixture.
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role operator --format json
+assert_admin_count 1
+deny_admin_self catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role admin
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role admin --format json
+reader_dot admin revoke --repository "$catalog_repo" --principal "$catalog_admin" --format json
+assert_admin_count 1
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role admin --format json
+assert_admin_count 2
+echo 'REPOSITORY_ADMIN_SELF_PROTECTION complete'
 reader_dot admin list --repository "$catalog_repo" --format jsonl > /fixture/reader-grants.jsonl
 grep -F '"source":"repository"' /fixture/reader-grants.jsonl | grep -F "$catalog_user"
 catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role operator --format json

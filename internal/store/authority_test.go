@@ -60,6 +60,20 @@ func TestPostgresAuthorityAdmission(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	// A sole Admin cannot remove its own grant or downgrade even with
+	// multiple administrators. Rejections must leave the actual ACL intact.
+	assertAdminCount := func(want int) {
+		t.Helper()
+		var count int
+		if err := admin.QueryRow(ctx, "SELECT count(*) FROM dot.repository_grants WHERE repository_id=$1 AND role=3", sqlID(s.Repository)).Scan(&count); err != nil || count != want {
+			t.Fatalf("admin count=%d want=%d err=%v", count, want, err)
+		}
+	}
+	assertAdminCount(1)
+	deny(a.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Operator))
+	deny(a.SetRepositoryGrant(ctx, s.Repository, owner.Principal, NoRole))
+	assertAdminCount(1)
+	ok(a.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Admin))
 	deny(u.AdmitRead(ctx, s))
 	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Operator))
 	ok(u.AdmitRead(ctx, s))
@@ -71,6 +85,21 @@ func TestPostgresAuthorityAdmission(t *testing.T) {
 	deny(u.SetRepositoryGrant(ctx, s.Repository, owner.Principal, NoRole))
 	deny(u.SetRepositoryGrant(ctx, s.Repository, user.Principal, NoRole))
 	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Admin))
+	assertAdminCount(2)
+	deny(a.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Operator))
+	deny(u.SetRepositoryGrant(ctx, s.Repository, user.Principal, NoRole))
+	assertAdminCount(2)
+	// Another Admin may transfer administration by downgrading or revoking
+	// the original Admin; restore the synthetic fixture before later cases.
+	ok(u.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Operator))
+	assertAdminCount(1)
+	deny(a.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Admin))
+	ok(u.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Admin))
+	ok(u.SetRepositoryGrant(ctx, s.Repository, owner.Principal, NoRole))
+	assertAdminCount(1)
+	deny(a.AdmitRead(ctx, s))
+	ok(u.SetRepositoryGrant(ctx, s.Repository, owner.Principal, Admin))
+	assertAdminCount(2)
 	ok(u.AdmitResult(ctx, s, owner.Principal))
 	ok(u.AdmitResult(ctx, sibling, owner.Principal))
 	ok(a.SetRepositoryGrant(ctx, s.Repository, user.Principal, Operator))

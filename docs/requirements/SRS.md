@@ -76,7 +76,7 @@ Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-A01 | Must | §3; §5.7 | **真实主体与作用域**：Repository 为最小授权边界，只有 Operator（经营者）和 Admin（管理员）；无 Strand 或资产 ACL。Operator 可发现、checkout/update、读取当前及历史、log/show/diff、commit 及 result/resolve 自己请求，并创建 Strand；所有现有和未来 Strand 均覆盖。Admin 继承 Operator、管理仓库授权及 result/resolve 仓库内他人请求。跨 Repo 不继承，默认拒绝。 | AT-A01：新版 P01–P10 验证全仓库读写及新建、权限变更、可信 SSH 主体、自/他人请求、同号隔离、无旧 Strand ACL、跨 Repo 拒绝。 |
+| BR-A01 | Must | §3; §5.7 | **真实主体与作用域**：Repository 为最小授权边界，只有 Operator（经营者）和 Admin（管理员）；无 Strand 或资产 ACL。Operator 可发现、checkout/update、读取当前及历史、log/show/diff、commit 及 result/resolve 自己请求，并创建 Strand；所有现有和未来 Strand 均覆盖。Admin 继承 Operator、管理仓库授权及 result/resolve 仓库内他人请求；禁止自身降级或撤权，须由另一 Admin 操作，拒绝时不改变授权。可信离线恢复不受此限制。跨 Repo 不继承，默认拒绝。 | AT-A01：新版 P01–P10 验证全仓库读写及新建、权限变更、可信 SSH 主体、自/他人请求、同号隔离、无旧 Strand ACL、跨 Repo 拒绝。 |
 | BR-A02 | Must | §5.7; §5.1 | **读取不泄漏**：按当前有效角色、作用域及请求归属检查发现、完整目录、历史、Diff、引用、下载、结果及缓存输出。Operator 不得读取其他主体未接受请求结果；获权历史事务元数据仍可读。越权不得经存在性、摘要、错误或缓存泄漏。 | AT-A02：存在/不存在的未获权 Repository/Strand/引用/请求不可区分受保护存在性；Operator 查他人请求拒绝，Admin 仅获权范围；跨范围摘要及缓存不绕过。 |
 | BR-A03 | Must | §5.2; §5.7 | **授权变更、接受及流式顺序**：命令开始及每个有界输出批次前检查现行有效 Repository Operator/Admin（请求结果还须角色/归属）；HLD 最大 64 KiB 编码负载批次。固定 Revision 不因新提交切换权限或版本。撤权后禁止放行新批次，已放行/在途字节不可召回；中断无完整成功。提交、解析及授权管理在权威生效边界重验角色和范围。 | AT-A03：P06/P07/P09，固定读取中新提交不影响原视图；撤权停止新批次，撤销阻断全部远端读取和写入；Admin 降为 Operator 后保留自身经营但失去授权及他人请求恢复；测试竞争、缓存、终止标记和已放行字节边界。 |
 | BR-A04 | Must | §2; §5.7 | **CLI 唯一外部接口**：外部集成通过版本化 CLI；机器可读结果、明确退出状态、非交互能力、标准输入/文件/流；诊断与正式结果分开；无外部 SDK/API/MCP 依赖。 | AT-A04：两个不同语言调用方及普通 shell 完成读写和结果查询；未知/拒绝/错误可程序化区分。 |
