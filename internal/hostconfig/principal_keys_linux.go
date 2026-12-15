@@ -23,7 +23,6 @@ const maxPublicKey = 8192
 const forcedKeyPrefix = `restrict,command="/opt/dot/bin/dot serve --principal `
 
 var ErrKeyConflict = errors.New("SSH public key already bound to another principal")
-var ErrKeyMissing = errors.New("SSH public key binding unavailable")
 var ErrKeyInput = errors.New("invalid Ed25519 public key or fingerprint")
 var ErrKeyUncertain = errors.New("SSH key publication outcome uncertain")
 
@@ -172,13 +171,20 @@ func editAuthorizedKeys(raw []byte, op, principal string, key PrincipalKey, fp s
 			return nil, nil, ErrKeyInput
 		}
 		for i, l := range lines {
-			if l.key != nil && l.key.Fingerprint == fp && l.key.Principal == principal {
-				removed := *l.key
-				lines = append(lines[:i], lines[i+1:]...)
-				return renderAuthorizedKeys(lines), []PrincipalKey{removed}, nil
+			if l.key == nil || l.key.Fingerprint != fp {
+				continue
 			}
+			if l.key.Principal != principal {
+				return nil, nil, ErrKeyConflict
+			}
+			removed := *l.key
+			lines = append(lines[:i], lines[i+1:]...)
+			return renderAuthorizedKeys(lines), []PrincipalKey{removed}, nil
 		}
-		return nil, nil, ErrKeyMissing
+		// The requested key is absent from the entire verified file. This
+		// proves the desired absence, not any previous binding or revocation.
+		// The publisher must re-establish file + directory durability.
+		return raw, []PrincipalKey{{Principal: principal, Fingerprint: fp, Algorithm: "ssh-ed25519"}}, nil
 	}
 	return nil, nil, ErrKeyInput
 }
@@ -199,6 +205,11 @@ func ManagePrincipalKeys(op, principal string, key PrincipalKey, fp string) ([]P
 	return managePrincipalKeysAt(dir, op, principal, key, fp)
 }
 func managePrincipalKeysAt(dir int, op, principal string, key PrincipalKey, fp string) ([]PrincipalKey, error) {
+	return managePrincipalKeysWithSync(dir, op, principal, key, fp, unix.Fsync)
+}
+
+// Call-scoped test seam for the actual post-rename directory sync boundary.
+func managePrincipalKeysWithSync(dir int, op, principal string, key PrincipalKey, fp string, syncDirectory func(int) error) ([]PrincipalKey, error) {
 	dfd, err := unix.Openat(dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, ErrConfig
@@ -238,8 +249,10 @@ func managePrincipalKeysAt(dir int, op, principal string, key PrincipalKey, fp s
 		return nil, err
 	}
 	if bytes.Equal(next, raw) {
-		if op == "add" && (f.Sync() != nil || unix.Fsync(dfd) != nil) {
-			return nil, ErrKeyUncertain
+		if op == "add" || op == "revoke" {
+			if !selectedKeyFile(dir, old) || f.Sync() != nil || syncDirectory(dfd) != nil || !selectedKeyFile(dir, old) {
+				return nil, ErrKeyUncertain
+			}
 		}
 		return keys, nil
 	}
@@ -264,14 +277,14 @@ func managePrincipalKeysAt(dir int, op, principal string, key PrincipalKey, fp s
 	if unix.Fchown(fd, 0, int(old.Gid)) != nil || unix.Fchmod(fd, 0644) != nil || tmp.Sync() != nil {
 		return nil, ErrConfig
 	}
-	var check unix.Stat_t
-	if unix.Fstatat(dir, authorizedKeysName, &check, unix.AT_SYMLINK_NOFOLLOW) != nil || check.Dev != old.Dev || check.Ino != old.Ino || check.Mode != old.Mode || check.Size != old.Size || check.Mtim != old.Mtim || check.Ctim != old.Ctim || check.Nlink != 1 || check.Uid != 0 {
+	if !selectedKeyFile(dir, old) {
 		return nil, ErrConfig
 	}
 	if unix.Renameat(dir, temp, dir, authorizedKeysName) != nil {
 		return nil, ErrConfig
 	}
-	if unix.Fsync(dfd) != nil {
+	var published unix.Stat_t
+	if unix.Fstat(fd, &published) != nil || !selectedKeyFile(dir, published) || syncDirectory(dfd) != nil || !selectedKeyFile(dir, published) {
 		return nil, ErrKeyUncertain
 	}
 	return keys, nil
@@ -295,4 +308,11 @@ func ReadPrincipalPublicKey(path string) (PrincipalKey, error) {
 		return PrincipalKey{}, ErrKeyInput
 	}
 	return parsePublicKey(raw)
+}
+
+// Stat the currently selected name without following links; compare exact
+// identity and metadata before and after the durability barrier.
+func selectedKeyFile(dir int, expected unix.Stat_t) bool {
+	var current unix.Stat_t
+	return unix.Fstatat(dir, authorizedKeysName, &current, unix.AT_SYMLINK_NOFOLLOW) == nil && current.Dev == expected.Dev && current.Ino == expected.Ino && current.Mode == expected.Mode && current.Size == expected.Size && current.Mtim == expected.Mtim && current.Ctim == expected.Ctim && current.Nlink == 1 && current.Uid == 0
 }

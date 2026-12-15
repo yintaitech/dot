@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,10 +21,12 @@ import (
 type principalOptions struct {
 	Operation, Name, Principal, KeyFile, Fingerprint, Format string
 	ID                                                       history.UUID
+	Limit                                                    int
+	After                                                    *history.UUID
 }
 
 func parsePrincipalArgs(args []string) (principalOptions, error) {
-	o := principalOptions{Format: "human"}
+	o := principalOptions{Format: "human", Limit: store.PrincipalDefaultPage}
 	if len(args) < 3 || args[0] != "admin" || args[1] != "principal" {
 		return o, store.ErrInvalidInput
 	}
@@ -52,6 +55,18 @@ func parsePrincipalArgs(args []string) (principalOptions, error) {
 			o.KeyFile = v
 		case "--fingerprint":
 			o.Fingerprint = v
+		case "--limit":
+			n, e := strconv.Atoi(v)
+			if e != nil || strconv.Itoa(n) != v || n < 1 || n > store.PrincipalMaxPage {
+				return o, store.ErrInvalidInput
+			}
+			o.Limit = n
+		case "--after":
+			id, e := history.ParseUUID(v)
+			if e != nil {
+				return o, store.ErrInvalidInput
+			}
+			o.After = &id
 		case "--format":
 			o.Format = v
 		default:
@@ -67,6 +82,9 @@ func parsePrincipalArgs(args []string) (principalOptions, error) {
 			return o, store.ErrInvalidInput
 		}
 		o.ID = id
+	}
+	if o.Operation != "list" && (seen["--limit"] || seen["--after"]) {
+		return o, store.ErrInvalidInput
 	}
 	switch o.Operation {
 	case "create":
@@ -127,7 +145,7 @@ func principalOutput(o principalOptions, data any, err error) int {
 	case err == nil:
 	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, hostconfig.ErrKeyInput):
 		status, code = "INVALID_INPUT", 2
-	case errors.Is(err, hostconfig.ErrKeyConflict), errors.Is(err, hostconfig.ErrKeyMissing), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, store.ErrUnavailable):
+	case errors.Is(err, hostconfig.ErrKeyConflict), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, store.ErrUnavailable):
 		status, code = "DENIED_OR_UNAVAILABLE", 3
 	case errors.Is(err, history.ErrLimit):
 		status, code = "LIMIT_EXCEEDED", 8
@@ -143,9 +161,16 @@ func principalOutput(o principalOptions, data any, err error) int {
 		switch v := data.(type) {
 		case store.PrincipalRecord:
 			fmt.Fprintf(os.Stdout, "%s %q\n", v.PrincipalID, v.Name)
-		case []store.PrincipalRecord:
-			for _, p := range v {
-				fmt.Fprintf(os.Stdout, "%s %q\n", p.PrincipalID, p.Name)
+		case store.PrincipalPage:
+			for _, p := range v.Principals {
+				if p.LabelOmitted {
+					fmt.Fprintf(os.Stdout, "%s LABEL_OMITTED (%d bytes)\n", p.PrincipalID, p.LabelBytes)
+				} else {
+					fmt.Fprintf(os.Stdout, "%s %q\n", p.PrincipalID, p.Name)
+				}
+			}
+			if v.NextAfter != "" {
+				fmt.Fprintf(os.Stdout, "NEXT_AFTER %s\n", v.NextAfter)
 			}
 		case []hostconfig.PrincipalKey:
 			for _, k := range v {
@@ -212,7 +237,7 @@ func runPrincipalAdmin(args []string) int {
 		v, e := store.BootstrapPrincipal(ctx, conn, o.Name)
 		return principalOutput(o, v, e)
 	case "list":
-		v, e := store.BootstrapListPrincipals(ctx, conn)
+		v, e := store.BootstrapListPrincipals(ctx, conn, o.Limit, o.After)
 		return principalOutput(o, v, e)
 	case "key_add":
 		if err = store.BootstrapPrincipalExists(ctx, conn, o.ID); err != nil {

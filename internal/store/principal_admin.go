@@ -5,19 +5,26 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
-	"github.com/yintaitech/dot/internal/wire"
+)
+
+const (
+	PrincipalNameMaxBytes = 1024
+	PrincipalDefaultPage  = 1000
+	PrincipalMaxPage      = 4096
 )
 
 type PrincipalRecord struct {
-	PrincipalID string `json:"principal_id"`
-	Name        string `json:"display_label"`
+	PrincipalID  string `json:"principal_id"`
+	Name         string `json:"display_label"`
+	LabelOmitted bool   `json:"display_label_omitted,omitempty"`
+	LabelBytes   int32  `json:"display_label_bytes,omitempty"`
 }
 
 // BootstrapPrincipal uses the existing dedicated bootstrap connection.
 // Principal identity is never recycled, deleted, or granted by creation.
 func BootstrapPrincipal(ctx context.Context, conn *pgx.Conn, name string) (PrincipalRecord, error) {
 	var zero PrincipalRecord
-	if !validLabel(name) || len(name) > 1024 {
+	if !validLabel(name) || len(name) > PrincipalNameMaxBytes {
 		return zero, ErrInvalidInput
 	}
 	tx, err := beginAuthority(ctx, conn)
@@ -47,29 +54,60 @@ func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UU
 	}
 	return nil
 }
-func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn) ([]PrincipalRecord, error) {
-	out := []PrincipalRecord{}
-	rows, err := conn.Query(ctx, "SELECT principal_id,display_label FROM dot.principals ORDER BY principal_id LIMIT $1", wire.MaxCatalogRows+1)
+
+// PrincipalPage is a bounded administrative read, not a snapshot spanning
+// multiple requests. next_after is the final emitted UUID, or empty at end.
+type PrincipalPage struct {
+	Principals []PrincipalRecord `json:"principals"`
+	NextAfter  string            `json:"next_after"`
+}
+
+func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *history.UUID) (PrincipalPage, error) {
+	zero := PrincipalPage{}
+	if limit < 1 || limit > PrincipalMaxPage {
+		return zero, ErrInvalidInput
+	}
+	// The creation contract bounds new labels by 1024 bytes. A legacy
+	// operator-inserted oversized label must not block discovery of its ID
+	// or later entries. Indicate omission explicitly, never truncate silently.
+	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label) FROM dot.principals `
+	var rows pgx.Rows
+	var err error
+	if after == nil {
+		rows, err = conn.Query(ctx, fields+"ORDER BY principal_id LIMIT $2", PrincipalNameMaxBytes, limit+1)
+	} else {
+		rows, err = conn.Query(ctx, fields+"WHERE principal_id>$2 ORDER BY principal_id LIMIT $3", PrincipalNameMaxBytes, sqlID(*after), limit+1)
+	}
 	if err != nil {
-		return nil, err
+		return zero, err
 	}
 	defer rows.Close()
+	out := PrincipalPage{Principals: make([]PrincipalRecord, 0, limit)}
 	for rows.Next() {
 		var id pgtype.UUID
-		var name string
-		if err = rows.Scan(&id, &name); err != nil {
-			return nil, err
+		var label pgtype.Text
+		var n int32
+		if err = rows.Scan(&id, &label, &n); err != nil {
+			return zero, err
 		}
-		if !id.Valid || !validLabel(name) {
-			return nil, history.ErrIntegrity
+		if !id.Valid || n < 0 || label.Valid && (n > 0 && !validLabel(label.String) || len(label.String) != int(n) || n > PrincipalNameMaxBytes) || !label.Valid && n <= PrincipalNameMaxBytes {
+			return zero, history.ErrIntegrity
 		}
-		out = append(out, PrincipalRecord{PrincipalID: wireUUID(uuid(id)), Name: name})
-		if len(out) > wire.MaxCatalogRows {
-			return nil, history.ErrLimit
+		if len(out.Principals) == limit {
+			out.NextAfter = out.Principals[len(out.Principals)-1].PrincipalID
+			continue
 		}
+		r := PrincipalRecord{PrincipalID: wireUUID(uuid(id))}
+		if label.Valid {
+			r.Name = label.String
+		} else {
+			r.LabelOmitted = true
+			r.LabelBytes = n
+		}
+		out.Principals = append(out.Principals, r)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return zero, err
 	}
 	return out, nil
 }

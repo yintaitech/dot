@@ -26,6 +26,40 @@ test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repository_grants WHE
 "$dot" admin principal list --format json > /fixture/principal-list.json
 grep -F "$p1" /fixture/principal-list.json
 grep -F "$p2" /fixture/principal-list.json
+# Simulate a successful DB create with an unusable response sink. The
+# caller must reconcile via pages, not replay a new create.
+rc=0
+"$dot" admin principal create --name 'managed lost output' --format json > /dev/full || rc=$?
+test "$rc" = 5
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.principals WHERE display_label='managed lost output'")" = 1
+psql -X -U postgres -Atc 'SELECT principal_id FROM dot.principals ORDER BY principal_id' > /fixture/principal-page-expected
+python3 - <<'PYPAGES'
+import json, subprocess
+seen=[]; cursor=""; lost=0; pages=0
+while True:
+    args=["/opt/dot/bin/dot","admin","principal","list","--limit","2","--format","json"]
+    if cursor: args+=["--after",cursor]
+    page=json.loads(subprocess.check_output(args,text=True))
+    assert page["status"]=="OK"
+    data=page["data"]; rows=data["principals"]; assert len(rows)<=2
+    for r in rows:
+        identity=r["principal_id"]
+        assert not seen or seen[-1]<identity
+        seen.append(identity)
+        lost += r["display_label"]=="managed lost output"
+    pages+=1
+    new=data["next_after"]
+    if not new: break
+    assert len(rows)==2 and new==seen[-1] and new!=cursor
+    cursor=new
+    assert pages<1000
+expected=open("/fixture/principal-page-expected").read().splitlines()
+assert seen==expected and lost==1 and pages>1
+print("PRINCIPAL_PAGINATION_CLI complete",len(seen),pages)
+PYPAGES
+deny 2 "$dot" admin principal list --limit 0 --format json
+deny 2 "$dot" admin principal list --after bad --format json
+
 ssh-keygen -q -t ed25519 -N '' -f /fixture/principal-key-a
 ssh-keygen -q -t ed25519 -N '' -f /fixture/principal-key-b
 fp_a=$(ssh-keygen -lf /fixture/principal-key-a.pub | awk '{print $2}')
@@ -67,6 +101,11 @@ grep -F '"status":"OK"' /fixture/principal-b-read.json
 # key cannot authenticate; second key still works; Repository role unchanged.
 rm /etc/dot/bootstrap.json
 "$dot" admin principal key revoke --principal "$p1" --fingerprint "$fp_a" --format json
+# Idempotent retry with unavailable bootstrap DB must re-establish absence.
+cp /etc/dot/authorized_keys /fixture/principal-revoked-once
+"$dot" admin principal key revoke --principal "$p1" --fingerprint "$fp_a" --format json | tee /fixture/principal-revoked-twice.json
+grep -F '"status":"OK"' /fixture/principal-revoked-twice.json
+cmp /fixture/principal-revoked-once /etc/dot/authorized_keys
 rc=0
 managed a strand list --repository "$repo" --format json > /fixture/principal-a-revoked.json || rc=$?
 test "$rc" != 0

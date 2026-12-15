@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"golang.org/x/sys/unix"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -47,7 +50,7 @@ func TestPrincipalKeyMutation(t *testing.T) {
 	if _, _, e = editAuthorizedKeys(one, "add", p2, k, ""); !errors.Is(e, ErrKeyConflict) {
 		t.Fatal(e)
 	}
-	if _, _, e = editAuthorizedKeys(one, "revoke", p2, PrincipalKey{}, k.Fingerprint); !errors.Is(e, ErrKeyMissing) {
+	if _, _, e = editAuthorizedKeys(one, "revoke", p2, PrincipalKey{}, k.Fingerprint); !errors.Is(e, ErrKeyConflict) {
 		t.Fatal(e)
 	}
 	two, _, e := editAuthorizedKeys(one, "add", p1, k2, "")
@@ -66,5 +69,87 @@ func TestPrincipalKeyMutation(t *testing.T) {
 		if _, _, e = editAuthorizedKeys(bad, "add", p1, k2, ""); !errors.Is(e, ErrConfig) {
 			t.Fatal("unsafe preexisting file accepted", e)
 		}
+	}
+}
+
+func TestPrincipalKeyRevokeDurabilityRecovery(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("disposable root-owned file fixture")
+	}
+	path := t.TempDir()
+	k, e := ParsePrincipalPublicKey(syntheticPublicKey(21))
+	if e != nil {
+		t.Fatal(e)
+	}
+	other, e := ParsePrincipalPublicKey(syntheticPublicKey(22))
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, _, e := editAuthorizedKeys([]byte("# retained comment\n"), "add", p1, k, "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, _, e = editAuthorizedKeys(raw, "add", p2, other, "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	target := filepath.Join(path, authorizedKeysName)
+	if e = os.WriteFile(target, raw, 0644); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Chmod(target, 0644); e != nil {
+		t.Fatal(e)
+	}
+	dir, e := unix.Open(path, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer unix.Close(dir)
+	want, _, e := editAuthorizedKeys(raw, "revoke", p1, PrincipalKey{}, k.Fingerprint)
+	if e != nil {
+		t.Fatal(e)
+	}
+	calls := 0
+	failSync := func(_ int) error {
+		calls++
+		disk, err := os.ReadFile(target)
+		if err != nil || !bytes.Equal(disk, want) {
+			t.Fatal("fault did not occur after actual rename", err)
+		}
+		return unix.EIO
+	}
+	if _, e = managePrincipalKeysWithSync(dir, "revoke", p1, PrincipalKey{}, k.Fingerprint, failSync); !errors.Is(e, ErrKeyUncertain) || calls != 1 {
+		t.Fatal(e, calls)
+	}
+	// A failed durability barrier on an already absent binding is still uncertain.
+	if _, e = managePrincipalKeysWithSync(dir, "revoke", p1, PrincipalKey{}, k.Fingerprint, failSync); !errors.Is(e, ErrKeyUncertain) || calls != 2 {
+		t.Fatal(e, calls)
+	}
+	keys, e := managePrincipalKeysWithSync(dir, "revoke", p1, PrincipalKey{}, k.Fingerprint, func(fd int) error { calls++; return unix.Fsync(fd) })
+	if e != nil || calls != 3 || len(keys) != 1 || keys[0].Principal != p1 || keys[0].Fingerprint != k.Fingerprint {
+		t.Fatal(keys, e, calls)
+	}
+	disk, e := os.ReadFile(target)
+	if e != nil || !bytes.Equal(disk, want) {
+		t.Fatal("recovery changed unrelated bytes", e)
+	}
+	// Reassignment after the first uncertain revoke is not permission to
+	// remove another Principal's active binding on retry.
+	if _, e = managePrincipalKeysAt(dir, "add", p1, k, ""); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = managePrincipalKeysWithSync(dir, "revoke", p1, PrincipalKey{}, k.Fingerprint, failSync); !errors.Is(e, ErrKeyUncertain) {
+		t.Fatal(e)
+	}
+	if _, e = managePrincipalKeysAt(dir, "add", p2, k, ""); e != nil {
+		t.Fatal(e)
+	}
+	reassigned, _ := os.ReadFile(target)
+	if _, e = managePrincipalKeysWithSync(dir, "revoke", p1, PrincipalKey{}, k.Fingerprint, func(int) error { t.Fatal("wrong binding reached fsync"); return nil }); !errors.Is(e, ErrKeyConflict) {
+		t.Fatal(e)
+	}
+	disk, e = os.ReadFile(target)
+	if e != nil || !bytes.Equal(disk, reassigned) {
+		t.Fatal("wrong binding altered file", e)
 	}
 }
