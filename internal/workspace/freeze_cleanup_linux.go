@@ -14,6 +14,17 @@ import (
 )
 
 func verifyFreezeSlot(ctx context.Context, d *RecordDir, s stateRecord, base map[string]store.File) error {
+	pending, err := optionalChild(d.root, "pending")
+	if err != nil {
+		return err
+	}
+	if pending != nil {
+		_, err := pending.List(".", 0)
+		pending.Close()
+		if err != nil {
+			return ErrUnsafe
+		}
+	}
 	for _, name := range []string{"checkout", "update"} {
 		if err := absentUpdatePath(d.root, name); err != nil {
 			return err

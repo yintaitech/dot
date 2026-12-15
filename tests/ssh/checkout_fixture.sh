@@ -189,3 +189,35 @@ if grep -F '"path":"cache/keep"' /fixture/diff.json; then
   exit 1
 fi
 echo 'UPDATE_STATUS_DIFF_CLI_FIXTURE complete'
+
+# Freeze is offline local publication, never an accepting authority send.
+(
+  cd /client-fs/work/local
+  runuser -u dotfixture -- /opt/dot/bin/dot freeze --format json
+) > /fixture/freeze.json
+grep -F '"binding_version":2' /fixture/freeze.json
+grep -F '"candidate_count":"2"' /fixture/freeze.json
+grep -F '"candidate_complete":true' /fixture/freeze.json
+if grep -F '"input_digest"' /fixture/freeze.json; then exit 1; fi
+first_view=$(sed -n 's/.*"candidate_path":"\([^"]*\)".*/\1/p' /fixture/freeze.json)
+first_key=$(sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p' /fixture/freeze.json)
+test -n "$first_view"
+test -n "$first_key"
+printf '\000\377\001' | cmp - "$first_view/binary.dat"
+printf 'later local edit' > /client-fs/work/local/binary.dat
+printf '\000\377\001' | cmp - "$first_view/binary.dat"
+(
+  cd /client-fs/work/local
+  runuser -u dotfixture -- /opt/dot/bin/dot diff --format json
+  runuser -u dotfixture -- /opt/dot/bin/dot status --format json
+) > /fixture/frozen-observe.jsonl
+test -f "$first_view/binary.dat"
+(
+  cd /client-fs/work/local
+  runuser -u dotfixture -- /opt/dot/bin/dot freeze --format jsonl
+) > /fixture/refreeze.jsonl
+grep -F '"type":"complete"' /fixture/refreeze.jsonl
+test ! -e "$first_view"
+if grep -F "$first_key" /fixture/refreeze.jsonl; then exit 1; fi
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 0
+echo 'FREEZE_CLI_FIXTURE complete'

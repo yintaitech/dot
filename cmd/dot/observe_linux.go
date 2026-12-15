@@ -32,7 +32,7 @@ func parseObserveArgs(args []string) (observeOptions, error) {
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if o.Command == "" && (a == "status" || a == "diff") {
+		if o.Command == "" && (a == "status" || a == "diff" || a == "freeze") {
 			o.Command = a
 			continue
 		}

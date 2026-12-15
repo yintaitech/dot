@@ -342,3 +342,23 @@ func ObserveLocalWorkspace(ctx context.Context, path string, implicit bool) (wor
 	// when the original authority is offline or revokes remote access.
 	return workspace.ObserveWorkspace(ctx, c.Registry, c.RegistryID, q.Root)
 }
+
+func FreezeLocalWorkspace(ctx context.Context, path string, implicit bool) (workspace.FreezeResult, error) {
+	var zero workspace.FreezeResult
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return zero, ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
+		return zero, ErrConfig
+	}
+	q, _, found, err := workspace.LocateRegisteredWorkspace(c.Registry, c.RegistryID, path, implicit)
+	if err != nil {
+		return zero, err
+	}
+	if !found {
+		return zero, workspace.ErrUnsafe
+	}
+	return workspace.FreezeWorkspace(ctx, c.Registry, c.RegistryID, q.Root)
+}
