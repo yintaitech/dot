@@ -41,12 +41,11 @@ func (q CatalogRequest) valid() bool {
 	case "verify":
 		return q.RepositoryID != "" && q.StrandID != "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "admin_list":
-		return q.RepositoryID != "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
+		return q.RepositoryID != "" && q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "admin_grant":
-		return q.RepositoryID != "" && q.Name == "" && uuid(q.PrincipalID) &&
-			(q.Role == "admin" || q.StrandID != "" && (q.Role == "read" || q.Role == "write"))
+		return q.RepositoryID != "" && q.StrandID == "" && q.Name == "" && uuid(q.PrincipalID) && (q.Role == "admin" || q.Role == "operator")
 	case "admin_revoke":
-		return q.RepositoryID != "" && q.Name == "" && uuid(q.PrincipalID) && q.Role == ""
+		return q.RepositoryID != "" && q.StrandID == "" && q.Name == "" && uuid(q.PrincipalID) && q.Role == ""
 	}
 	return false
 }
@@ -106,7 +105,7 @@ type CatalogResult struct {
 	Pin     *LogPin         `json:"verified_pin"`
 }
 
-func catalogRole(s string) bool { return s == "read" || s == "write" || s == "admin" }
+func catalogRole(s string) bool { return s == "operator" || s == "admin" }
 
 func (r CatalogResult) valid(q CatalogRequest) bool {
 	if !q.valid() || q != r.Query || r.Strands == nil || r.Grants == nil ||
@@ -127,7 +126,7 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 	if r.Pin != nil {
 		return false
 	}
-	if q.Operation == "strand_create" && (len(r.Strands) != 1 || r.Strands[0].Sequence != "0" || r.Strands[0].Name != q.Name || r.Strands[0].Role != "admin") {
+	if q.Operation == "strand_create" && (len(r.Strands) != 1 || r.Strands[0].Sequence != "0" || r.Strands[0].Name != q.Name) {
 		return false
 	}
 	last := ""
@@ -145,8 +144,7 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 	for _, g := range r.Grants {
 		key := g.PrincipalID + g.Source
 		if !uuid(g.PrincipalID) || !catalogRole(g.Role) || key <= last ||
-			(g.Source != "repository" && g.Source != "strand") ||
-			(g.Source == "repository" && g.Role != "admin") || (q.StrandID == "" && g.Source != "repository") {
+			g.Source != "repository" {
 			return false
 		}
 		last = key

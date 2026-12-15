@@ -171,7 +171,7 @@ if runuser -u dotfixture -- /opt/dot/bin/dot admin repository create --name forb
 fi
 /opt/dot/bin/dot admin repository create --name operator-bootstrap-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/bootstrap.json
 grep -F '"status":"OK"' /fixture/bootstrap.json
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories r JOIN dot.repository_admins a USING(repository_id) WHERE r.name='operator-bootstrap-fixture' AND a.principal_id='00000000-0000-4000-8000-000000000003'")" = 1
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories r JOIN dot.repository_grants a USING(repository_id) WHERE r.name='operator-bootstrap-fixture' AND a.principal_id='00000000-0000-4000-8000-000000000003'")" = 1
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories WHERE name='forbidden-bootstrap'")" = 0
 rm /etc/dot/bootstrap.json
 echo 'BOOTSTRAP_CLI_FIXTURE complete'
@@ -605,37 +605,84 @@ grep -F '"item_count":"0"' /fixture/reader-empty.json
 rc=0
 reader_dot strand list --repository "$catalog_repo" --format json || rc=$?
 test "$rc" = 3
-catalog_dot admin grant --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --role read --format json
+# New Repo Operator sees *all* authorized Strands, including newly created,
+# but cannot edit repository ACLs or inspect an unrelated Repo.
+catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role operator --format json
 reader_dot strand list --repository "$catalog_repo" --format json > /fixture/reader-visible.json
-grep -F '"item_count":"1"' /fixture/reader-visible.json
+grep -F '"item_count":"2"' /fixture/reader-visible.json
 grep -F "$child" /fixture/reader-visible.json
-if grep -F 'sibling' /fixture/reader-visible.json; then exit 1; fi
+grep -F 'sibling' /fixture/reader-visible.json
+grep -F '"effective_role":"operator"' /fixture/reader-visible.json
 reader_dot verify --repository "$catalog_repo" --strand "$child" --format json > /fixture/verify-genesis.json
 grep -F '"sequence":"0"' /fixture/verify-genesis.json
 rc=0
-reader_dot admin list --repository "$catalog_repo" --strand "$child" --format json || rc=$?
+reader_dot admin list --repository "$catalog_repo" --format json || rc=$?
 test "$rc" = 3
-catalog_dot admin grant --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --role admin --format json
-reader_dot admin list --repository "$catalog_repo" --strand "$child" --format jsonl > /fixture/reader-grants.jsonl
-grep -F '"source":"strand"' /fixture/reader-grants.jsonl | grep -F "$catalog_user"
-grep -F '"source":"repository"' /fixture/reader-grants.jsonl
 rc=0
-reader_dot strand create --repository "$catalog_repo" --name 'forbidden' --format json || rc=$?
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role admin --format json || rc=$?
 test "$rc" = 3
+rc=0
+reader_dot admin revoke --repository "$catalog_repo" --principal "$catalog_user" --format json || rc=$?
+test "$rc" = 3
+reader_dot strand create --repository "$catalog_repo" --name 'operator-created' --format json > /fixture/operator-created.json
+grep -F '"effective_role":"operator"' /fixture/operator-created.json
+reader_dot strand list --repository "$catalog_repo" --format json > /fixture/operator-all.json
+grep -F '"item_count":"3"' /fixture/operator-all.json
+# No Strand-level administration, even for the Repository Admin.
+rc=0
+catalog_dot admin grant --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --role admin --format json || rc=$?
+test "$rc" = 2
+rc=0
+reader_dot strand create --repository "$repo_id" --name 'forbidden' --format json || rc=$?
+test "$rc" = 3
+# Sole Admin self downgrade/revoke must produce a definitive denial, not
+# INCOMPLETE after a committed mutation. Test again after delegation.
+catalog_admin=00000000-0000-4000-8000-000000000003
+assert_admin_count() {
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repository_grants WHERE repository_id='$catalog_repo' AND role=3")" = "$1"
+}
+deny_admin_self() {
+  rc=0
+  "$@" --format json > /fixture/admin-self-denial.json || rc=$?
+  test "$rc" = 3
+  grep -F '"status":"DENIED_OR_UNAVAILABLE"' /fixture/admin-self-denial.json
+}
+assert_admin_count 1
+deny_admin_self catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role operator
+deny_admin_self catalog_dot admin revoke --repository "$catalog_repo" --principal "$catalog_admin"
+assert_admin_count 1
 catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role admin --format json
-reader_dot strand list --repository "$catalog_repo" --format json > /fixture/inherited.json
-grep -F '"item_count":"2"' /fixture/inherited.json
-catalog_dot admin revoke --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --format json
-reader_dot admin list --repository "$catalog_repo" --strand "$child" --format json > /fixture/inherited-grants.json
-grep -F "$catalog_user" /fixture/inherited-grants.json
-if grep -F '"source":"strand"' /fixture/inherited-grants.json; then exit 1; fi
+assert_admin_count 2
+deny_admin_self catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role operator
+deny_admin_self catalog_dot admin revoke --repository "$catalog_repo" --principal "$catalog_admin"
+deny_admin_self reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role operator
+deny_admin_self reader_dot admin revoke --repository "$catalog_repo" --principal "$catalog_user"
+assert_admin_count 2
+# Actual administration handover via another Admin, then restore fixture.
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role operator --format json
+assert_admin_count 1
+deny_admin_self catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role admin
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role admin --format json
+reader_dot admin revoke --repository "$catalog_repo" --principal "$catalog_admin" --format json
+assert_admin_count 1
+reader_dot admin grant --repository "$catalog_repo" --principal "$catalog_admin" --role admin --format json
+assert_admin_count 2
+echo 'REPOSITORY_ADMIN_SELF_PROTECTION complete'
+reader_dot admin list --repository "$catalog_repo" --format jsonl > /fixture/reader-grants.jsonl
+grep -F '"source":"repository"' /fixture/reader-grants.jsonl | grep -F "$catalog_user"
+catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role operator --format json
+rc=0
+reader_dot admin list --repository "$catalog_repo" --format json || rc=$?
+test "$rc" = 3
 catalog_dot admin revoke --repository "$catalog_repo" --principal "$catalog_user" --format json
 rc=0
 reader_dot verify --repository "$catalog_repo" --strand "$child" --format json || rc=$?
 test "$rc" = 3
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$catalog_repo'")" = 2
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_grants WHERE repository_id='$catalog_repo' AND principal_id='$catalog_user'")" = 0
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repository_admins WHERE repository_id='$catalog_repo' AND principal_id='$catalog_user'")" = 0
+rc=0
+reader_dot strand list --repository "$catalog_repo" --format json || rc=$?
+test "$rc" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$catalog_repo'")" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repository_grants WHERE repository_id='$catalog_repo' AND principal_id='$catalog_user'")" = 0
 catalog_dot verify --repository "$repo_id" --strand "$strand_id" --format json > /fixture/verify-history.json
 grep -F '"sequence":"7"' /fixture/verify-history.json
 test -z "$(ls -A /client-fs/stage)"

@@ -1,7 +1,7 @@
 # Dot · System Definition
 
-Version: V1.2 — Approved limited recovery-policy amendment
-Status: V1.2 limited recovery amendment approved on 2026-12-14 with SRS V0.10 / HLD V0.4; previous V1.1 retained historically. No implementation authorization.
+Version: V1.3 — Repository authorization amendment candidate
+Status: Owner confirmed repository-level two-role authorization on 2026-12-15. Independent review pending. V1.2 recovery amendment remains historical and all unrelated guarantees are retained.
 
 ## 1. Mission
 
@@ -96,7 +96,7 @@ Dot 应支持内容复用，并能验证资产内容、已接受事务及历史�
 
 远程访问应通过受控协议进入权威端；远程客户端不持有底层数据库凭据，不获得任意命令执行能力。身份绑定、授权、隔离、传输协议和部署方式由架构设计明确。正式提交在唯一权威端完成，本地只准备候选；本地工作、候选选择、正式提交与获取最新状态的具体 CLI 命令及交互方式由 SRS 与后续设计确定，不引入 Git 式本地正式提交后再 Push 的必经流程。
 
-固定历史视图的完整读取以持续有效授权为前提；新版本不改变固定读取，失权安全终止。权限由真实主体及作用域确定。Strand 为最小数据授权边界，仅 Read、Write、Admin 三级向下继承：Read 同时读取当前及历史内容；Write 可提交并查询/解析自己请求；Admin 可管理授权并查询/解析范围内他人请求。Repository 管理仅对应 Repository Admin，Strand Admin 不越界。无独立 History、Commit、Resolve 或结果披露权限配置。单命令固定视图和有界流式输出保留，应用后台分页、游标、跨请求续读延期。Dot 有效授权不等同于应用业务授权。
+固定历史视图的完整读取以持续有效授权为前提；新版本不改变固定读取，失权安全终止。权限由真实主体及作用域确定。Repository 为最小数据授权边界，仅 Repository Operator（经营者）和 Repository Admin（管理员）两角色；Operator 可读取及写入仓库全部现有/未来 Strand、创建 Strand、查询/解析自己请求；Admin 继承 Operator，并管理仓库授权及查询/解析仓库内他人请求。Admin 不得通过远端命令自降级或自撤权；可由另一 Admin 执行管理权移交，可信离线灾难恢复不受此限制。无 Strand 或资产粒度 ACL，默认拒绝，跨仓库不继承。Strand 仍为历史、工作区及原子事务单位。无独立 History、Commit、Resolve 或结果披露权限配置。单命令固定视图和有界流式输出保留，应用后台分页、游标、跨请求续读延期。Dot 有效授权不等同于应用业务授权。
 
 ## 6. Architecture boundary
 

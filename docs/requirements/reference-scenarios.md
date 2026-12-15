@@ -5,7 +5,7 @@ All fixtures are synthetic, deterministic and domain-neutral at the infrastructu
 
 ## S1 · Long-lived application state
 
-Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A trusted application decides domain legitimacy, manages external state and any shared business constraints, and submits candidates. Dot only checks its own access permission, baseline revision and storage integrity. A read-only subject has access only to S-A.
+Initial: repository P, strands S-A and S-B, each with state.json and notes.md. A trusted application decides domain legitimacy, manages external state and any shared business constraints, and submits candidates. Dot only checks its own access permission, baseline revision and storage integrity. A Repository Operator has access to both S-A/S-B; a principal in another Repo has no access to either.
 
 | Step | Operation | Expected authoritative result |
 |---|---|---|
@@ -43,7 +43,7 @@ Initial: repository K, strands manuals and datasets; 200 text/structured/binary 
 | Step | Operation | Expected authoritative result |
 |---|---|---|
 | S3.1 | create text, structured content and binary file in same transaction | exact versions accepted atomically |
-| S3.2 | stream a fixed R1 via CLI; concurrent commit creates R2 | with continuing Read (including Write/Admin), complete fixed R1 without duplicate or missing entries despite R2; actual loss of Read terminates, no switch or false complete |
+| S3.2 | stream a fixed R1 via CLI; concurrent commit creates R2 | with continuing Repository Operator/Admin, complete fixed R1 without duplicate or missing entries despite R2; actual grant revocation terminates, no switch or false complete |
 | S3.3 | download old binary, compare R1/R2 | exact bytes; truthful added/modified/deleted diff; unsupported content-level diff identified |
 | S3.4 | update one asset, incremental get/commit | unchanged content not unnecessarily retransmitted; full logical state matches oracle |
 | S3.5 | revoke access during checkout/show/log/diff stream; attempt cross-Strand reference | revalidate at start and each bounded batch against fresh authority; stop new unauthorized batch admission, record already delivered/in-flight bytes, no false complete |
@@ -63,13 +63,13 @@ Review all three scenarios using the same core contract. The application can cha
 ## Second-round targeted negative oracles
 
 - F1 (H06/W01/W04/T02): from fixed R1 with A/B/D, edit A, delete B, add C, preserve D; freeze and inspect actual whole-workspace diff including baseline, complete manifest, old identity/version and exact candidate bytes or binding. Preview creates no accepted history. The accepted change set must exactly match the reviewed frozen input. Test candidate content, path, metadata/evidence changed after review; old binding rejects changed input, fresh review can submit. Test stale baseline and revoked authorization, incomplete checkout, cross-Strand access and failed scan: no unreviewed acceptance or disclosure, no inferred deletion without a trusted complete workspace. New asset has no accepted version before commit. No remote prepare transaction needed.
-- F2 (T08/A01/A03): delayed K owned by A; Read and unrelated Write B cannot query or resolve A's key, denied attempts have no effect; A's Write result is read-only. A or scoped Admin can resolve in a race with K, with either original acceptance or irreversible non-acceptance; accepted result cannot be undone. Downgrade before effective resolution, wrong scope and spoofed principal have no terminal effect. Query remains read-only even for Admin.
+- F2 (T08/A01/A03): delayed K owned by A; Ungranted principals and unrelated Operator B cannot query or resolve A's key, denied attempts have no effect; A's Operator result is read-only. A or scoped Admin can resolve in a race with K, with either original acceptance or irreversible non-acceptance; accepted result cannot be undone. Downgrade before effective resolution, wrong scope and spoofed principal have no terminal effect. Query remains read-only even for Admin.
 
 These are unexecuted contract oracles for targeted re-review, not engineering results.
 
 ## HLD V0.2 targeted oracles (candidate)
 
-- R1: persist K and immutable candidate before any send; kill CLI before send, during send, after remote acceptance and before local finalize; restart detects pending. Read/status/history permitted, update/new commit blocked for this workspace only. Missing result remains unknown; current owner Write or scoped Admin may resolve to a terminal barrier for a never-arrived key, without candidate input binding. Local recovery clears pending only after durable reconciliation of the verified full key and terminal result; ACCEPTED additionally requires exact input association. Independent workspaces can submit; stale baseline still conflicts. Denied resolution/result, identity mismatch or unknown cannot clear pending. Preserve candidate on non-acceptance.
+- R1: persist K and immutable candidate before any send; kill CLI before send, during send, after remote acceptance and before local finalize; restart detects pending. Read/status/history permitted, update/new commit blocked for this workspace only. Missing result remains unknown; current owner Operator or Repository Admin may resolve to a terminal barrier for a never-arrived key, without candidate input binding. Local recovery clears pending only after durable reconciliation of the verified full key and terminal result; ACCEPTED additionally requires exact input association. Independent workspaces can submit; stale baseline still conflicts. Denied resolution/result, identity mismatch or unknown cannot clear pending. Preserve candidate on non-acceptance.
 - R2: dirty update refuses; clean update pins target and transfers changed/missing bytes; inject interruption at staging/publication/metadata boundaries, recover verified old or new complete state or block with explicit recovery required. Accepted K produces R2; live files edited after freeze and another writer advances R3; local finalize sets exact R2 manifest without overwriting later edits, even when response/local publication fails. No duplicate acceptance, no auto merge/stash. Incomplete checkout or ambiguous scan cannot infer deletion.
 - R3: for checkout/show/log/diff, revoke Read between batches; concurrent advance of head does not affect pinned R1; no new batch authorized after effective revoke, already admitted/in-flight bytes recorded. No complete success marker on interrupted/denied stream; checkout does not publish partial workspace. Continuing Read (including inherited Read) allows fixed R1 to finish. Verify 64 KiB maximum encoded payload batch and no preauthorized unbounded queue; no pagination/cursor requirement.
 
@@ -81,22 +81,22 @@ W01/H06/W04: start complete base with tracked A, B and .dotignore (or add the op
 
 ## Fourth-round targeted oracles (HLD V0.3)
 
-All cases use two users A/B with distinct server-bound Principal IDs, two Strands and a separate Repository. Roles inherit Admin > Write > Read; no independent History/Resolve grant. Request key is Repository + Strand + Principal + Request ID.
+All cases use two users A/B with distinct server-bound Principal IDs, two Strands and a separate Repository. Repository Admin includes Operator; no Strand ACL or independent History/Resolve grant. Request key is Repository + Strand + Principal + Request ID.
 
 | Case | Action | Expected result |
 |---|---|---|
-| P01 | Read checkout and read current/historical versions including deleted content | Exact authorized content |
-| P02 | Read commit, result or resolve | Denied without terminal mutation or disclosure |
-| P03 | Write A commit, query/resolve own key | Authorized; result read-only, resolve can establish terminal |
-| P04 | Write B attempts A's result/resolve, including same Request ID | Denied for A's key; B's own key unaffected |
-| P05 | Scoped Admin explicitly targets A after A is downgraded/revoked | Authorized query/resolve; accepted R2 can be recovered even after R3; no new acceptance |
+| P01 | Operator checkout and read current/historical versions including deleted content | Exact authorized content across all Repo Strands |
+| P02 | Revoked Operator commit, result or resolve | Denied without terminal mutation or disclosure |
+| P03 | Operator A commit, query/resolve own key | Authorized; result read-only, resolve can establish terminal |
+| P04 | Operator B attempts A's result/resolve, including same Request ID | Denied for A's key; B's own key unaffected |
+| P05 | Repository Admin explicitly targets A after A is revoked | Authorized query/resolve; accepted R2 can be recovered even after R3; no new acceptance |
 | P06 | Pin R1 with Read, concurrent R2 | Continue exact R1 under continuing Read |
 | P07 | Revoke Read during checkout/show/log/diff | Stop new batch admission at effective boundary, no complete marker; record admitted/in-flight bytes |
 | P08 | A and B use same Request ID under own principals | Separate terminal records; resolving A never bars B |
-| P09 | Downgrade Write to Read before effective commit/resolve or result disclosure | Denied; ordinary authorized history remains readable |
-| P10 | Cross-Strand request/asset access; Strand Admin attempts Repository or sibling management | Denied without existence disclosure; Repository Admin only within corresponding Repository |
+| P09 | Revoke Repository Operator before effective commit/resolve or result disclosure | Denied; no new remote read admission, locally downloaded bytes retained |
+| P10 | Repository-level Operator/Admin coverage of sibling/new Strand; other Repository denied; original key bound to exact Strand | Same Repo access as authorized, no cross-Repo disclosure, wrong Strand key never silently substituted |
 
-F3-01: crash after durable full pending key but before any accepting send. Query absent returns UNKNOWN; owner Write or scoped Admin resolve creates a durable unbound NOT_ACCEPTED barrier for exactly that key. Verify no fabricated candidate binding, no history advance, delayed original commit never accepts (including restart/verified restore); preserve old base/candidate, clear pending only on trusted matching terminal key. Existing bound terminal result retains binding, mismatch keeps pending. If accepted first, exact original input and revision required; race yields one terminal outcome. A different SSH identity cannot reinterpret pending; no authorized result or recovery evidence leaves pending. No prepare/registration needed. F3-02 design disposition: Write includes historical Read; scope Admin handles revoked writer; no independent history role.
+F3-01: crash after durable full pending key but before any accepting send. Query absent returns UNKNOWN; owner Operator or Repository Admin resolve creates a durable unbound NOT_ACCEPTED barrier for exactly that key. Verify no fabricated candidate binding, no history advance, delayed original commit never accepts (including restart/verified restore); preserve old base/candidate, clear pending only on trusted matching terminal key. Existing bound terminal result retains binding, mismatch keeps pending. If accepted first, exact original input and revision required; race yields one terminal outcome. A different SSH identity cannot reinterpret pending; no authorized result or recovery evidence leaves pending. No prepare/registration needed. F3-02 design disposition: Write includes historical Read; scope Admin handles revoked writer; no independent history role.
 
 Ignore expansion (P2): baseline .dotignore excludes an existing untracked T; remove/relax matching rule or delete rule file. status/diff and commit pre-send diagnostics name newly included paths and expose them machine-readably, include T in full effective candidate, and bind exact rule bytes; no extra mandatory prompt, add or selective commit. Compare still-ignored paths, tracked files matching new rule and a post-freeze change. Warn before sending even without prior diff; failure to verify rules/scan is not a valid candidate. All are unexecuted design oracles.
 

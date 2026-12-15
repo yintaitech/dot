@@ -18,8 +18,7 @@ func (r Reader) VerifyAuthorityOffline(ctx context.Context) error {
 		// orphan row can escape merely because its parent is absent.
 		checks := []struct{ name, query string }{
 			{"orphan strand", `SELECT EXISTS(SELECT 1 FROM dot.strands s WHERE NOT EXISTS(SELECT 1 FROM dot.repositories p WHERE p.repository_id=s.repository_id))`},
-			{"repository admin relation", `SELECT EXISTS(SELECT 1 FROM dot.repository_admins a WHERE NOT EXISTS(SELECT 1 FROM dot.repositories p WHERE p.repository_id=a.repository_id) OR NOT EXISTS(SELECT 1 FROM dot.principals p WHERE p.principal_id=a.principal_id))`},
-			{"strand grant relation", `SELECT EXISTS(SELECT 1 FROM dot.strand_grants g WHERE g.role NOT IN(1,2,3) OR NOT EXISTS(SELECT 1 FROM dot.strands s WHERE (s.repository_id,s.strand_id)=(g.repository_id,g.strand_id)) OR NOT EXISTS(SELECT 1 FROM dot.principals p WHERE p.principal_id=g.principal_id))`},
+			{"repository grant relation", `SELECT EXISTS(SELECT 1 FROM dot.repository_grants g WHERE g.role NOT IN(2,3) OR NOT EXISTS(SELECT 1 FROM dot.repositories r WHERE r.repository_id=g.repository_id) OR NOT EXISTS(SELECT 1 FROM dot.principals p WHERE p.principal_id=g.principal_id))`},
 			{"repository lock guard", `SELECT EXISTS(SELECT 1 FROM dot.repositories WHERE lock_guard IS DISTINCT FROM TRUE)`},
 		}
 		for _, table := range []string{"revisions", "assets", "asset_versions", "contents", "request_results"} {

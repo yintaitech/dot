@@ -287,7 +287,7 @@ func (a Authority) Commit(ctx context.Context, s history.Scope, descriptor, meta
 		return Outcome{}, e
 	}
 	var out Outcome
-	e = a.locked(ctx, s, true, Write, func(tx pgx.Tx, _ Role) error {
+	e = a.locked(ctx, s, true, Operator, func(tx pgx.Tx, _ Role) error {
 		var e error
 		out, e = acceptLocked(ctx, tx, in, supplied)
 		return e

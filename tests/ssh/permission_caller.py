@@ -40,9 +40,13 @@ def call(profile, *args, cwd=None, raw=False, fail=False, code=None):
     return p.stdout if raw else json.loads(p.stdout)
 
 
-def grant(repo, strand, principal, role):
-    call("fixture", "admin", "grant", "--repository", repo, "--strand", strand,
+def grant(repo, principal, role):
+    call("fixture", "admin", "grant", "--repository", repo,
          "--principal", principal, "--role", role)
+
+
+def revoke_repo(repo, principal):
+    call("fixture", "admin", "revoke", "--repository", repo, "--principal", principal)
 
 
 def scope(repo, strand):
@@ -114,12 +118,12 @@ assert repo
 call("fixture", "strand", "create", "--repository", repo, "--name", "permission-matrix")
 strand = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{repo}' AND name='permission-matrix'")
 assert strand
-grant(HIST_REPO, HIST_STRAND, A, "read")
-grant(repo, strand, A, "read")
-grant(repo, strand, B, "write")
+grant(HIST_REPO, A, "operator")
+grant(repo, A, "operator")
+grant(repo, B, "operator")
 binding = json.loads(Path("/fixture/freeze.json").read_text())["data"]["authority_binding"]
 
-# P01: read-only key, old bytes from a subsequently deleted identity, exact head.
+# P01: Operator key, old bytes from a subsequently deleted identity, exact head.
 r2 = "00000000-0000-4000-8000-000000000014"
 old = checkout(A_PROFILE, HIST_REPO, HIST_STRAND, "permission-p01-r2", r2)
 current = checkout(A_PROFILE, HIST_REPO, HIST_STRAND, "permission-p01-head")
@@ -135,8 +139,9 @@ explicit = call(A_PROFILE, "diff", *scope(HIST_REPO, HIST_STRAND), "--from", r2,
 assert inferred == explicit and inferred["status"] == "OK"
 marker("P01")
 
-# P02: Read cannot acquire a durable commit or detached recovery outcome.
+# P02: Revoked Operator cannot acquire a durable commit or detached recovery outcome.
 readroot = checkout(A_PROFILE, repo, strand, "permission-read")
+revoke_repo(repo, A)
 put(readroot, b"denied read\n")
 before = rows(repo, strand)
 no_terminal(call(None, "commit", "-m", "read denied", cwd=readroot, fail=True))
@@ -151,8 +156,8 @@ for op in ("result", "resolve"):
     no_terminal(denied)
 marker("P02")
 
-# P03: Write can commit and recover only own request. Result does not write.
-grant(repo, strand, A, "write")
+# P03: Operator can commit and recover only own request. Result does not write.
+grant(repo, A, "operator")
 root = checkout(A_PROFILE, repo, strand, "permission-writer-a")
 put(root, b"one\n")
 one = commit(root, "permission R1")
@@ -198,40 +203,41 @@ marker("P08")
 put(root, b"three\n")
 three = commit(root, "permission R3")
 assert three["accepted"]["sequence"] == "3"
-grant(repo, strand, A, "read")
+revoke_repo(repo, A)
 before = rows(repo, strand)
-# P09: effective downgrade before a fresh accepting request or recovery.
+# P09: effective repository revocation before accepting request or recovery.
 put(root, b"denied after downgrade\n")
 no_terminal(call(None, "commit", "-m", "downgraded", cwd=root, fail=True))
 for op, key in (("result", akey), ("resolve", str(uuid.uuid4()))):
     no_terminal(recover(A_PROFILE, op, repo, strand, A, key, fail=True))
-assert call(A_PROFILE, "show", *scope(repo, strand), "--revision",
-            two["accepted"]["revision_id"], "--path", "permission.txt",
-            "--output", "-", raw=True) == b"two\n"
+denied = call(A_PROFILE, "show", *scope(repo, strand), "--revision",
+              two["accepted"]["revision_id"], "--path", "permission.txt", fail=True)
+assert denied.get("data") is None, denied
 assert rows(repo, strand) == before and head(repo, strand) == "3"
 marker("P09")
 
-# P05: scoped Admin can recover exact R2 after R3 and writer downgrade.
-# B has only strand Admin here, not repository Admin.
-grant(repo, strand, B, "admin")
+# P05: Repository Admin can recover exact R2 after R3 and Operator revocation.
+grant(repo, B, "admin")
 for op in ("result", "resolve"):
     assert recover(B_PROFILE, op, repo, strand, A, akey)["accepted"] == two["accepted"]
 assert rows(repo, strand) == before and head(repo, strand) == "3"
 marker("P05")
 
-# P10: the same Admin cannot cross to sibling or unrelated repository.
+# P10: Repository Admin covers every sibling but not another Repository.
+# Exact original results still bind the Strand; no cross-Strand substitution.
 sibling = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{repo}' AND name='sibling'")
 assert sibling
-for target_repo, target_strand in ((repo, sibling), (HIST_REPO, HIST_STRAND)):
-    for op in ("result", "resolve"):
-        no_terminal(recover(B_PROFILE, op, target_repo, target_strand, A, akey, fail=True))
-    denied = call(B_PROFILE, "show", *scope(target_repo, target_strand), "--asset",
-                  "00000000-0000-4000-8000-000000000008", fail=True)
-    assert denied.get("data") is None and denied.get("item_count") is None, denied
-    denied = call(B_PROFILE, "admin", "list", *scope(target_repo, target_strand), fail=True)
-    assert denied.get("data") is None, denied
-call(B_PROFILE, "strand", "create", "--repository", repo, "--name", "permission-forbidden", fail=True)
-assert sql(f"SELECT count(*) FROM dot.strands WHERE repository_id='{repo}' AND name='permission-forbidden'") == "0"
+assert recover(B_PROFILE, "result", repo, sibling, A, akey, code=5)["authority_outcome"] == "UNKNOWN"
+assert call(B_PROFILE, "verify", *scope(repo, sibling))["status"] == "OK"
+for op in ("result", "resolve"):
+    no_terminal(recover(B_PROFILE, op, HIST_REPO, HIST_STRAND, A, akey, fail=True))
+denied = call(B_PROFILE, "show", *scope(HIST_REPO, HIST_STRAND), "--asset",
+              "00000000-0000-4000-8000-000000000008", fail=True)
+assert denied.get("data") is None and denied.get("item_count") is None, denied
+denied = call(B_PROFILE, "admin", "list", "--repository", HIST_REPO, fail=True)
+assert denied.get("data") is None, denied
+call(B_PROFILE, "strand", "create", "--repository", HIST_REPO, "--name", "permission-forbidden", fail=True)
+assert sql(f"SELECT count(*) FROM dot.strands WHERE repository_id='{HIST_REPO}' AND name='permission-forbidden'") == "0"
 assert rows(repo, strand) == before and head(repo, strand) == "3"
 marker("P10")
 
@@ -247,8 +253,8 @@ from contextlib import contextmanager
 call("fixture", "strand", "create", "--repository", repo, "--name", "permission-concurrent")
 concurrent = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{repo}' AND name='permission-concurrent'")
 assert concurrent
-grant(repo, concurrent, A, "read")
-grant(repo, concurrent, B, "write")
+grant(repo, A, "operator")
+grant(repo, B, "operator")
 writer = checkout(B_PROFILE, repo, concurrent, "permission-concurrent-writer")
 put(writer, b"pinned R1\n")
 first = commit(writer, "concurrent R1")["accepted"]
@@ -405,16 +411,16 @@ marker("P06")
 for want_content in (True, False):
     with pinned_session() as (proc, manifest):
         digest = parse_one_manifest(manifest, second["revision_id"], 2, b"new R2\n")
-        call("fixture", "admin", "revoke", *scope(repo, concurrent), "--principal", A)
-        assert sql(f"SELECT count(*) FROM dot.strand_grants WHERE repository_id='{repo}' "
-                   f"AND strand_id='{concurrent}' AND principal_id='{A}'") == "0"
+        revoke_repo(repo, A)
+        assert sql(f"SELECT count(*) FROM dot.repository_grants WHERE repository_id='{repo}' "
+                   f"AND principal_id='{A}'") == "0"
         send(proc, needed([digest] if want_content else []))
         proc.stdin.close()
         assert read_frame(proc, allow_eof=True) is None, "post-revoke frame disclosed"
         assert proc.wait(timeout=10) != 0
         print("P07_SNAPSHOT_BOUNDARY admitted_manifest_bytes=" + str(len(manifest))
               + " post_revoke_payload_bytes=0 end=absent request_content=" + str(want_content), flush=True)
-    grant(repo, concurrent, A, "read")
+    grant(repo, A, "operator")
     assert call(A_PROFILE, "show", *scope(repo, concurrent), "--revision",
                 second["revision_id"], "--path", "permission.txt", "--output", "-", raw=True) == b"new R2\n"
 print("PERMISSION_P07_SNAPSHOT complete", flush=True)
@@ -549,9 +555,9 @@ def read_gate_case(op, query, expected, cut, revoke):
             assert prefix == expected[:cut] and all(kind != 5 for kind, _ in prefix)
             at_gate(directory)
             if revoke:
-                call("fixture", "admin", "revoke", *scope(repo, concurrent), "--principal", A)
-                assert sql(f"SELECT count(*) FROM dot.strand_grants WHERE repository_id='{repo}' "
-                           f"AND strand_id='{concurrent}' AND principal_id='{A}'") == "0"
+                revoke_repo(repo, A)
+                assert sql(f"SELECT count(*) FROM dot.repository_grants WHERE repository_id='{repo}' "
+                           f"AND principal_id='{A}'") == "0"
             (directory / "release").touch(exist_ok=False)
             remaining = all_frames(proc)
             rc = proc.wait(timeout=10)
@@ -566,7 +572,7 @@ def read_gate_case(op, query, expected, cut, revoke):
     finally:
         keys.write_bytes(original_keys)
         if revoke:
-            grant(repo, concurrent, A, "read")
+            grant(repo, A, "operator")
         for name in ("ready", "release"):
             (directory / name).unlink(missing_ok=True)
         directory.rmdir()

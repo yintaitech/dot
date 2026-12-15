@@ -67,7 +67,7 @@ func TestPostgresLogWire(t *testing.T) {
 	}
 	a := Authority{Conn: c1, Actor: Actor{Principal: fixtureID(3)}}
 	u := Authority{Conn: c2, Actor: Actor{Principal: user}}
-	defer a.SetStrandGrant(ctx, s, user, NoRole)
+	defer a.SetRepositoryGrant(ctx, s.Repository, user, NoRole)
 	trusted := wire.Identity{PrincipalID: wireUUID(user), AuthorityID: wireUUID(fixtureID(90)), ActivationID: wireUUID(fixtureID(91))}
 	q := wire.LogRequest{AuthorityID: trusted.AuthorityID, ActivationID: trusted.ActivationID, RepositoryID: wireUUID(s.Repository), StrandID: wireUUID(s.Strand), RevisionID: wireUUID(fixtureID(60)), Limit: 2}
 	request := func(q wire.LogRequest) *bytes.Buffer {
@@ -85,7 +85,7 @@ func TestPostgresLogWire(t *testing.T) {
 	}
 	grant := func() {
 		t.Helper()
-		if err := a.SetStrandGrant(ctx, s, user, Read); err != nil {
+		if err := a.SetRepositoryGrant(ctx, s.Repository, user, Operator); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -124,7 +124,7 @@ func TestPostgresLogWire(t *testing.T) {
 	// stream_begin, BYTES, or stream_end using a different actual PG session.
 	for _, cut := range []int{2, 4, 6} {
 		grant()
-		w := &logCutWriter{cut: cut, revoke: func() error { return a.SetStrandGrant(ctx, s, user, NoRole) }}
+		w := &logCutWriter{cut: cut, revoke: func() error { return a.SetRepositoryGrant(ctx, s.Repository, user, NoRole) }}
 		if err = u.ServeLog(ctx, request(q), w, trusted, dir); !errors.Is(err, ErrUnavailable) || w.writes != cut {
 			t.Fatalf("cut %d: %v writes=%d", cut, err, w.writes)
 		}
@@ -213,7 +213,7 @@ func TestPostgresLogWire(t *testing.T) {
 			}
 			prefix := full[:len(full)-reader.Len()]
 			grant()
-			w := &logCutWriter{cut: frameCount * 2, revoke: func() error { return a.SetStrandGrant(ctx, s, user, NoRole) }}
+			w := &logCutWriter{cut: frameCount * 2, revoke: func() error { return a.SetRepositoryGrant(ctx, s.Repository, user, NoRole) }}
 			err = u.ServeDetail(ctx, makeRequest(), w, trusted)
 			if !errors.Is(err, ErrUnavailable) || w.writes != frameCount*2 || !bytes.Equal(w.Bytes(), prefix) {
 				t.Fatalf("%s cut=%d writes=%d error=%v", detail.Operation, frameCount, w.writes, err)

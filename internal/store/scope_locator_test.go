@@ -46,7 +46,7 @@ func TestPostgresScopeLocator(t *testing.T) {
 	if _, err := a.ResolveScope(ctx, "locator fixture", "exact label"); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("case-folded label", err)
 	}
-	s2, _, err := a.CreateStrand(ctx, repo, "Exact label")
+	_, _, err = a.CreateStrand(ctx, repo, "Exact label")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,26 +57,36 @@ func TestPostgresScopeLocator(t *testing.T) {
 	if _, err := admin.Exec(ctx, "INSERT INTO dot.principals VALUES($1,'locator user') ON CONFLICT DO NOTHING", sqlID(user)); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetStrandGrant(ctx, s, user, Read); err != nil {
-		t.Fatal(err)
+	// Separate Repository with the same exact names stays hidden unless
+	// authorized. All duplicate Strands in an authorized repo are visible.
+	other, e := BootstrapRepository(ctx, bootstrap, "locator fixture", owner.Principal)
+	if e != nil {
+		t.Fatal(e)
+	}
+	otherStrand, _, e := a.CreateStrand(ctx, other, "Exact label")
+	if e != nil {
+		t.Fatal(e)
 	}
 	u := Authority{Conn: conn, Actor: Actor{Principal: user}}
-	if got, err := u.ResolveScope(ctx, "locator fixture", "Exact label"); err != nil || got != s {
-		t.Fatal("hidden duplicate altered authorized lookup", got, err)
+	if e = a.SetRepositoryGrant(ctx, other, user, Operator); e != nil {
+		t.Fatal(e)
 	}
-	if err := a.SetStrandGrant(ctx, s2, user, Read); err != nil {
-		t.Fatal(err)
+	if got, e := u.ResolveScope(ctx, "locator fixture", "Exact label"); e != nil || got != otherStrand {
+		t.Fatal(got, e)
 	}
-	if err := u.admitResolvedScope(ctx, s, "locator fixture", "Exact label"); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("stale unique resolution admitted", err)
+	if e = a.SetRepositoryGrant(ctx, repo, user, Operator); e != nil {
+		t.Fatal(e)
 	}
-	if err := a.SetStrandGrant(ctx, s2, user, NoRole); err != nil {
-		t.Fatal(err)
+	if e = u.admitResolvedScope(ctx, otherStrand, "locator fixture", "Exact label"); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("stale unique resolution admitted", e)
 	}
-	if err := a.SetStrandGrant(ctx, s, user, NoRole); err != nil {
-		t.Fatal(err)
+	if e = a.SetRepositoryGrant(ctx, repo, user, NoRole); e != nil {
+		t.Fatal(e)
 	}
-	if _, err := u.ResolveScope(ctx, "locator fixture", "Exact label"); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("revoked scope disclosed", err)
+	if e = a.SetRepositoryGrant(ctx, other, user, NoRole); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = u.ResolveScope(ctx, "locator fixture", "Exact label"); !errors.Is(e, ErrUnavailable) {
+		t.Fatal(e)
 	}
 }

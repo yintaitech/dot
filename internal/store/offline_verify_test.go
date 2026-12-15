@@ -85,18 +85,18 @@ func TestPostgresOfflineIntegrity(t *testing.T) {
 	})
 	t.Run("orphan grant principal", func(t *testing.T) {
 		ghost := fixtureID(175)
-		inject(t, "INSERT INTO dot.strand_grants VALUES($1,$2,$3,2)", append(scopeArgs(s), sqlID(ghost))...)
+		inject(t, "INSERT INTO dot.repository_grants VALUES($1,$2,2)", sqlID(s.Repository), sqlID(ghost))
 		t.Cleanup(func() {
-			exec(t, "DELETE FROM dot.strand_grants WHERE repository_id=$1 AND strand_id=$2 AND principal_id=$3", append(scopeArgs(s), sqlID(ghost))...)
+			exec(t, "DELETE FROM dot.repository_grants WHERE repository_id=$1 AND principal_id=$2", sqlID(s.Repository), sqlID(ghost))
 			healthy(t)
 		})
 		fail(t)
 	})
 	t.Run("orphan repository admin", func(t *testing.T) {
 		ghost := fixtureID(176)
-		inject(t, "INSERT INTO dot.repository_admins VALUES($1,$2)", sqlID(s.Repository), sqlID(ghost))
+		inject(t, "INSERT INTO dot.repository_grants VALUES($1,$2,3)", sqlID(s.Repository), sqlID(ghost))
 		t.Cleanup(func() {
-			exec(t, "DELETE FROM dot.repository_admins WHERE repository_id=$1 AND principal_id=$2", sqlID(s.Repository), sqlID(ghost))
+			exec(t, "DELETE FROM dot.repository_grants WHERE repository_id=$1 AND principal_id=$2", sqlID(s.Repository), sqlID(ghost))
 			healthy(t)
 		})
 		fail(t)

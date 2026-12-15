@@ -113,7 +113,7 @@ print(f"UPDATE dot.strands SET head_seq=7 WHERE repository_id={u(1)} AND strand_
 # the same logical path and bytes but independent IDs and content rows.
 print("SET ROLE dot_bootstrap; BEGIN;")
 print(f"INSERT INTO dot.repositories(repository_id,name) VALUES ({u(80)},'second repo');")
-print(f"INSERT INTO dot.repository_admins VALUES ({u(80)},{u(3)}); COMMIT; RESET ROLE;")
+print(f"INSERT INTO dot.repository_grants VALUES ({u(80)},{u(3)},3); COMMIT; RESET ROLE;")
 for repo, strand, genesis, rev, tx, req, aid, vid in [(1,81,82,83,84,85,86,87),(80,88,89,90,91,92,93,94)]:
     pfx = u(repo) + "," + u(strand)
     sc = uid(repo) + uid(strand)

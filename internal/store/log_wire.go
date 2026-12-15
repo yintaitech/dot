@@ -22,7 +22,7 @@ import (
 func (a Authority) pinLog(ctx context.Context, s history.Scope, explicit *history.UUID) (Pin, bool, error) {
 	var p Pin
 	var missing bool
-	err := a.locked(ctx, s, false, Read, func(tx pgx.Tx, _ Role) error {
+	err := a.locked(ctx, s, false, Operator, func(tx pgx.Tx, _ Role) error {
 		var err error
 		p, err = head(ctx, tx, s)
 		if err != nil || explicit == nil {

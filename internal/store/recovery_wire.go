@@ -61,7 +61,7 @@ func (a Authority) sendOutcome(ctx context.Context, output io.Writer, q wire.Rec
 		e.Input = &v
 	}
 	if out.BaseSequence != nil {
-		err = a.locked(ctx, scope, false, Write, func(tx pgx.Tx, role Role) error {
+		err = a.locked(ctx, scope, false, Operator, func(tx pgx.Tx, role Role) error {
 			if err := checkOwner(ctx, tx, a, role, owner); err != nil {
 				return err
 			}
