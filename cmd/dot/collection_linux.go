@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
+	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
 	"github.com/yintaitech/dot/internal/workspace"
@@ -98,6 +100,14 @@ func parseCloneArgs(args []string) (cloneOptions, error) {
 }
 func writeCollectionResult(w io.Writer, command, format string, r workspace.CollectionResult, err error) int {
 	status, code := checkoutStatus(err)
+	switch {
+	case errors.Is(err, wire.ErrLogDenied), errors.Is(err, sshtransport.ErrAuthority):
+		status, code = "DENIED_OR_UNAVAILABLE", 3
+	case errors.Is(err, wire.ErrLogIntegrity), errors.Is(err, wire.ErrProtocol):
+		status, code = "INTEGRITY_ERROR", 6
+	case errors.Is(err, wire.ErrLogLimit):
+		status, code = "LIMIT_EXCEEDED", 8
+	}
 	if r.State == "" {
 		r.State = "INCOMPLETE"
 	}

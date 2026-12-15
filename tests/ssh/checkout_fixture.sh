@@ -699,7 +699,7 @@ collection_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.reposi
 test -n "$collection_repo"
 collection_root=/client-fs/work/collection
 empty_root=/client-fs/work/empty-collection
-catalog_dot clone "fixture:$collection_name" "$empty_root" --format json | tee /fixture/collection-empty.json
+runuser -u dotfixture -- /opt/dot/bin/dot clone "fixture:$collection_name" "$empty_root" --format json | tee /fixture/collection-empty.json
 grep -F '"local_state":"READY"' /fixture/collection-empty.json
 test -z "$(ls -A "$empty_root")"
 catalog_dot strand create --repository "$collection_repo" --name 'equal-name' --format json > /fixture/collection-a.json
@@ -716,10 +716,11 @@ chown "$uid:$gid" /client-fs/work/collection-source-{a,b}/customer.txt
 catalog_dot commit --workspace /client-fs/work/collection-source-a -m 'initial A' --format json
 catalog_dot commit --workspace /client-fs/work/collection-source-b -m 'initial B' --format json
 rc=0
-reader_dot clone "catalog-reader:$collection_name" "$collection_root" --format json > /fixture/collection-denied.json || rc=$?
+runuser -u dotfixture -- /opt/dot/bin/dot clone "catalog-reader:$collection_name" "$collection_root" --format json > /fixture/collection-denied.json || rc=$?
+cat /fixture/collection-denied.json
 test "$rc" = 3;test ! -e "$collection_root"
 catalog_dot admin grant --repository "$collection_repo" --principal "$catalog_user" --role operator --format json
-reader_dot clone "catalog-reader:$collection_name" "$collection_root" --format json | tee /fixture/collection-clone.json
+runuser -u dotfixture -- /opt/dot/bin/dot clone "catalog-reader:$collection_name" "$collection_root" --format json | tee /fixture/collection-clone.json
 grep -F '"local_state":"READY"' /fixture/collection-clone.json
 grep -F '"updated":2' /fixture/collection-clone.json
 cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt
@@ -727,7 +728,7 @@ cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/custo
 collection_dot() { (cd "$collection_root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@"); }
 collection_dot status --format json > /fixture/collection-status.json
 grep -F '"local_state":"READY"' /fixture/collection-status.json
-collection_dot update --format json > /fixture/collection-unchanged.json
+collection_dot update --format json | tee /fixture/collection-unchanged.json
 grep -F '"updated":0' /fixture/collection-unchanged.json
 grep -F '"skipped":2' /fixture/collection-unchanged.json
 # Remote changes one Strand and adds another: untouched B should be skipped.
@@ -735,7 +736,7 @@ printf 'Customer A revised\n' > /client-fs/work/collection-source-a/customer.txt
 catalog_dot commit --workspace /client-fs/work/collection-source-a -m 'update A' --format json
 catalog_dot strand create --repository "$collection_repo" --name 'new-customer' --format json
 c=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND name='new-customer'")
-collection_dot update --format json > /fixture/collection-updated.json
+collection_dot update --format json | tee /fixture/collection-updated.json
 grep -F '"updated":2' /fixture/collection-updated.json
 grep -F '"skipped":1' /fixture/collection-updated.json
 test -d "$collection_root/$c"
@@ -752,7 +753,7 @@ rc=0
 collection_dot status --format json > /fixture/collection-partial.json || rc=$?
 test "$rc" = 7
 printf 'Customer B original\n' > "$collection_root/$b/customer.txt"
-collection_dot update --format json > /fixture/collection-resume.json
+collection_dot update --format json | tee /fixture/collection-resume.json
 grep -F '"local_state":"READY"' /fixture/collection-resume.json
 grep -F '"skipped":3' /fixture/collection-resume.json
 # Single selected customer CLI works from its nested workspace; collection
@@ -768,7 +769,7 @@ test "$rc" != 0
 printf 'Customer A agent update\n' > "$collection_root/$a/customer.txt"
 (cd "$collection_root/$a"; runuser -u dotfixture -- /opt/dot/bin/dot commit -m 'selected customer change' --format json) > /fixture/collection-child-commit.json
 grep -F '"authority_outcome":"ACCEPTED"' /fixture/collection-child-commit.json
-collection_dot update --format json > /fixture/collection-own-commit.json
+collection_dot update --format json | tee /fixture/collection-own-commit.json
 grep -F '"skipped":3' /fixture/collection-own-commit.json
 grep -F '"updated":0' /fixture/collection-own-commit.json
 catalog_dot admin revoke --repository "$collection_repo" --principal "$catalog_user" --format json
