@@ -258,4 +258,3 @@ func reconcileCommit(ctx context.Context, d *RecordDir, h CheckoutHost, p pendin
 	result.LocalState = "READY"
 	return result, nil
 }
-
