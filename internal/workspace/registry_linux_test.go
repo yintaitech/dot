@@ -135,9 +135,8 @@ func TestRegistrationResumeExactReservation(t *testing.T) {
 			_, live := fixtureRoot(t)
 			initial, _ := readyFixture(live.path, live.id)
 			initial.Phase, initial.Base = "INITIALIZING", nil
-			s := registryState{Version: 1, Entries: []registration{
-				{Workspace: initial.Workspace, RootPath: live.path, Root: initial.Root, Initial: &initial},
-			}}
+			entry := registration{Workspace: initial.Workspace, RootPath: live.path, Root: initial.Root, Initial: &initial}
+			s := registryState{Version: 1, Entries: []registration{entry}}
 			raw, err := encodeRegistry(s)
 			if err != nil {
 				t.Fatal(err)
