@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/wire"
 	"golang.org/x/sys/unix"
@@ -115,4 +117,130 @@ func TestRegistryPhysicalScaleAcceptance(t *testing.T) {
 		t.Fatal(e)
 	}
 	t.Logf("REGISTRY_PHYSICAL_SCALE n=%d elapsed=%s register_p50=%s register_p95=%s lookup_p50=%s lookup_p95=%s lookup_p99=%s db_bytes=%d inodes=%d allocated_blocks=%d heap=%d", n, elapsed, percentile(memberTimes, 50), percentile(memberTimes, 95), percentile(lookupTimes, 50), percentile(lookupTimes, 95), percentile(lookupTimes, 99), db.Size(), before.Ffree-after.Ffree, before.Bavail-after.Bavail, mem.HeapAlloc)
+}
+
+// Measure actual collection publication writer contention. This is a
+// separately gated metadata calibration, not a physical clone benchmark.
+// Foundation never sets DOT_REGISTRY_COLLECTION_PUBLICATION.
+func TestRegistryCollectionPublicationCalibration(t *testing.T) {
+	raw := os.Getenv("DOT_REGISTRY_COLLECTION_PUBLICATION")
+	if raw == "" {
+		t.Skip("collection publication calibration separately authorized")
+	}
+	n, e := strconv.Atoi(raw)
+	if e != nil || n != 1000 && n != 10000 && n != 100000 {
+		t.Fatal("select exactly 1000, 10000 or 100000 members")
+	}
+	ctx := context.Background()
+	h, q, _, _ := checkoutHostFixture(t)
+	q.Revision = ""
+	parentPath, parent := fixtureRoot(t)
+	h.WorkspaceParent, h.WorkspaceParentID = parentPath, parent.id
+	path := filepath.Join(parentPath, "calibration-collection")
+	v, e := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer v.Close()
+	scope := observationScopeForTest(t, h, path, v2Collection{})
+	o, e := beginV2Observation(ctx, v, scope)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = sealV2Observation(v, o, scope, sourceV2(h, n)); e != nil {
+		t.Fatal(e)
+	}
+	catalog, digest, e := loadV2Observation(ctx, v, o)
+	if e != nil {
+		t.Fatal(e)
+	}
+	c, e := prepareCollectionV2(ctx, v, o, scope, catalog)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = stageCollectionV2(ctx, v, o, c, catalogPins(catalog), digest); e != nil {
+		t.Fatal(e)
+	}
+	// Independent physical registration with synthetic verified empty Genesis.
+	// The contender opens its own SQLite connection after the publication
+	// writer acquires BEGIN IMMEDIATE; the hook adds no intentional hold time.
+	repo, _ := history.ParseUUID(q.Repository)
+	strand, _ := history.ParseUUID(q.Strand)
+	rev, _ := history.ParseUUID(testUUID(55))
+	entries := map[string]history.Entry{}
+	md, e := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, rev, 0, entries)
+	if e != nil {
+		t.Fatal(e)
+	}
+	fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+		return wire.SnapshotData{Manifest: wire.SnapshotManifest{Revision: rev, Sequence: 0, Entries: entries, Digest: md}, Contents: map[binding.Digest][]byte{}}, nil
+	}
+	acquired := make(chan struct{})
+	published := make(chan struct{})
+	var writerStart time.Time
+	v.step = func(name string) {
+		if name == "catalog-publish-write-acquired" {
+			writerStart = time.Now()
+			close(acquired)
+		}
+	}
+	type outcome struct {
+		start, end time.Time
+		err        error
+	}
+	contender := make(chan outcome, 1)
+	go func() {
+		select {
+		case <-acquired:
+			start := time.Now()
+			_, e := initExisting(ctx, h, q, fetch)
+			contender <- outcome{start, time.Now(), e}
+		case <-published:
+			contender <- outcome{err: fmt.Errorf("publication did not acquire writer")}
+		}
+	}()
+	start := time.Now()
+	_, publishErr := publishCollectionV2(ctx, v, o, c, false, registrydb.MaxClaims)
+	finished := time.Now()
+	close(published)
+	result := <-contender
+	if publishErr != nil {
+		t.Fatal("publication", publishErr)
+	}
+	if writerStart.IsZero() {
+		t.Fatal("missing writer acquisition sample")
+	}
+	if result.start.IsZero() {
+		t.Fatal(result.err)
+	}
+	overlap := result.start.Before(finished)
+	t.Logf("REGISTRY_COLLECTION_PUBLICATION members=%d publish_elapsed=%s writer_hold_upper=%s independent_registration_elapsed=%s overlap=%t independent_error=%v", n, finished.Sub(start), finished.Sub(writerStart), result.end.Sub(result.start), overlap, result.err)
+	if !overlap {
+		t.Fatal("contender did not overlap the publication; calibration invalid")
+	}
+	if result.err != nil {
+		// A bounded SQLITE_BUSY is the specific risk being measured, not a
+		// successful first registration. Preserve the observation and measure
+		// exact retry after writer release; any other failure is a real failure.
+		var code interface{ Code() int }
+		if !errors.As(result.err, &code) || code.Code()&255 != 5 {
+			t.Fatal("independent registration", result.err)
+		}
+		retry := time.Now()
+		r, e := initExisting(ctx, h, q, fetch)
+		t.Logf("REGISTRY_COLLECTION_PUBLICATION_BUSY_RETRY elapsed=%s result=%v", time.Since(retry), e)
+		if e != nil || r.Revision != uuidText(rev) {
+			t.Fatal("independent registration failed retry", r, e)
+		}
+	}
+	var count int
+	if e = v.db.QueryRow(ctx, "SELECT occupied FROM registry_meta WHERE singleton=1").Scan(&count); e != nil || count != n+1 {
+		t.Fatal("quota or registration lost", count, e)
+	}
+	if e = v.db.Verify(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e = retireV2Observation(ctx, v, o); e != nil {
+		t.Fatal(e)
+	}
 }

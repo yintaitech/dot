@@ -274,6 +274,8 @@ func publishCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observ
 	}
 	regressed := false
 	e = v.db.Write(ctx, func(tx *sql.Tx) error {
+		// The test-only observer sees the beginning of the acquired writer.
+		v.completedStep("catalog-publish-write-acquired")
 		c, e := collectionV2In(ctx, tx, o.Path)
 		if e != nil || c.Record.ID != prior.Record.ID || !bytes.Equal(c.Plan, prior.Plan) || !bytes.Equal(c.Observed, prior.Observed) {
 			return ErrUnsafe

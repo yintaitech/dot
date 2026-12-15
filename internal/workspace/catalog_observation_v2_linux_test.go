@@ -4,6 +4,8 @@ package workspace
 
 import (
 	"context"
+	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +16,10 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
+	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/wire"
 	"golang.org/x/sys/unix"
 )
@@ -58,7 +63,7 @@ func advanceObservationFixture(t *testing.T, v *registryV2, h CheckoutHost, path
 	ctx := context.Background()
 	c, e := v.readCollectionPins(ctx, path)
 	if e != nil {
-		if cut != 0 {
+		if !errors.Is(e, sql.ErrNoRows) || cut != 0 && cut != 2 {
 			t.Fatal(e)
 		}
 	}
@@ -337,5 +342,127 @@ func TestCatalogRetirementPartialUnlinkAndWrongInode(t *testing.T) {
 	var count int
 	if e = v.db.QueryRow(ctx, "SELECT count(*) FROM catalog_retirement WHERE path=?", path).Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)
+	}
+}
+
+// First clone crashes after the source is sealed, before there is a
+// collection DB record. Only a verified fenced successor can recover it;
+// original authority must live on in both collection and actual members.
+func TestFirstCloneSealedObservationSuccession(t *testing.T) {
+	ctx := context.Background()
+	h, _, _, _ := checkoutHostFixture(t)
+	parentPath, parent := fixtureRoot(t)
+	h.WorkspaceParent, h.WorkspaceParentID = parentPath, parent.id
+	path := filepath.Join(parentPath, "customers")
+	original, e := h.Profile.Binding()
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, e := json.Marshal(observationCrashFixture{h, path, 2})
+	if e != nil {
+		t.Fatal(e)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCatalogObservationCrashChild$")
+	cmd.Env = append(os.Environ(), "DOT_TEST_V2_OBSERVATION_CRASH="+string(raw))
+	output, e := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(e, &exit) {
+		t.Fatalf("expected SIGKILL: %v %s", e, output)
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatal(e, string(output))
+	}
+	v, e := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	marker, e := v.db.Observation(ctx, path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = v.readCollectionPins(ctx, path); !errors.Is(e, sql.ErrNoRows) {
+		t.Fatal("premature collection", e)
+	}
+	v.Close()
+	key, e := base64.StdEncoding.DecodeString(h.Profile.HostKey)
+	if e != nil {
+		t.Fatal(e)
+	}
+	key[len(key)-1] ^= 1
+	h.Profile.HostKey = base64.StdEncoding.EncodeToString(key)
+	h.Profile.ActivationID = "77777777-7777-4777-8777-777777777777"
+	active, e := h.Profile.Binding()
+	if e != nil {
+		t.Fatal(e)
+	}
+	fetch := func(context.Context, CheckoutHost, string, string, string) (wire.CatalogResult, error) {
+		t.Fatal("sealed source must never refetch")
+		return wire.CatalogResult{}, nil
+	}
+	calls := 0
+	materialize := func(ctx context.Context, host CheckoutHost, q CheckoutSelection) (CheckoutResult, error) {
+		calls++
+		return checkoutSelected(ctx, host, q, func(_ context.Context, p sshtransport.Profile, origin string, r wire.SnapshotRequest, _ string) (wire.SnapshotData, error) {
+			if origin != original || !p.AllowsOriginal(origin) || r.RevisionID != q.Revision {
+				t.Fatal("lost original or repinned", origin, r)
+			}
+			repo, _ := history.ParseUUID(q.Repository)
+			strand, _ := history.ParseUUID(q.Strand)
+			rev, _ := history.ParseUUID(q.Revision)
+			entries := map[string]history.Entry{}
+			digest, e := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, rev, 1, entries)
+			if e != nil {
+				return wire.SnapshotData{}, e
+			}
+			return wire.SnapshotData{Manifest: wire.SnapshotManifest{Revision: rev, Sequence: 1, Entries: entries, Digest: digest}, Contents: map[binding.Digest][]byte{}}, nil
+		}, -1, true, false)
+	}
+	// No proof, incomplete proof, and unrelated lineage must all fail
+	// without touching the original marker or any workspace.
+	if _, e = syncCollection(ctx, h, path, testUUID(1), "", true, fetch, materialize); e == nil || calls != 0 {
+		t.Fatal("unapproved successor accepted", e, calls)
+	}
+	edge := wire.SuccessionEdge{Predecessor: original, Successor: active, Host: h.Profile.Host, Port: strconv.Itoa(int(h.Profile.Port)), User: h.Profile.User, Evidence: "isolated test", Approved: true, Verified: true, Fenced: false}
+	h.Profile.Succession = &wire.Succession{Authority: h.Profile.AuthorityID, Records: []wire.SuccessionEdge{edge}}
+	if _, e = syncCollection(ctx, h, path, testUUID(1), "", true, fetch, materialize); e == nil || calls != 0 {
+		t.Fatal("unfenced successor accepted", e, calls)
+	}
+	h.Profile.Succession.Records[0].Fenced = true
+	bad := h
+	bad.Profile.AuthorityID = testUUID(99)
+	if _, e = syncCollection(ctx, bad, path, testUUID(1), "", true, fetch, materialize); e == nil || calls != 0 {
+		t.Fatal("different authority lineage accepted", e, calls)
+	}
+	v, e = openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	kept, e := v.db.Observation(ctx, path)
+	if e != nil || string(kept.Attempt) != string(marker.Attempt) {
+		t.Fatal("marker lost", e)
+	}
+	v.Close()
+	if _, e = os.Stat(path); !os.IsNotExist(e) {
+		t.Fatal("illegal attempt created root", e)
+	}
+	result, e := syncCollection(ctx, h, path, testUUID(1), "", true, fetch, materialize)
+	if e != nil || result.State != "READY" || calls != 2 {
+		t.Fatal(result, e, calls)
+	}
+	v, e = openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer v.Close()
+	c, e := v.readCollectionPins(ctx, path)
+	if e != nil || c.Record.Authority != original || len(c.Record.Pins) != 2 {
+		t.Fatal("wrong collection origin", c, e)
+	}
+	for _, pin := range c.Record.Pins {
+		r, found, e := v.lookup(ctx, filepath.Join(path, pin.Strand), false)
+		if e != nil || !found || r.Scope.Authority != original {
+			t.Fatal("wrong registered member origin", r, e)
+		}
 	}
 }

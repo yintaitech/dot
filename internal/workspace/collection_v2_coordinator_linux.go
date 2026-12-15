@@ -184,8 +184,22 @@ func syncCollectionV2WithLimit(ctx context.Context, h CheckoutHost, path, repo, 
 			}
 		} else {
 			// Never replace an unresolved source with a fresh network catalogue.
-			if e = decodeStrictJSON(marker.Scope, &scope); e != nil || !scope.valid() || scope.Path != path || scope.Parent != rootRecord(parent.id) || scope.Principal != h.Profile.PrincipalID || scope.Profile != h.ProfileName || !h.Profile.AllowsOriginal(scope.Authority) || scope.Original != original {
+			if e = decodeStrictJSON(marker.Scope, &scope); e != nil || !scope.valid() || scope.Path != path || scope.Parent != rootRecord(parent.id) || scope.Principal != h.Profile.PrincipalID || scope.Profile != h.ProfileName || !h.Profile.AllowsOriginal(scope.Authority) || !h.Profile.AllowsOriginal(scope.Original) {
 				return zero, ErrUnsafe
+			}
+			if exists {
+				if scope.Original != original {
+					return zero, ErrUnsafe
+				}
+			} else {
+				// A first clone can crash after sealing but before creating
+				// its collection record. Its original binding comes only
+				// from the exact verified marker, not the current successor.
+				// Initial observations cannot have a prior plan/watermark.
+				if scope.Original != scope.Authority || scope.Plan != "" || scope.Observed != "" {
+					return zero, ErrUnsafe
+				}
+				original = scope.Original
 			}
 		}
 		catalog, digest, e := loadV2Observation(ctx, v, marker)
