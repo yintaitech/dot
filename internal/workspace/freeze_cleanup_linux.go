@@ -90,8 +90,14 @@ func finishFrozenCleanup(ctx context.Context, d *RecordDir, s stateRecord, base 
 	if !d.exclusive || d.uncertain || !s.valid() {
 		return ErrUnsafe
 	}
-	if _, err := readFrozen(ctx, d, s, base, true); err != nil {
-		return err
+	active := s
+	if active.Rejected != nil {
+		active.Package, active.Rejected = active.Rejected, nil
+	}
+	if active.Package != nil {
+		if _, err := readFrozen(ctx, d, active, base, true); err != nil {
+			return err
+		}
 	}
 	selected, err := encodeState(s)
 	if err != nil {
@@ -113,7 +119,14 @@ func finishFrozenCleanup(ctx context.Context, d *RecordDir, s stateRecord, base 
 		return err
 	}
 	names, err := parent.List(".", 1)
-	if err != nil || len(names) != 1 || names[0] != s.Package.ID {
+	if err != nil {
+		return err
+	}
+	if active.Package == nil {
+		if len(names) != 0 {
+			return ErrUnsafe
+		}
+	} else if len(names) != 1 || names[0] != active.Package.ID {
 		return ErrUnsafe
 	}
 	s.RetiredPackage = nil

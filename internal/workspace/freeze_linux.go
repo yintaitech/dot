@@ -427,6 +427,21 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	if err != nil {
 		return nil, err
 	}
+	if s.RetiredPackage == nil {
+		// A complete, unpublished Freeze package is never an approval.
+		// Retire it durably before starting a deliberately new Freeze.
+		if err := retireUnpublishedFreeze(ctx, d, s, base); err != nil {
+			return nil, err
+		}
+		raw, err = d.ReadRecord()
+		if err != nil {
+			return nil, err
+		}
+		s, err = decodeState(raw)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
 		return nil, err
 	}
