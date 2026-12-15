@@ -14,6 +14,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// t.TempDir's final directory is not guaranteed to have mode 0700.
+// Create an explicitly private child, just as the trusted host does.
+func privateTransferFixture(t *testing.T) string {
+	t.Helper()
+	root, err := os.MkdirTemp(t.TempDir(), "private-stage-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 func TestTransferScratchCrashChild(t *testing.T) {
 	parent := os.Getenv("DOT_TEST_TRANSFER_CRASH_ROOT")
 	if parent == "" {
@@ -34,7 +48,7 @@ func TestTransferScratchCrashChild(t *testing.T) {
 }
 
 func TestTransferScratchReclaimsCrashWithoutTouchingActive(t *testing.T) {
-	root := t.TempDir()
+	root := privateTransferFixture(t)
 	active, release, err := newTransferScratch(root)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +99,13 @@ func TestTransferScratchReclaimsCrashWithoutTouchingActive(t *testing.T) {
 func TestTransferScratchPreservesUnknownEvidence(t *testing.T) {
 	for _, kind := range []string{"unknown", "symlink", "hardlink", "directory"} {
 		t.Run(kind, func(t *testing.T) {
-			root := t.TempDir()
+			root := privateTransferFixture(t)
+			// Positive control: this exact stage root is otherwise usable.
+			_, release, err := newTransferScratch(root)
+			if err != nil {
+				t.Fatal("invalid fixture stage", err)
+			}
+			release()
 			dir := filepath.Join(root, transferPrefix+strings.Repeat("a", 32))
 			if err := os.Mkdir(dir, 0700); err != nil {
 				t.Fatal(err)
@@ -95,7 +115,6 @@ func TestTransferScratchPreservesUnknownEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := filepath.Join(dir, "known_hosts")
-			var err error
 			switch kind {
 			case "unknown":
 				path = filepath.Join(dir, "unknown")
@@ -121,5 +140,16 @@ func TestTransferScratchPreservesUnknownEvidence(t *testing.T) {
 				t.Fatal("external bytes changed", b, err)
 			}
 		})
+	}
+}
+
+func TestTransferScratchRejectsPublicStage(t *testing.T) {
+	root := privateTransferFixture(t)
+	if err := os.Chmod(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, release, err := newTransferScratch(root); err == nil {
+		release()
+		t.Fatal("public stage accepted")
 	}
 }

@@ -16,6 +16,7 @@ func TestOpenSSHLogFixture(t *testing.T) {
 	if os.Getenv("DOT_E3_SSH_FIXTURE") != "1" {
 		t.Skip("disposable SSH fixture only")
 	}
+	stage := privateTransferFixture(t)
 	key, err := os.ReadFile("/fixture/host.pub")
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +51,7 @@ func TestOpenSSHLogFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, end, err := RunLog(ctx, p, b, q, "/fixture")
+		f, end, err := RunLog(ctx, p, b, q, stage)
 		if f != nil {
 			defer f.Close()
 		}

@@ -20,6 +20,7 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	if os.Getenv("DOT_E3_SSH_FIXTURE") != "1" {
 		t.Skip("disposable SSH fixture only")
 	}
+	stage := privateTransferFixture(t)
 	host, err := os.ReadFile("/fixture/host.pub")
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 		got, err := RunSnapshot(ctx, p, original, wire.SnapshotRequest{
 			AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, RepositoryID: q.Repository,
 			StrandID: q.Strand, RevisionID: revision,
-		}, "/fixture")
+		}, stage)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +106,7 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	first := mk(q, base, "first.dat", "wire initial", true)
 	called := false
 	abort := errors.New("fixture pre-send abort")
-	if _, err := RunCommit(ctx, p, original, "/fixture", func(id wire.Identity, b string) (CommitUpload, error) {
+	if _, err := RunCommit(ctx, p, original, stage, func(id wire.Identity, b string) (CommitUpload, error) {
 		called = true
 		return CommitUpload{}, abort
 	}); !called || !errors.Is(err, abort) {
@@ -114,7 +115,7 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	if fetch("").Sequence != 0 {
 		t.Fatal("aborted callback mutated history")
 	}
-	accepted, err := RunCommit(ctx, p, original, "/fixture", prepare(first))
+	accepted, err := RunCommit(ctx, p, original, stage, prepare(first))
 	if err != nil || accepted.Status != "ACCEPTED" || accepted.Sequence == nil || *accepted.Sequence != "1" || accepted.Revision == nil {
 		t.Fatal(accepted, err)
 	}
@@ -124,18 +125,18 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	}
 	// An explicit low-level protocol replay, not a client auto-retry.
 	first.Contents = nil
-	replay, err := RunCommit(ctx, p, original, "/fixture", prepare(first))
+	replay, err := RunCommit(ctx, p, original, stage, prepare(first))
 	if err != nil || replay.Revision == nil || *replay.Revision != *accepted.Revision ||
 		replay.Transaction == nil || accepted.Transaction == nil || *replay.Transaction != *accepted.Transaction {
 		t.Fatal("replay changed acceptance", replay, err)
 	}
 	bad := mk(q, base, "first.dat", "different metadata", true)
-	if _, err := RunCommit(ctx, p, original, "/fixture", prepare(bad)); err == nil {
+	if _, err := RunCommit(ctx, p, original, stage, prepare(bad)); err == nil {
 		t.Fatal("changed binding accepted")
 	}
 	q.Request = "00000000-0000-4000-8000-0000000000c2"
 	second := mk(q, one, "second.dat", "reuse exact scoped content", false)
-	two, err := RunCommit(ctx, p, original, "/fixture", prepare(second))
+	two, err := RunCommit(ctx, p, original, stage, prepare(second))
 	if err != nil || two.Status != "ACCEPTED" || two.Sequence == nil || *two.Sequence != "2" || two.Revision == nil {
 		t.Fatal("existing content should require no upload", two, err)
 	}
@@ -148,11 +149,11 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	q.Request = "00000000-0000-4000-8000-0000000000c3"
 	resolve := q
 	resolve.Operation = "resolve"
-	barrier, err := RunRecovery(ctx, p, resolve, "/fixture")
+	barrier, err := RunRecovery(ctx, p, resolve, stage)
 	if err != nil || barrier.Status != "NOT_ACCEPTED" || barrier.Input != nil {
 		t.Fatal(barrier, err)
 	}
-	blocked, err := RunCommit(ctx, p, original, "/fixture", prepare(mk(q, final, "third.dat", "blocked", false)))
+	blocked, err := RunCommit(ctx, p, original, stage, prepare(mk(q, final, "third.dat", "blocked", false)))
 	if err != nil || blocked.Reason != "RESOLVED" || blocked.Input != nil || fetch("").Sequence != 2 {
 		t.Fatal(blocked, err)
 	}

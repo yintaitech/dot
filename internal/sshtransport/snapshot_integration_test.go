@@ -17,6 +17,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 	if os.Getenv("DOT_E3_SSH_FIXTURE") != "1" {
 		t.Skip("disposable SSH fixture only")
 	}
+	stage := privateTransferFixture(t)
 	key, err := os.ReadFile("/fixture/host.pub")
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +48,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 		StrandID:     "00000000-0000-4000-8000-000000000002",
 		RevisionID:   "00000000-0000-4000-8000-00000000003c",
 	}
-	got, err := RunSnapshot(ctx, p, b, q, "/fixture")
+	got, err := RunSnapshot(ctx, p, b, q, stage)
 	if err != nil || len(got.Manifest.Entries) == 0 {
 		t.Fatal(got.Manifest, err)
 	}
@@ -65,7 +66,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 	base := got
 	q.BaseManifest = hex.EncodeToString(base.Manifest.Digest[:])
 	q.RevisionID = "00000000-0000-4000-8000-000000000046"
-	next, err := RunIncrementalSnapshot(ctx, p, b, q, "/fixture", base.Contents)
+	next, err := RunIncrementalSnapshot(ctx, p, b, q, stage, base.Contents)
 	if err != nil || next.Manifest.Sequence != 7 || next.DownloadedStreams != 1 || next.DownloadedBytes != 8 || len(next.Manifest.Entries) != 4 {
 		t.Fatal(next.Manifest, next.DownloadedStreams, next.DownloadedBytes, err)
 	}
@@ -76,7 +77,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 	}
 	t.Logf("R6 -> R7 transferred %d content stream, %d bytes", next.DownloadedStreams, next.DownloadedBytes)
 	q.BaseManifest = hex.EncodeToString(next.Manifest.Digest[:])
-	same, err := RunIncrementalSnapshot(ctx, p, b, q, "/fixture", next.Contents)
+	same, err := RunIncrementalSnapshot(ctx, p, b, q, stage, next.Contents)
 	if err != nil || same.DownloadedStreams != 0 || same.DownloadedBytes != 0 || same.Manifest.Digest != next.Manifest.Digest {
 		t.Fatal(same, err)
 	}
@@ -85,7 +86,7 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 		reuse[d] = data
 	}
 	reuse[next.Manifest.Entries["binary.dat"].Content.Digest] = []byte{0, 0, 0}
-	repaired, err := RunIncrementalSnapshot(ctx, p, b, q, "/fixture", reuse)
+	repaired, err := RunIncrementalSnapshot(ctx, p, b, q, stage, reuse)
 	if err != nil || repaired.DownloadedStreams != 1 || repaired.DownloadedBytes != 3 ||
 		history.CheckContent(next.Manifest.Entries["binary.dat"].Content, repaired.Contents[next.Manifest.Entries["binary.dat"].Content.Digest]) != nil {
 		t.Fatal("corrupt hint not refetched", repaired, err)
@@ -93,12 +94,12 @@ func TestOpenSSHSnapshotFixture(t *testing.T) {
 	t.Log("same pin transferred 0 bytes; corrupt hint refetched 3 bytes")
 	q.BaseManifest = ""
 	q.RevisionID = "00000000-0000-4000-8000-000000000005"
-	got, err = RunSnapshot(ctx, p, b, q, "/fixture")
+	got, err = RunSnapshot(ctx, p, b, q, stage)
 	if err != nil || got.Manifest.Sequence != 0 || got.Manifest.Entries == nil || len(got.Manifest.Entries) != 0 {
 		t.Fatal(got.Manifest, err)
 	}
 	q.RevisionID = "00000000-0000-4000-8000-000000000063"
-	if got, err := RunSnapshot(ctx, p, b, q, "/fixture"); err == nil || got.Contents != nil {
+	if got, err := RunSnapshot(ctx, p, b, q, stage); err == nil || got.Contents != nil {
 		t.Fatal("missing revision published")
 	}
 }
