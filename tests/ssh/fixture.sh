@@ -87,9 +87,23 @@ if [ "$1" = tls-probe ]; then
   echo 'DIRECT_PGX_TLS_PROBES complete'
   exit 0
 fi
+# PostgreSQL must not be the PID namespace's orphan reaper. In earlier
+# runs a different PID than the authenticated backend exited with sshd-like
+# status 255/141 and triggered postmaster recovery.
+init_name=$(cat /proc/1/comm)
+pg_pid=$(head -n 1 /var/lib/postgresql/data/postmaster.pid)
+test "$pg_pid" != 1
+printf 'fixture init=%s postmaster_pid=%s\n' "$init_name" "$pg_pid"
 /usr/sbin/sshd -t -f /fixture/sshd_config
-/usr/sbin/sshd -f /fixture/sshd_config -E /fixture/sshd.log
-trap 'kill "$(cat /fixture/sshd.pid)" 2>/dev/null || true' EXIT
+/usr/sbin/sshd -D -f /fixture/sshd_config -E /fixture/sshd.log &
+sshd_pid=$!
+trap 'kill "$sshd_pid" 2>/dev/null || true; wait "$sshd_pid" 2>/dev/null || true' EXIT
+for i in $(seq 1 50); do
+  kill -0 "$sshd_pid"
+  if grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log; then break; fi
+  sleep 0.1
+done
+grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 bash /src/tests/ssh/checkout_fixture.sh
 # An arbitrary command must fail, even with the authorized client key.
