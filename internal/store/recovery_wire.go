@@ -20,8 +20,8 @@ func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io
 		return wire.ErrProtocol
 	}
 	q, err := wire.ReadRecoveryRequest(input, id, serving)
-	if err != nil {
-		return err
+	if err != nil || q.Operation == "commit" {
+		return wire.ErrProtocol
 	}
 	if err := wire.RequireEOF(input); err != nil {
 		return err
@@ -40,6 +40,11 @@ func (a Authority) ServeRecovery(ctx context.Context, input io.Reader, output io
 	if err != nil {
 		return err
 	}
+	return a.sendOutcome(ctx, output, q, serving, scope, owner, request, out)
+}
+
+func (a Authority) sendOutcome(ctx context.Context, output io.Writer, q wire.RecoveryRequest, serving string, scope history.Scope, owner, request history.UUID, out Outcome) error {
+	var err error
 	if out.Owner != owner || out.Request != request {
 		return history.ErrIntegrity
 	}

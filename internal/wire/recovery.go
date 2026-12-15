@@ -28,7 +28,7 @@ func validRecoveryBinding(q RecoveryRequest) bool {
 }
 
 func (q RecoveryRequest) valid() bool {
-	return (q.Operation == "result" || q.Operation == "resolve") &&
+	return (q.Operation == "result" || q.Operation == "resolve" || q.Operation == "commit") &&
 		uuid(q.AuthorityID) && uuid(q.ActivationID) && validRecoveryBinding(q) &&
 		uuid(q.Repository) && uuid(q.Strand) && uuid(q.Owner) && uuid(q.Request) &&
 		q.Request[14] == '4' && strings.ContainsRune("89ab", rune(q.Request[19]))
