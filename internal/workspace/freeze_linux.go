@@ -409,6 +409,10 @@ func readFrozen(ctx context.Context, d *RecordDir, s stateRecord, base map[strin
 // keep the editor quiesced. Deferred/rejected/terminal artifacts are
 // deliberately blocked until their recovery coordinators are integrated.
 func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorkspace string) (*frozenView, error) {
+	return localFreezeChecked(ctx, d, live, registeredWorkspace, nil)
+}
+
+func localFreezeChecked(ctx context.Context, d *RecordDir, live *Root, registeredWorkspace string, validate func(bool) error) (*frozenView, error) {
 	if d.lock < 0 || !d.exclusive || d.uncertain || !disjoint(d.root.path, live.path) ||
 		d.root.id.Device != live.id.Device || d.root.id.Mount != live.id.Mount {
 		return nil, ErrUnsafe
@@ -538,6 +542,11 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	scan, err := live.Scan(ctx, base, s.Carry, deferredBytes(s))
 	if err != nil {
 		return nil, err
+	}
+	if validate != nil {
+		if err := validate(len(scan.Changes) != 0); err != nil {
+			return nil, err
+		}
 	}
 	candidate := candidateFromScan(base, scan)
 	request, err := history.AllocateUUID()

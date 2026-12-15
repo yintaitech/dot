@@ -159,6 +159,19 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 		var e error
 		if err == nil {
 			_, e = fmt.Fprintf(w, "OK %s %s sequence %d (%d assets)\n", command, r.Revision, r.Sequence, r.Count)
+			if e == nil && r.Dirty != nil {
+				state := "CLEAN"
+				if *r.Dirty {
+					state = "DIRTY"
+				}
+				_, e = fmt.Fprintln(w, state)
+				for _, p := range r.Expansion {
+					if e != nil {
+						break
+					}
+					_, e = fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", p)
+				}
+			}
 		} else {
 			_, e = fmt.Fprintln(w, status)
 		}
@@ -171,11 +184,16 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 	if err == nil {
 		envelope["scope"] = map[string]string{"repository_id": r.Repository, "strand_id": r.Strand}
 		envelope["local_state"] = "READY"
-		envelope["data"] = map[string]string{
+		data := map[string]any{
 			"workspace_uuid": r.Workspace, "revision_id": r.Revision, "sequence": strconv.FormatUint(r.Sequence, 10),
 			"manifest_digest": r.Manifest, "authority_binding": r.Authority, "principal_id": r.Principal,
 			"count": strconv.FormatUint(r.Count, 10),
 		}
+		if r.Dirty != nil {
+			data["dirty"] = *r.Dirty
+			data["ignore_expansion"] = r.Expansion
+		}
+		envelope["data"] = data
 	}
 	// Checkout is a bounded summary, not an unbounded manifest stream.
 	if e := json.NewEncoder(w).Encode(envelope); e != nil {

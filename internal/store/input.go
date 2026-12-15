@@ -105,6 +105,14 @@ func whiteSpace(r rune) bool {
 	return r >= 9 && r <= 13 || r == 0x20 || r == 0x85 || r == 0xa0 || r == 0x1680 || r >= 0x2000 && r <= 0x200a || r == 0x2028 || r == 0x2029 || r == 0x202f || r == 0x205f || r == 0x3000
 }
 func validText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
+
+// ValidateCommitMetadata lets the local coordinator reject invalid input
+// before it replaces a prior approved package; DecodeInput still checks
+// the same canonical bytes independently on both sides.
+func ValidateCommitMetadata(m []byte, changed bool) error {
+	return validateMetadata(m, changed)
+}
+
 func validateMetadata(m []byte, changed bool) error {
 	if m == nil {
 		if changed {

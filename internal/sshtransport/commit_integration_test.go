@@ -131,9 +131,14 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 		t.Fatal("replay changed acceptance", replay, err)
 	}
 	bad := mk(q, base, "first.dat", "different metadata", true)
-	if _, err := RunCommit(ctx, p, original, stage, prepare(bad)); err == nil {
-		t.Fatal("changed binding accepted")
+	if got, err := RunCommit(ctx, p, original, stage, prepare(bad)); !errors.Is(err, wire.ErrCommitBindingMismatch) || got.Status != "" {
+		t.Fatal("changed binding lost or accepted", got, err)
 	}
+	exact, err := RunCommit(ctx, p, original, stage, prepare(first))
+	if err != nil || exact.Transaction == nil || *exact.Transaction != *accepted.Transaction {
+		t.Fatal("binding conflict changed original", exact, err)
+	}
+	t.Log("SSH_COMMIT_BINDING_MISMATCH verified")
 	q.Request = "00000000-0000-4000-8000-0000000000c2"
 	second := mk(q, one, "second.dat", "reuse exact scoped content", false)
 	two, err := RunCommit(ctx, p, original, stage, prepare(second))

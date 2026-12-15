@@ -182,6 +182,12 @@ func main() {
 	out, _ = run(0, "status")
 	require(bytes.Contains(out, []byte("\"ignore_expansion\":[\"scratch/customer.csv\"]")), "warning lost across durable approval crash")
 	fmt.Println("GO_CALLER_APPROVAL_CRASH complete")
+	// A malformed or missing ordinary commit message must not replace a
+	// valid, already reviewed immutable package, even when work is dirty.
+	run(2, "commit", "-m", " ")
+	run(2, "commit")
+	read(filepath.Join(f.View.Candidate, "scratch/customer.csv"), []byte("approved synthetic\n"))
+	fmt.Println("INVALID_DIRECT_PRESERVES_REVIEW complete")
 	out, _ = run(2, "commit", "-m", message+"changed", "--context", provenance, "--expect", digest)
 	require(bytes.Contains(out, []byte("\"status\":\"REVIEW_MISMATCH\"")), "changed metadata accepted")
 	out, _ = run(2, "commit", "-m", message, "--context", provenance+"changed", "--expect", digest)
@@ -210,12 +216,15 @@ func main() {
 		result.Request.ID == f.Key.Request && result.Accepted.Input == digest &&
 		result.Accepted.Sequence == "2" && result.Accepted.Revision != "", "receipt association")
 	var warning struct {
-		Reason string   `json:"reason"`
-		Input  string   `json:"input_digest"`
-		Paths  []string `json:"paths"`
+		Schema  string   `json:"schema"`
+		Command string   `json:"command"`
+		Event   string   `json:"event"`
+		Reason  string   `json:"reason"`
+		Input   string   `json:"input_digest"`
+		Paths   []string `json:"paths"`
 	}
 	must(json.Unmarshal(stderr, &warning))
-	require(warning.Reason == "IGNORE_EXPANSION" && warning.Input == digest &&
+	require(warning.Schema == "dot-cli/1" && warning.Command == "commit" && warning.Event == "warning" && warning.Reason == "IGNORE_EXPANSION" && warning.Input == digest &&
 		reflect.DeepEqual(warning.Paths, []string{"scratch/customer.csv"}), "pre-send warning binding")
 	read(filepath.Join(root, "scratch/customer.csv"), []byte("post-freeze edit\n"))
 	out, _ = run(0, "status")

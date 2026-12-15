@@ -132,7 +132,7 @@ func protectedUsage(ctx context.Context, r *Root) (uint64, error) {
 				if count > maxProtectedEntries {
 					return history.ErrLimit
 				}
-				if history.ValidatePath(name) != nil {
+				if history.ValidateRelativePath(name) != nil {
 					return ErrUnsafe
 				}
 				child, err := unix.Openat2(fd, name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: resolve})

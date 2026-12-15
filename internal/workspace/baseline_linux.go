@@ -107,7 +107,12 @@ func openChild(parent *Root, path string) (*Root, error) {
 	if err != nil || id.Device != parent.id.Device || id.Mount != parent.id.Mount {
 		return nil, ErrUnsafe
 	}
-	return OpenRoot(filepath.Join(parent.path, path), id)
+	child, err := OpenRoot(filepath.Join(parent.path, path), id)
+	if err != nil {
+		return nil, err
+	}
+	child.child = parent.child || path != "."
+	return child, nil
 }
 
 // readBase verifies exact coverage, not merely the listed files. Unknown

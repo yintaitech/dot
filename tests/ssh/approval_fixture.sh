@@ -26,6 +26,7 @@ runuser -u dotfixture -- /opt/dot/bin/approvalcaller "$root" "$evidence" | tee /
 grep -Fx 'GO_CALLER_APPROVAL_SUBSET complete' /fixture/go-approval.log
 grep -Fx 'GO_CALLER_REVIEW_BINDINGS complete' /fixture/go-approval.log
 grep -Fx 'GO_CALLER_APPROVAL_CRASH complete' /fixture/go-approval.log
+grep -Fx 'INVALID_DIRECT_PRESERVES_REVIEW complete' /fixture/go-approval.log
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'approved synthetic\\n','UTF8')")" = 1
@@ -111,6 +112,7 @@ with open(sys.argv[2]) as f:
     warning = json.load(f)
 assert receipt['authority_outcome'] == 'ACCEPTED' and receipt['local_state'] == 'READY'
 assert receipt['accepted']['sequence'] == '2'
+assert (warning['schema'], warning['command'], warning['event']) == ('dot-cli/1', 'commit', 'warning')
 assert warning['reason'] == 'IGNORE_EXPANSION' and warning['paths'] == ['scratch/customer.csv']
 assert warning['input_digest'] == receipt['accepted']['input_digest']
 PYTHON
@@ -141,3 +143,39 @@ assert (pathlib.Path(b['data']['validation_view']['candidate_path']) / 'facts.md
 PYTHON
   printf 'CLI_ROUTE_VALUE %s complete\n' "$alias"
 done
+
+# Complete path semantics reserve .dot only at the asset root, not below it.
+name=go-nested-dot
+root="/client-fs/work/$name"
+runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
+test -n "$strand"
+runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+runuser -u dotfixture -- sh -c 'mkdir -p "$1/sub" "$1/deep/.dot"; printf "nested file\n" > "$1/sub/.dot"; printf "nested directory\n" > "$1/deep/.dot/file"; printf "ordinary nested rule\n" > "$1/sub/.dotignore"; printf "invalid root\n" > "$1/.dot"' sh "$root"
+rc=0
+editor freeze --format json > "/fixture/$name-invalid.json" || rc=$?
+test "$rc" = 7
+runuser -u dotfixture -- rm "$root/.dot"
+editor freeze --format json > "/fixture/$name-freeze.json"
+python3 - "/fixture/$name-freeze.json" <<'PYTHON'
+import json, pathlib, sys
+with open(sys.argv[1]) as f: d = json.load(f)['data']
+root = pathlib.Path(d['validation_view']['candidate_path'])
+assert (root / 'sub/.dot').read_bytes() == b'nested file\n'
+assert (root / 'deep/.dot/file').read_bytes() == b'nested directory\n'
+assert (root / 'sub/.dotignore').read_bytes() == b'ordinary nested rule\n'
+PYTHON
+editor commit -m 'nested names' --format json > "/fixture/$name-r1.json"
+grep -F '"sequence":"1"' "/fixture/$name-r1.json"
+other="/client-fs/work/$name-other"
+runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$other" --format json > "/fixture/$name-other.json"
+printf 'nested file\n' | cmp - "$other/sub/.dot"
+printf 'nested directory\n' | cmp - "$other/deep/.dot/file"
+printf 'ordinary nested rule\n' | cmp - "$other/sub/.dotignore"
+runuser -u dotfixture -- sh -c 'printf "updated\n" > "$1/deep/.dot/file"' sh "$root"
+editor commit -m 'update nested' --format json > "/fixture/$name-r2.json"
+(cd "$other"; runuser -u dotfixture -- /opt/dot/bin/dot update --format json) > "/fixture/$name-update.json"
+grep -F '"sequence":"2"' "/fixture/$name-update.json"
+printf 'updated\n' | cmp - "$other/deep/.dot/file"
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
+echo 'NESTED_DOT_PATHS complete'

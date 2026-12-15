@@ -87,7 +87,7 @@ func prepareBase(s stateRecord, pin history.UUID, seq uint64, expected binding.D
 // newGenerationFile creates a separate immutable byte copy; no live inode
 // or preexisting file can be reused. The enclosing host isolates writers.
 func newGenerationFile(parent *Root, name string, data []byte) error {
-	if filepath.Base(name) != name || history.ValidatePath(name) != nil {
+	if filepath.Base(name) != name || parent.validateRelative(name) != nil {
 		return ErrUnsafe
 	}
 	if err := parent.Check(); err != nil {
@@ -120,7 +120,7 @@ func newGenerationFile(parent *Root, name string, data []byte) error {
 }
 
 func mkdirGeneration(parent *Root, name string) (*Root, error) {
-	if filepath.Base(name) != name || history.ValidatePath(name) != nil {
+	if filepath.Base(name) != name || parent.validateRelative(name) != nil {
 		return nil, ErrUnsafe
 	}
 	if err := parent.Check(); err != nil {
@@ -138,6 +138,9 @@ func writeGenerationTree(ctx context.Context, root *Root, files map[string]store
 	paths := make([]string, 0, len(files))
 	dirs := map[string]bool{}
 	for p := range files {
+		if err := history.ValidatePath(p); err != nil {
+			return err
+		}
 		paths = append(paths, p)
 		for dir := filepath.Dir(p); dir != "."; dir = filepath.Dir(dir) {
 			dirs[dir] = true

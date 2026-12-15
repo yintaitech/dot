@@ -8,7 +8,7 @@ import (
 // ProtectedSender is a serial, single-response writer. Its admission callback
 // must acquire and RELEASE the current scope/owner locks before returning.
 // No network write happens inside that callback; no grant is cached. A
-// failed admission/write or completed END permanently closes this sender.
+// failed admission/write or completed END or bounded commit Error permanently closes this sender.
 // The adapter must close the actual transport on failure.
 type ProtectedSender struct {
 	ctx    context.Context
@@ -26,7 +26,8 @@ func (s *ProtectedSender) Send(f Frame) error {
 		return ErrProtocol
 	}
 	if s.ctx == nil || s.w == nil || s.admit == nil ||
-		(f.Type != Control && f.Type != Bytes && f.Type != End) ||
+		(f.Type != Control && f.Type != Bytes && f.Type != End &&
+			!(f.Type == Error && string(f.Payload) == commitBindingMismatchPayload)) ||
 		len(f.Payload) > MaxPayload || !valid(f.Type, uint32(len(f.Payload))) {
 		s.closed = true
 		return ErrProtocol
@@ -47,7 +48,7 @@ func (s *ProtectedSender) Send(f Frame) error {
 		s.closed = true
 		return err
 	}
-	if f.Type == End {
+	if f.Type == End || f.Type == Error {
 		s.closed = true
 	}
 	return nil

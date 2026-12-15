@@ -32,6 +32,8 @@ type Root struct {
 	fd   int
 	path string
 	id   RootIdentity
+	// A child is an already anchored physical directory, not a new asset root.
+	child bool
 }
 
 func identity(fd int) (RootIdentity, error) {
@@ -119,12 +121,19 @@ func (r *Root) Check() error {
 
 const resolve = unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS | unix.RESOLVE_NO_XDEV
 
+func (r *Root) validateRelative(path string) error {
+	if r.child {
+		return history.ValidateRelativePath(path)
+	}
+	return history.ValidatePath(path)
+}
+
 func (r *Root) open(path string, flags uint64) (int, error) {
 	if err := r.Check(); err != nil {
 		return -1, err
 	}
 	if path != "." {
-		if err := history.ValidatePath(path); err != nil {
+		if err := r.validateRelative(path); err != nil {
 			return -1, ErrUnsafe
 		}
 	}
@@ -164,7 +173,7 @@ func (r *Root) ReadFile(path string, max uint64) ([]byte, error) {
 	if path == "." || max > history.MaxAssetBytes {
 		return nil, ErrUnsafe
 	}
-	if path == ".dotignore" && max > history.MaxRuleBytes {
+	if !r.child && path == ".dotignore" && max > history.MaxRuleBytes {
 		max = history.MaxRuleBytes
 	}
 	fd, err := r.open(path, unix.O_PATH)
@@ -213,7 +222,7 @@ func (r *Root) ReadFile(path string, max uint64) ([]byte, error) {
 // List returns bounded exact entry names, including ignored entries. The
 // full scanner must share one remaining entry budget across all directories.
 func (r *Root) List(path string, remaining int) ([]string, error) {
-	if remaining < 0 || remaining > history.MaxEntries || path == ".dotignore" {
+	if remaining < 0 || remaining > history.MaxEntries || !r.child && path == ".dotignore" {
 		return nil, ErrUnsafe
 	}
 	fd, err := r.open(path, unix.O_RDONLY|unix.O_DIRECTORY)
@@ -237,7 +246,7 @@ func (r *Root) List(path string, remaining int) ([]string, error) {
 			if path != "." {
 				logical = path + "/" + name
 			}
-			if history.ValidatePath(logical) != nil {
+			if r.validateRelative(logical) != nil {
 				return nil, ErrUnsafe
 			}
 		}

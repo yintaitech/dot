@@ -19,6 +19,7 @@ type CommitResult struct {
 	LocalState  string
 	Latest      *wire.RecoveryEnd
 	ReviewInput string
+	Expansion   []string
 }
 
 type commitSend func(context.Context, sshtransport.Profile, string, string, func(wire.Identity, string) (sshtransport.CommitUpload, error)) (wire.RecoveryEnd, error)
@@ -75,9 +76,14 @@ func commitWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSelection, m
 	if send == nil || fetch == nil || warn == nil {
 		return result, store.ErrInvalidInput
 	}
+	if err := store.ValidateCommitMetadata(metadata, false); err != nil {
+		return result, err
+	}
 	var view *frozenView
 	if expect == nil {
-		view, err = localFreeze(ctx, d, live, s.Workspace)
+		view, err = localFreezeChecked(ctx, d, live, s.Workspace, func(changed bool) error {
+			return store.ValidateCommitMetadata(metadata, changed)
+		})
 	} else {
 		if s.Package == nil || s.Rejected != nil {
 			return result, errReviewMismatch
@@ -123,6 +129,7 @@ func commitWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSelection, m
 		}
 		result.Query = recoveryQuery(*pending, "commit")
 		result.ReviewInput, result.LocalState = pending.Record.Input, "PENDING"
+		result.Expansion = append([]string{}, pending.Expansion...)
 		if err := warn(pending.Record.Input, pending.Expansion); err != nil {
 			return zero, err
 		}
@@ -146,6 +153,9 @@ func commitWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSelection, m
 	})
 	if err != nil {
 		if pending != nil {
+			if errors.Is(err, wire.ErrCommitBindingMismatch) {
+				return result, store.ErrBindingMismatch
+			}
 			return result, store.ErrUnknown
 		}
 		// A failed publication may still have selected Pending. Re-read;

@@ -45,6 +45,8 @@ type CheckoutResult struct {
 	Authority  string
 	Principal  string
 	Count      uint64
+	Dirty      *bool
+	Expansion  []string
 }
 
 type incrementalFetch func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string, map[binding.Digest][]byte) (wire.SnapshotData, error)

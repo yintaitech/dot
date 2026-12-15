@@ -144,6 +144,9 @@ func writeCommit(w io.Writer, o commitOptions, r workspace.CommitResult, err err
 	}
 	env := map[string]any{"schema": "dot-cli/1", "command": o.Command, "status": status,
 		"reason": reason, "authority_outcome": authority, "local_state": local}
+	if r.Expansion != nil {
+		env["ignore_expansion"] = r.Expansion
+	}
 	if r.ReviewInput != "" {
 		env["original_input_digest"] = r.ReviewInput
 	}
@@ -197,7 +200,16 @@ func runCommit(args []string) int {
 			if len(paths) == 0 {
 				return nil
 			}
+			if o.Format == "human" {
+				for _, path := range paths {
+					if _, err := fmt.Fprintf(os.Stderr, "IGNORE_EXPANSION %s input_digest=%s\n", path, input); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
 			return json.NewEncoder(os.Stderr).Encode(map[string]any{
+				"schema": "dot-cli/1", "command": "commit", "event": "warning",
 				"reason": "IGNORE_EXPANSION", "input_digest": input, "paths": paths,
 			})
 		})

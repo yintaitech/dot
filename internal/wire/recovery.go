@@ -162,6 +162,9 @@ func ReadRecoveryEnd(r io.Reader, q RecoveryRequest, serving ...string) (Recover
 		return e, ErrProtocol
 	}
 	f, err := ReadFrame(r)
+	if err == nil && q.Operation == "commit" && f.Type == Error {
+		return e, readCommitError(r, f)
+	}
 	if err != nil || f.Type != End {
 		return e, ErrProtocol
 	}

@@ -93,12 +93,15 @@ type Change struct {
 
 func bad(s string) error { return fmt.Errorf("%w: %s", ErrIntegrity, s) }
 
-func ValidatePath(path string) error {
+// ValidateRelativePath checks a physical relative path/component without
+// applying asset-root reserved names. Use ValidatePath for complete
+// logical asset paths; subordinate anchored filesystem handles use this.
+func ValidateRelativePath(path string) error {
 	if !utf8.ValidString(path) || len(path) == 0 || len(path) > 1024 {
 		return bad("path bytes")
 	}
 	parts := strings.Split(path, "/")
-	if len(parts) > 32 || parts[0] == ".dot" || (parts[0] == ".dotignore" && len(parts) > 1) {
+	if len(parts) > 32 {
 		return bad("path scope/depth")
 	}
 	for _, p := range parts {
@@ -110,6 +113,17 @@ func ValidatePath(path string) error {
 				return bad("path control")
 			}
 		}
+	}
+	return nil
+}
+
+func ValidatePath(path string) error {
+	if err := ValidateRelativePath(path); err != nil {
+		return err
+	}
+	parts := strings.Split(path, "/")
+	if parts[0] == ".dot" || (parts[0] == ".dotignore" && len(parts) > 1) {
+		return bad("path scope/depth")
 	}
 	return nil
 }

@@ -417,6 +417,8 @@ grep -F '"sequence":"4"' /fixture/rule-back.json
 runuser -u dotfixture -- sh -c "printf 'preserved ignored' > /client-fs/work/local/old/late"
 local_dot update --format json > /fixture/rule-forward.json
 grep -F '"sequence":"5"' /fixture/rule-forward.json
+grep -F '"dirty":true' /fixture/rule-forward.json
+grep -F '"ignore_expansion":["old/late"]' /fixture/rule-forward.json
 printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
 local_dot status --format json > /fixture/e-warning.json
 grep -F '"ignore_expansion":["old/late"]' /fixture/e-warning.json

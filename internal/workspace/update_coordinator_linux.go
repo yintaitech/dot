@@ -11,7 +11,7 @@ import (
 	"github.com/yintaitech/dot/internal/wire"
 )
 
-func readyCheckoutResult(d *RecordDir) (CheckoutResult, error) {
+func readyCheckoutResult(ctx context.Context, d *RecordDir, live *Root) (CheckoutResult, error) {
 	var zero CheckoutResult
 	raw, err := d.ReadRecord()
 	if err != nil {
@@ -21,12 +21,22 @@ func readyCheckoutResult(d *RecordDir) (CheckoutResult, error) {
 	if err != nil || s.Phase != "READY" || s.Base == nil || s.Cleanup != nil {
 		return zero, ErrUnsafe
 	}
+	base, err := readBase(ctx, d, s)
+	if err != nil {
+		return zero, err
+	}
+	scan, err := live.Scan(ctx, base, s.Carry, deferredBytes(s))
+	if err != nil {
+		return zero, err
+	}
+	dirty := len(scan.Changes) != 0
 	seq, _ := parseDecimal(s.Base.Sequence)
 	count, _ := parseDecimal(s.Base.Count)
 	return CheckoutResult{
 		Workspace: s.Workspace, Repository: s.Repository, Strand: s.Strand,
 		Revision: s.Base.Revision, Sequence: seq, Manifest: s.Base.ManifestDigest,
 		Authority: s.Authority, Principal: s.Principal, Count: count,
+		Dirty: &dirty, Expansion: append([]string{}, scan.Expansion...),
 	}, nil
 }
 
@@ -45,7 +55,7 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 			return zero, err
 		}
 		// Completion of a prior selected operation does not repin HEAD.
-		return readyCheckoutResult(d)
+		return readyCheckoutResult(ctx, d, live)
 	}
 	if s.Phase == "READY" {
 		recovered, err := recoverStagedUpdate(ctx, d, live, s, q.Revision)
@@ -118,7 +128,7 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 				if err != nil || len(scan.Changes) != 0 {
 					return zero, ErrUnsafe
 				}
-				return readyCheckoutResult(d)
+				return readyCheckoutResult(ctx, d, live)
 			}
 			if err := beginUpdate(ctx, d, live, m.Revision, m.Sequence, m.Digest, target); err != nil {
 				return zero, err
@@ -143,5 +153,5 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 	if !done {
 		return zero, ErrUnsafe
 	}
-	return readyCheckoutResult(d)
+	return readyCheckoutResult(ctx, d, live)
 }

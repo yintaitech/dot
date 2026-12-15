@@ -3,6 +3,7 @@ package wire
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"io"
 
 	"github.com/yintaitech/dot/internal/binding"
@@ -41,8 +42,45 @@ func SendCommitNeed(send func(Frame) error, need []binding.Digest) error {
 	return SendCommitBytes(send, "needed_content", raw)
 }
 
+// A commit binding conflict is a verified nonterminal diagnostic; no
+// previous digest, result, revision or other hidden record is disclosed.
+var ErrCommitBindingMismatch = errors.New("REQUEST_BINDING_MISMATCH")
+
+const commitBindingMismatchPayload = `{"operation":"commit","status":"REQUEST_BINDING_MISMATCH"}`
+
+func SendCommitBindingMismatch(send func(Frame) error) error {
+	return send(Frame{Type: Error, Payload: []byte(commitBindingMismatchPayload)})
+}
+
+func readCommitError(r io.Reader, first Frame) error {
+	if first.Type != Error {
+		return ErrProtocol
+	}
+	m, err := object(first.Payload, "operation", "status")
+	if err != nil {
+		return ErrProtocol
+	}
+	op, _ := stringValue(m["operation"])
+	status, _ := stringValue(m["status"])
+	if op != "commit" || status != ErrCommitBindingMismatch.Error() || RequireEOF(r) != nil {
+		return ErrProtocol
+	}
+	return ErrCommitBindingMismatch
+}
+
 func ReadCommitNeed(r io.Reader) ([]binding.Digest, error) {
-	raw, err := ReadCommitBytes(r, "needed_content", 32*history.MaxChanges)
+	first, err := ReadFrame(r)
+	if err != nil {
+		return nil, err
+	}
+	if first.Type == Error {
+		return nil, readCommitError(r, first)
+	}
+	var prefix bytes.Buffer
+	if err := WriteFrame(&prefix, first); err != nil {
+		return nil, err
+	}
+	raw, err := ReadCommitBytes(io.MultiReader(&prefix, r), "needed_content", 32*history.MaxChanges)
 	if err != nil || len(raw)%32 != 0 {
 		return nil, ErrProtocol
 	}
