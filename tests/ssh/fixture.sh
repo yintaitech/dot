@@ -106,6 +106,7 @@ done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 bash /src/tests/ssh/checkout_fixture.sh
+if [ "$1" = run ]; then bash /src/tests/ssh/principal_fixture.sh; fi
 if [ "$1" = e4 ]; then
   case "${DOT_E4_PROFILE:-}" in
     base|base-tail|cardinality|capacity|history|diagnostic|wire) ;;
