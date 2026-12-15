@@ -13,7 +13,32 @@ import (
 	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
+	"golang.org/x/sys/unix"
 )
+
+// pollableStdio owns an independently closeable descriptor. Inherited
+// blocking stdio is not necessarily registered with Go's netpoller;
+// simply closing such an fd from a timer need not unblock a Linux read.
+func pollableStdio(source *os.File) (*os.File, error) {
+	fd, err := unix.FcntlInt(source.Fd(), unix.F_DUPFD_CLOEXEC, 3)
+	if err != nil {
+		return nil, err
+	}
+	if err := unix.SetNonblock(fd, true); err != nil {
+		unix.Close(fd)
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), "dot-protocol")
+	if f == nil {
+		unix.Close(fd)
+		return nil, hostconfig.ErrConfig
+	}
+	if err := f.SetDeadline(time.Time{}); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
 
 // runServe is a private forced-command entry, not a public CLI operation.
 // The root-owned OpenSSH configuration must deny shell, alternate commands,
@@ -43,9 +68,19 @@ func runServe(args []string) int {
 	idle := wire.NewIdleGuard(ctx, wire.IdleTimeout)
 	defer idle.Stop()
 	ctx = idle.Context()
+	in, err := pollableStdio(os.Stdin)
+	if err != nil {
+		return 3
+	}
+	defer in.Close()
+	out, err := pollableStdio(os.Stdout)
+	if err != nil {
+		return 3
+	}
+	defer out.Close()
 	stop := context.AfterFunc(ctx, func() {
-		os.Stdin.Close()
-		os.Stdout.Close()
+		in.Close()
+		out.Close()
 	})
 	defer stop()
 	conn, err := pgx.ConnectConfig(ctx, cfg)
@@ -61,7 +96,7 @@ func runServe(args []string) int {
 		return 3
 	}
 	a := store.Authority{Conn: conn, Actor: store.Actor{Principal: principal}}
-	if err = a.ServeSession(ctx, idle.Reader(os.Stdin), idle.Writer(os.Stdout), id, hostconfig.SpoolPath, "v1:"+c.AuthorityID+":"+c.ActivationID+":"+c.HostKeySHA256); err != nil {
+	if err = a.ServeSession(ctx, idle.Reader(in), idle.Writer(out), id, hostconfig.SpoolPath, "v1:"+c.AuthorityID+":"+c.ActivationID+":"+c.HostKeySHA256); err != nil {
 		// Never print database/configuration errors or protected data.
 		fmt.Fprintln(os.Stderr, "INCOMPLETE")
 		return 5
