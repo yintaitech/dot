@@ -45,12 +45,14 @@ install -m 0644 -o postgres /fixture/pg.crt /var/lib/postgresql/data/server.crt
 psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
 CREATE ROLE dot_fixture_login LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'disposable-test-only';
 GRANT dot_runtime TO dot_fixture_login;
+CREATE ROLE dot_fixture_bootstrap LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'disposable-bootstrap-only';
+GRANT dot_bootstrap TO dot_fixture_bootstrap;
 ALTER SYSTEM SET ssl = 'on';
 ALTER SYSTEM SET ssl_cert_file = 'server.crt';
 ALTER SYSTEM SET ssl_key_file = 'server.key';
 SQL
 # Place a password-only TLS rule ahead of the fixture's permissive rules.
-{ printf 'hostssl postgres dot_fixture_login 127.0.0.1/32 scram-sha-256\nhostnossl postgres dot_fixture_login 127.0.0.1/32 reject\n'; cat /var/lib/postgresql/data/pg_hba.conf; } > /fixture/hba
+{ printf 'hostssl postgres dot_fixture_login 127.0.0.1/32 scram-sha-256\nhostnossl postgres dot_fixture_login 127.0.0.1/32 reject\nhostssl postgres dot_fixture_bootstrap 127.0.0.1/32 scram-sha-256\nhostnossl postgres dot_fixture_bootstrap 127.0.0.1/32 reject\n'; cat /var/lib/postgresql/data/pg_hba.conf; } > /fixture/hba
 install -m 0600 -o postgres /fixture/hba /var/lib/postgresql/data/pg_hba.conf
 psql -X -U postgres -v ON_ERROR_STOP=1 -c 'SELECT pg_reload_conf()'
 for i in $(seq 1 30); do
