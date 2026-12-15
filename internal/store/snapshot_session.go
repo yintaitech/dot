@@ -52,6 +52,8 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 			return wire.ErrProtocol
 		}
 		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0])
+	case "show", "diff":
+		return a.ServeDetail(ctx, r, output, trusted)
 	case "log":
 		return a.serveLogWithError(ctx, f, r, output, trusted, spoolDir)
 	case "resolve_scope":
