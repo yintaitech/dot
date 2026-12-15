@@ -120,6 +120,18 @@ func (d *RecordDir) ReadRecord() ([]byte, error) {
 // must first verify the schema, registration, references and restart barrier.
 // An uncertain publication poisons this handle; reopen and recover under lock.
 func (d *RecordDir) ReplaceRecord(payload []byte) error {
+	return d.replaceRecord(payload, runRecordStep)
+}
+
+// recordStep is a call-scoped seam for exercising actual durable boundaries.
+// Production always uses runRecordStep; no configuration or global hook.
+type recordStep func(string, func() error) error
+
+func runRecordStep(_ string, action func() error) error {
+	return action()
+}
+
+func (d *RecordDir) replaceRecord(payload []byte, step recordStep) error {
 	if d.lock < 0 || !d.exclusive || d.uncertain {
 		return ErrUnsafe
 	}
@@ -146,24 +158,29 @@ func (d *RecordDir) ReplaceRecord(payload []byte) error {
 	}
 	f := os.NewFile(uintptr(fd), "protected-state-temp")
 	defer f.Close()
-	n, err := f.Write(raw)
-	if err != nil {
+	if err = step("write", func() error {
+		n, err := f.Write(raw)
+		if err != nil {
+			return err
+		}
+		if n != len(raw) {
+			return io.ErrShortWrite
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
-	if n != len(raw) {
-		return io.ErrShortWrite
-	}
-	if err = f.Sync(); err != nil {
+	if err = step("file-sync", f.Sync); err != nil {
 		return err
 	}
 	if err = d.root.Check(); err != nil {
 		return err
 	}
 	d.uncertain = true
-	if err = unix.Renameat(dir, name, dir, "state"); err != nil {
+	if err = step("rename", func() error { return unix.Renameat(dir, name, dir, "state") }); err != nil {
 		return err
 	}
-	if err = unix.Fsync(dir); err != nil {
+	if err = step("dir-sync", func() error { return unix.Fsync(dir) }); err != nil {
 		return err
 	}
 	got, err := d.ReadRecord()
@@ -179,6 +196,10 @@ func (d *RecordDir) ReplaceRecord(payload []byte) error {
 // registration, referenced artifacts and ancestor anchors must also be
 // verified and synced by the eventual recovery coordinator.
 func (d *RecordDir) syncSelectedRecord(expected []byte) error {
+	return d.syncSelectedRecordSteps(expected, runRecordStep)
+}
+
+func (d *RecordDir) syncSelectedRecordSteps(expected []byte, step recordStep) error {
 	if d.lock < 0 || !d.exclusive || d.uncertain {
 		return ErrUnsafe
 	}
@@ -209,10 +230,10 @@ func (d *RecordDir) syncSelectedRecord(expected []byte) error {
 	if err = d.root.checkPath("state", st); err != nil {
 		return err
 	}
-	if err = f.Sync(); err != nil {
+	if err = step("file-sync", f.Sync); err != nil {
 		return err
 	}
-	if err = unix.Fsync(dir); err != nil {
+	if err = step("dir-sync", func() error { return unix.Fsync(dir) }); err != nil {
 		return err
 	}
 	if err = d.root.checkPath("state", st); err != nil {
