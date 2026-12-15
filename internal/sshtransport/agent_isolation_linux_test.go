@@ -78,6 +78,15 @@ func TestIsolatedAgentProbe(t *testing.T) {
 	if os.Getuid() != uid || os.Geteuid() != uid || os.Getgid() != gid || os.Getegid() != gid {
 		t.Fatal("identity drop failed")
 	}
+	groups, err := unix.Getgroups()
+	if err != nil || len(groups) != 0 {
+		t.Fatal("supplementary groups retained", err)
+	}
+	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var caps [2]unix.CapUserData
+	if err := unix.Capget(&hdr, &caps[0]); err != nil || caps != ([2]unix.CapUserData{}) {
+		t.Fatal("Agent retained capability", err)
+	}
 	if err := unix.Setuid(0); err == nil {
 		t.Fatal("Agent retained root")
 	}

@@ -3,7 +3,8 @@
 set -euo pipefail
 test "${DOT_E3_SSH_FIXTURE:-}" = 1
 test "$(id -u)" = 0
-useradd -M -d /nonexistent -s /usr/sbin/nologin dotagent
+useradd -U -M -d /nonexistent -s /usr/sbin/nologin dotagent
+command -v pgrep >/dev/null
 agent_uid=$(id -u dotagent)
 agent_gid=$(id -g dotagent)
 editor_uid=$(id -u dotfixture)
@@ -19,19 +20,25 @@ grep -F '"sequence":"0"' /fixture/agent-checkout.json
 root_id=$(stat -c '%d:%i' "$root")
 # Actual DAC denial outside the sandbox too. Only the trusted fixture can
 # change live-root group access, and never grants access to its parent.
-for p in /client-fs/registry/state /client-fs/registry/lock /client-fs/client /client-fs/catalog-reader /etc/dot/authority.json /etc/dot/profiles/fixture.json /client-fs/work/r6/facts.md /var/lib/dot/spool; do
-  runuser -u dotagent -- sh -c 'test ! -r "$1" && test ! -w "$1"' sh "$p"
+for p in /client-fs/registry/state /client-fs/registry/lock /client-fs/client /client-fs/catalog-reader /etc/dot/authority.json /etc/dot/profiles/fixture.json /client-fs/work/r6/facts.md; do
+  runuser -u dotagent -- sh -c 'test ! -r "$1" && test ! -w "$1" && ! head -c 1 "$1" >/dev/null 2>&1 && ! ( : >> "$1" ) 2>/dev/null' sh "$p"
 done
+runuser -u dotagent -- sh -c 'test ! -r /var/lib/dot/spool && test ! -w /var/lib/dot/spool && test ! -x /var/lib/dot/spool'
 rc=0
 runuser -u dotagent -- /opt/dot/bin/dot status --workspace "$root" --format json || rc=$?
 test "$rc" = 3
 editor() {
   (cd "$root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
 }
+agent_drained() {
+  local rc=0
+  pgrep -u "$agent_uid" >/dev/null || rc=$?
+  test "$rc" = 1
+}
 agent_edit() {
   # No other process under this dedicated UID is allowed to survive the
   # phase. The fixture owns the exact child and waits for it to exit.
-  if pgrep -u "$agent_uid" >/dev/null; then exit 1; fi
+  agent_drained
   chgrp "$agent_gid" "$root"
   chmod 0770 "$root"
   if test -f "$root/facts.md"; then
@@ -39,7 +46,7 @@ agent_edit() {
     chmod 0660 "$root/facts.md"
   fi
   DOT_AGENT_PROBE=1 DOT_AGENT_UID="$agent_uid" DOT_AGENT_GID="$agent_gid" DOT_AGENT_PHASE="$1" timeout 20s /fixture/ssh.test -test.v -test.run '^TestIsolatedAgentProbe$' < /dev/null
-  if pgrep -u "$agent_uid" >/dev/null; then exit 1; fi
+  agent_drained
   # Revoke the actual separate identity's access before any protected
   # scan. No Agent process or writable fd remains; editor owns root.
   chgrp "$editor_gid" "$root"
