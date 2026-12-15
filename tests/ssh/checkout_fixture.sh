@@ -713,8 +713,8 @@ catalog_dot checkout --repository "$collection_repo" --strand "$b" --workspace /
 printf 'Customer A original\n' > /client-fs/work/collection-source-a/customer.txt
 printf 'Customer B original\n' > /client-fs/work/collection-source-b/customer.txt
 chown "$uid:$gid" /client-fs/work/collection-source-{a,b}/customer.txt
-catalog_dot commit --workspace /client-fs/work/collection-source-a -m 'initial A' --format json
-catalog_dot commit --workspace /client-fs/work/collection-source-b -m 'initial B' --format json
+runuser -u dotfixture -- /opt/dot/bin/dot commit --workspace /client-fs/work/collection-source-a -m 'initial A' --format json
+runuser -u dotfixture -- /opt/dot/bin/dot commit --workspace /client-fs/work/collection-source-b -m 'initial B' --format json
 rc=0
 runuser -u dotfixture -- /opt/dot/bin/dot clone "catalog-reader:$collection_name" "$collection_root" --format json > /fixture/collection-denied.json || rc=$?
 cat /fixture/collection-denied.json
@@ -733,7 +733,7 @@ grep -F '"updated":0' /fixture/collection-unchanged.json
 grep -F '"skipped":2' /fixture/collection-unchanged.json
 # Remote changes one Strand and adds another: untouched B should be skipped.
 printf 'Customer A revised\n' > /client-fs/work/collection-source-a/customer.txt
-catalog_dot commit --workspace /client-fs/work/collection-source-a -m 'update A' --format json
+runuser -u dotfixture -- /opt/dot/bin/dot commit --workspace /client-fs/work/collection-source-a -m 'update A' --format json
 catalog_dot strand create --repository "$collection_repo" --name 'new-customer' --format json
 c=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND name='new-customer'")
 collection_dot update --format json | tee /fixture/collection-updated.json
