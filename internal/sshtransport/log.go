@@ -1,6 +1,7 @@
 package sshtransport
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -31,6 +32,21 @@ func exchangeLog(in io.WriteCloser, out io.Reader, stage io.ReadWriteSeeker, p P
 	if err = in.Close(); err != nil {
 		return wire.LogCompletion{}, err
 	}
+	first, err := wire.ReadFrame(out)
+	if err != nil {
+		return wire.LogCompletion{}, err
+	}
+	if first.Type == wire.Error {
+		if wire.RequireEOF(out) != nil {
+			return wire.LogCompletion{}, wire.ErrProtocol
+		}
+		return wire.LogCompletion{}, wire.ReadLogError(first)
+	}
+	var replay bytes.Buffer
+	if err := wire.WriteFrame(&replay, first); err != nil {
+		return wire.LogCompletion{}, err
+	}
+	out = io.MultiReader(&replay, out)
 	spec, err := wire.ReceiveStream(out, stage, "log_items", wire.MaxSpool)
 	if err != nil {
 		return wire.LogCompletion{}, err

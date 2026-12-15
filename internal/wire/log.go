@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"strconv"
 )
@@ -188,4 +189,45 @@ func ReadLogEnd(r io.Reader, q LogRequest, expected LogCompletion) error {
 		return ErrProtocol
 	}
 	return RequireEOF(r)
+}
+
+var ErrLogDenied = errors.New("DENIED_OR_UNAVAILABLE")
+var ErrLogIntegrity = errors.New("INTEGRITY_ERROR")
+var ErrLogLimit = errors.New("LIMIT_EXCEEDED")
+
+// Only a sanitized code is permitted; no protected target or SQL detail.
+func WriteLogError(w io.Writer, status string) error {
+	if status != ErrLogDenied.Error() && status != ErrLogIntegrity.Error() && status != ErrLogLimit.Error() {
+		return ErrProtocol
+	}
+	raw, err := json.Marshal(map[string]string{"operation": "log", "status": status})
+	if err != nil {
+		return err
+	}
+	return WriteFrame(w, Frame{Type: Error, Payload: raw})
+}
+
+func ReadLogError(f Frame) error {
+	if f.Type != Error {
+		return ErrProtocol
+	}
+	m, err := object(f.Payload, "operation", "status")
+	if err != nil {
+		return err
+	}
+	op, _ := stringValue(m["operation"])
+	status, _ := stringValue(m["status"])
+	if op != "log" {
+		return ErrProtocol
+	}
+	switch status {
+	case "DENIED_OR_UNAVAILABLE":
+		return ErrLogDenied
+	case "INTEGRITY_ERROR":
+		return ErrLogIntegrity
+	case "LIMIT_EXCEEDED":
+		return ErrLogLimit
+	default:
+		return ErrProtocol
+	}
 }

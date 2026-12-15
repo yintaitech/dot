@@ -421,3 +421,33 @@ printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
 local_dot status --format json > /fixture/e-warning.json
 grep -F '"ignore_expansion":["old/late"]' /fixture/e-warning.json
 echo 'UPDATE_REVIEW_RULE_FIXTURE complete'
+
+# Read history from a dirty registered workspace without changing it.
+local_dot log --limit 2 --format jsonl > /fixture/log-cli.jsonl
+test "$(grep -c '"type":"item"' /fixture/log-cli.jsonl)" = 2
+grep -F '"item_count":"2"' /fixture/log-cli.jsonl | grep -F '"type":"complete"'
+grep -F '"sequence":"5"' /fixture/log-cli.jsonl
+grep -F '"sequence":"4"' /fixture/log-cli.jsonl
+if grep -E '"message":|"context":' /fixture/log-cli.jsonl; then exit 1; fi
+local_dot log --limit 1 > /fixture/log-human.txt
+grep -F '"rule change"' /fixture/log-human.txt
+# Explicit scoped historical selector is independent of the workspace.
+runuser -u dotfixture -- /opt/dot/bin/dot log --remote fixture --repository "$repo_id" --strand "$strand_id" --revision 00000000-0000-4000-8000-00000000003c --limit 2 --format json > /fixture/log-historical.json
+grep -F '"sequence":"6"' /fixture/log-historical.json
+grep -F '"sequence":"5"' /fixture/log-historical.json
+grep -F '"item_count":"2"' /fixture/log-historical.json
+runuser -u dotfixture -- /opt/dot/bin/dot log --remote fixture --repository "$repo_id" --strand "$strand_id" --revision 00000000-0000-4000-8000-000000000005 --format json > /fixture/log-genesis.json
+grep -F '"item_count":"0"' /fixture/log-genesis.json
+grep -F '"data":[]' /fixture/log-genesis.json
+rc=0
+runuser -u dotfixture -- /opt/dot/bin/dot log --remote fixture --repository "$repo_id" --strand "$strand_id" --revision 00000000-0000-4000-8000-0000000000ef --format jsonl > /fixture/log-missing.jsonl || rc=$?
+test "$rc" = 3
+grep -F '"status":"DENIED_OR_UNAVAILABLE"' /fixture/log-missing.jsonl
+if grep -F '"type":"complete"' /fixture/log-missing.jsonl; then exit 1; fi
+rc=0
+local_dot log --format json --limit 18446744073709551616 > /fixture/log-limit.json || rc=$?
+test "$rc" = 8
+grep -F '"status":"LIMIT_EXCEEDED"' /fixture/log-limit.json
+printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
+test -z "$(ls -A /client-fs/stage)"
+echo 'LOG_CLI_FIXTURE complete'

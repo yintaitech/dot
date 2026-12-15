@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 
 	"github.com/jackc/pgx/v5"
@@ -52,7 +53,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 		}
 		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0])
 	case "log":
-		return a.ServeLog(ctx, r, output, trusted, spoolDir)
+		return a.serveLogWithError(ctx, f, r, output, trusted, spoolDir)
 	case "resolve_scope":
 		return a.ServeScope(ctx, r, output, trusted)
 	case "snapshot", "init_snapshot":
@@ -139,4 +140,53 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 		return a.AdmitRead(ctx, s)
 	})
 	return wire.SendSnapshot(sender.Send, q, m, content)
+}
+
+// Preserve the internal adapter's no-output-on-error contract. At the
+// public SSH boundary a pre-disclosure failure can carry a sanitized code.
+// After any result frame has been attempted, close incomplete instead.
+type logOutputGuard struct {
+	w         io.Writer
+	attempted bool
+}
+
+func (g *logOutputGuard) Write(p []byte) (int, error) {
+	g.attempted = true
+	return g.w.Write(p)
+}
+
+func (a Authority) serveLogWithError(ctx context.Context, f wire.Frame, input io.Reader, output io.Writer, trusted wire.Identity, spoolDir string) error {
+	g := &logOutputGuard{w: output}
+	err := a.ServeLog(ctx, input, g, trusted, spoolDir)
+	if err == nil || g.attempted {
+		return err
+	}
+	var raw bytes.Buffer
+	if wire.WriteFrame(&raw, f) != nil {
+		return err
+	}
+	q, parseErr := wire.ReadLogRequest(&raw, trusted)
+	if parseErr != nil {
+		return err
+	}
+	status := ""
+	if errors.Is(err, ErrUnavailable) {
+		status = wire.ErrLogDenied.Error()
+	} else if errors.Is(err, history.ErrIntegrity) || errors.Is(err, history.ErrLimit) {
+		repo, _ := history.ParseUUID(q.RepositoryID)
+		strand, _ := history.ParseUUID(q.StrandID)
+		if a.AdmitRead(ctx, history.Scope{Repository: repo, Strand: strand}) != nil {
+			status = wire.ErrLogDenied.Error()
+		} else if errors.Is(err, history.ErrIntegrity) {
+			status = wire.ErrLogIntegrity.Error()
+		} else {
+			status = wire.ErrLogLimit.Error()
+		}
+	}
+	if status != "" {
+		if e := wire.WriteLogError(output, status); e != nil {
+			return e
+		}
+	}
+	return err
 }

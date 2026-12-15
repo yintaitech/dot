@@ -205,8 +205,13 @@ func writeLogOutput(w io.Writer, o logOptions, original string, completion wire.
 
 func logFailure(w io.Writer, format string, err error) int {
 	status, code := checkoutStatus(err)
-	if errors.Is(err, sshtransport.ErrAuthority) {
+	switch {
+	case errors.Is(err, sshtransport.ErrAuthority), errors.Is(err, wire.ErrLogDenied):
 		status, code = "DENIED_OR_UNAVAILABLE", 3
+	case errors.Is(err, wire.ErrLogIntegrity), errors.Is(err, wire.ErrProtocol):
+		status, code = "INTEGRITY_ERROR", 6
+	case errors.Is(err, wire.ErrLogLimit):
+		status, code = "LIMIT_EXCEEDED", 8
 	}
 	if format == "human" {
 		fmt.Fprintln(w, status)
