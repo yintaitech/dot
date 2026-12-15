@@ -133,8 +133,8 @@ func runObserve(args []string) int {
 	if o.Command == "" {
 		o.Command = "status"
 	}
-	if err != nil {
-		return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, err)
+	if err != nil || (o.Command != "status" && o.Command != "diff") {
+		return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, store.ErrInvalidInput)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()

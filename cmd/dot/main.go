@@ -24,37 +24,90 @@ func main() {
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
 		os.Exit(runRepositoryCreate(os.Args[1:]))
 	}
-	for _, arg := range os.Args[1:] {
-		if arg == "strand" || arg == "admin" || arg == "verify" {
-			os.Exit(runCatalog(os.Args[1:]))
-		}
-		if arg == "log" {
-			os.Exit(runLog(os.Args[1:]))
-		}
-		if arg == "commit" {
-			os.Exit(runCommit(os.Args[1:]))
-		}
-		if arg == "result" || arg == "resolve" {
-			for _, a := range os.Args[1:] {
-				if a == "--pending" {
-					os.Exit(runCommit(os.Args[1:]))
-				}
-			}
-			os.Exit(runRecovery(os.Args[1:]))
-		}
-		if arg == "freeze" {
-			os.Exit(runFreeze(os.Args[1:]))
-		}
-		if arg == "show" || arg == "diff" && historicalDiffArgs(os.Args[1:]) {
-			os.Exit(runDetail(os.Args[1:]))
-		}
-		if arg == "status" || arg == "diff" {
-			os.Exit(runObserve(os.Args[1:]))
-		}
-		if arg == "checkout" || arg == "init" || arg == "update" {
-			os.Exit(runCheckout(os.Args[1:]))
-		}
+	args := os.Args[1:]
+	switch commandRoute(args) {
+	case "catalog":
+		os.Exit(runCatalog(args))
+	case "log":
+		os.Exit(runLog(args))
+	case "commit":
+		os.Exit(runCommit(args))
+	case "recovery":
+		os.Exit(runRecovery(args))
+	case "freeze":
+		os.Exit(runFreeze(args))
+	case "detail":
+		os.Exit(runDetail(args))
+	case "observe":
+		os.Exit(runObserve(args))
+	case "checkout":
+		os.Exit(runCheckout(args))
 	}
 	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	os.Exit(2)
+}
+
+// Only options with a value can precede the public command. Consume their
+// values, even when a path, name or profile is itself a command word.
+// Individual command parsers remain responsible for the exact grammar.
+func valueOption(s string) bool {
+	switch s {
+	case "--asset", "--asset-version", "--authority", "--context", "--expect", "--format", "--from", "--from-version", "--limit", "--message", "--name", "--output", "--owner", "--path", "--principal", "--remote", "--repository", "--request", "--revision", "--role", "--strand", "--to", "--to-version", "--transaction", "--workspace", "-m":
+		return true
+	}
+	return false
+}
+
+func hasOption(args []string, names ...string) bool {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		for _, name := range names {
+			if a == name {
+				return true
+			}
+		}
+		if valueOption(a) {
+			i++
+		}
+	}
+	return false
+}
+
+func commandRoute(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if valueOption(a) {
+			i++
+			continue
+		}
+		switch a {
+		case "strand", "admin", "verify":
+			return "catalog"
+		case "log":
+			return "log"
+		case "commit":
+			return "commit"
+		case "result", "resolve":
+			if hasOption(args, "--pending") {
+				return "commit"
+			}
+			return "recovery"
+		case "freeze":
+			return "freeze"
+		case "show":
+			return "detail"
+		case "diff":
+			if historicalDiffArgs(args) {
+				return "detail"
+			}
+			return "observe"
+		case "status":
+			return "observe"
+		case "checkout", "init", "update":
+			return "checkout"
+		default:
+			return ""
+		}
+	}
+	return ""
 }

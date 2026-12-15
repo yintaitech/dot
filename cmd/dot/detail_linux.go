@@ -117,13 +117,7 @@ func parseDetailArgs(args []string) (detailOptions, error) {
 }
 
 func historicalDiffArgs(args []string) bool {
-	for _, a := range args {
-		switch a {
-		case "--repository", "--strand", "--from", "--to", "--from-version", "--to-version":
-			return true
-		}
-	}
-	return false
+	return hasOption(args, "--repository", "--strand", "--from", "--to", "--from-version", "--to-version")
 }
 
 func detailFailure(w io.Writer, o detailOptions, err error) int {

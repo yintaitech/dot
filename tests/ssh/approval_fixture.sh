@@ -118,3 +118,26 @@ test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE reposit
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'previously ignored\\n','UTF8')")" = 1
 echo 'DIRECT_IGNORE_APPROVAL_WARNING complete'
+
+# Before-command workspace option value can itself be a command name.
+for alias in status diff log; do
+  name="go-route-$alias"
+  root="/client-fs/work/$alias"
+  runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+  strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
+  test -n "$strand"
+  runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+  runuser -u dotfixture -- sh -c 'printf "real candidate\n" > "$1/facts.md"' sh "$root"
+  (cd /client-fs/work; runuser -u dotfixture -- /opt/dot/bin/dot --workspace "$alias" freeze --format json) > "/fixture/$name-before.json"
+  (cd /client-fs/work; runuser -u dotfixture -- /opt/dot/bin/dot freeze --workspace "$alias" --format json) > "/fixture/$name-after.json"
+  python3 - "/fixture/$name-before.json" "/fixture/$name-after.json" <<'PYTHON'
+import json, pathlib, sys
+with open(sys.argv[1]) as f: a = json.load(f)
+with open(sys.argv[2]) as f: b = json.load(f)
+assert a['command'] == b['command'] == 'freeze' and a['status'] == b['status'] == 'OK'
+assert a['data']['request_key'] != b['data']['request_key']
+assert len(a['data']['asset_digest']) == len(b['data']['asset_digest']) == 64
+assert (pathlib.Path(b['data']['validation_view']['candidate_path']) / 'facts.md').read_bytes() == b'real candidate\n'
+PYTHON
+  printf 'CLI_ROUTE_VALUE %s complete\n' "$alias"
+done

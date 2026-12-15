@@ -243,11 +243,7 @@ func checkUpdateProjection(in updateIntent, base, target map[string]store.File) 
 	return nil
 }
 
-func stageUpdateTarget(ctx context.Context, d *RecordDir, s stateRecord, pin history.UUID, sequence uint64, digest binding.Digest, files map[string]store.File) (*baseRef, error) {
-	ref, manifest, err := prepareBase(s, pin, sequence, digest, files)
-	if err != nil {
-		return nil, err
-	}
+func stageUpdateTarget(ctx context.Context, d *RecordDir, s stateRecord, ref *baseRef, manifest []byte, files map[string]store.File) (*baseRef, error) {
 	parent, err := openChild(d.root, "generations")
 	if err != nil {
 		return nil, err
@@ -313,6 +309,38 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	if err != nil {
 		return err
 	}
+	// Encode a conservative complete intent before creating any stage or
+	// generation. Only the directory identities of MKDIR actions are
+	// unknown: each decimal uint64 has at most 20 digits. Keep the real
+	// target identity and all other bytes exact, never persist placeholders.
+	ref, manifest, err := prepareBase(s, pin, sequence, digest, target)
+	if err != nil {
+		return err
+	}
+	upper := *plan
+	upper.Actions = append([]updateAction{}, plan.Actions...)
+	for i := range upper.Actions {
+		if upper.Actions[i].Kind == "MKDIR" {
+			max := decimalText(^uint64(0))
+			upper.Actions[i].Dir = &diskRoot{Device: max, Inode: max, Mount: max}
+		}
+	}
+	in := updateIntent{Version: 1, Workspace: s.Workspace, Root: s.Root, Old: *s.Base, Target: *ref, Plan: upper,
+		Retired: updateRetired(s), OldCarry: s.Carry, OldRule: s.DeferredRule}
+	bound, err := json.Marshal(in)
+	if err != nil || len(bound) > history.MaxAssetBytes {
+		return history.ErrLimit
+	}
+	if err := checkUpdateProjection(in, base, target); err != nil {
+		return err
+	}
+	nodes, err := updateExpected(in, 0)
+	if err != nil {
+		return err
+	}
+	if err := verifyUpdateTree(ctx, live, nodes); err != nil {
+		return err
+	}
 	if err := d.syncSelectedRecord(selected); err != nil {
 		return err
 	}
@@ -341,7 +369,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		return err
 	}
 	defer stage.Close()
-	ref, err := stageUpdateTarget(ctx, d, s, pin, sequence, digest, target)
+	_, err = stageUpdateTarget(ctx, d, s, ref, manifest, target)
 	if err != nil {
 		return err
 	}
@@ -364,12 +392,11 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		}
 		a.Dir = &id
 	}
-	in := updateIntent{Version: 1, Workspace: s.Workspace, Root: s.Root, Old: *s.Base, Target: *ref, Plan: *plan,
-		Retired: updateRetired(s), OldCarry: s.Carry, OldRule: s.DeferredRule}
+	in.Plan = *plan
 	if err := checkUpdateProjection(in, base, target); err != nil {
 		return err
 	}
-	nodes, err := updateExpected(in, 0)
+	nodes, err = updateExpected(in, 0)
 	if err != nil {
 		return err
 	}
