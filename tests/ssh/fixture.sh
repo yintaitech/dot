@@ -125,6 +125,8 @@ test -z "$(ls -A /var/lib/dot/spool)"
 grep -F -- '--- PASS: TestOpenSSHIdleFixture' /fixture/idle.log
 echo 'IDLE_SSH_FIXTURE complete'
 
+bash /src/tests/ssh/agent_fixture.sh
+
 # Offline verification is a separate local operator operation. Prepare an
 # independent read-only credential, then explicitly close admission and
 # fence runtime/bootstrap logins. Never reopen this disposable authority.

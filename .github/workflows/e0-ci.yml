@@ -102,7 +102,7 @@ jobs:
           docker cp "$e1_dir/store.test" "${name}-ssh:/fixture/store.test"
           docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl libssl3
           docker inspect --format '{{.Image}}' "${name}-ssh"
-          bash -n tests/ssh/fixture.sh tests/ssh/checkout_fixture.sh
+          bash -n tests/ssh/fixture.sh tests/ssh/checkout_fixture.sh tests/ssh/agent_fixture.sh
           docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh prepare
           docker restart --time 30 "${name}-ssh"
           for i in $(seq 1 60); do
