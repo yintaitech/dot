@@ -63,11 +63,11 @@ func runSnapshot(ctx context.Context, p Profile, originalBinding string, q wire.
 		q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return zero, ErrAuthority
 	}
-	dir, err := os.MkdirTemp(trustedStageDir, "dot-ssh-")
+	dir, release, err := newTransferScratch(trustedStageDir)
 	if err != nil {
 		return zero, err
 	}
-	defer os.RemoveAll(dir)
+	defer release()
 	known := filepath.Join(dir, "known_hosts")
 	if err := os.WriteFile(known, []byte("dot-pinned-authority ssh-ed25519 "+p.HostKey+"\n"), 0600); err != nil {
 		return zero, err

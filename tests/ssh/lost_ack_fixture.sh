@@ -109,6 +109,14 @@ for mode in before-control lost-end truncated-end finalize-read kill-client; do
   test -s "$marker"
   grep -F "\"request_id\":\"$key\"" "$marker"
   restore
+  if test "$mode" = kill-client; then
+    ls -A /client-fs/stage > /fixture/fault-orphan-stage.txt
+    for d in /client-fs/stage/dot-transfer-v1-*; do
+      test -d "$d"
+      test "$(stat -c %u "$d")" = "$uid"
+      test "$(ls -A "$d")" = known_hosts
+    done
+  fi
   editor status --format json > "/fixture/fault-$mode-pending.json"
   if test "$mode" = finalize-read; then
     grep -F '"local_state":"FINALIZATION_REQUIRED"' "/fixture/fault-$mode-pending.json"
@@ -156,19 +164,7 @@ for mode in before-control lost-end truncated-end finalize-read kill-client; do
   grep -F '"dirty":true' "/fixture/fault-$mode-ready.json"
   printf 'later-%s\n' "$mode" | cmp - "$root/facts.md"
   test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 1
-  # SIGKILL leaves unreferenced private transfer scratch. The fixture
-  # records it instead of silently deleting or attributing it to a
-  # transaction. Existing DD recovery must not use it to infer outcome.
-  if test "$mode" = kill-client; then
-    ls -A /client-fs/stage > /fixture/fault-orphan-stage.txt
-    for d in /client-fs/stage/dot-commit-*; do
-      test -d "$d"
-      test "$(stat -c %u "$d")" = "$uid"
-      test "$(ls -A "$d")" = known_hosts
-      rm "$d/known_hosts"
-      rmdir "$d"
-    done
-  fi
+  # Original-key recovery must reclaim the dead client's scratch itself.
   test -z "$(ls -A /client-fs/stage)"
   printf 'FAULT_CASE %s exact original key recovered\n' "$mode"
 done

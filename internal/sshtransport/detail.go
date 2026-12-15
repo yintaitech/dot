@@ -26,11 +26,11 @@ func RunDetail(ctx context.Context, p Profile, original string, q wire.DetailReq
 	if err != nil || b != original || !safePath(stage) || q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return zero, ErrAuthority
 	}
-	dir, err := os.MkdirTemp(stage, "dot-detail-")
+	dir, release, err := newTransferScratch(stage)
 	if err != nil {
 		return zero, err
 	}
-	defer os.RemoveAll(dir)
+	defer release()
 	known := filepath.Join(dir, "known_hosts")
 	if err := os.WriteFile(known, []byte("dot-pinned-authority ssh-ed25519 "+p.HostKey+"\n"), 0600); err != nil {
 		return zero, err

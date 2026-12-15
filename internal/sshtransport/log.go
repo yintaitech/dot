@@ -75,11 +75,11 @@ func RunLog(ctx context.Context, p Profile, originalBinding string, q wire.LogRe
 		q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return nil, wire.LogCompletion{}, ErrAuthority
 	}
-	dir, err := os.MkdirTemp(trustedStageDir, "dot-ssh-")
+	dir, release, err := newTransferScratch(trustedStageDir)
 	if err != nil {
 		return nil, wire.LogCompletion{}, err
 	}
-	defer os.RemoveAll(dir)
+	defer release()
 	known := filepath.Join(dir, "known_hosts")
 	if err = os.WriteFile(known, []byte("dot-pinned-authority ssh-ed25519 "+p.HostKey+"\n"), 0600); err != nil {
 		return nil, wire.LogCompletion{}, err

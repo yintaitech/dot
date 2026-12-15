@@ -33,11 +33,11 @@ func RunCommit(ctx context.Context, p Profile, original, stage string, prepare f
 	if err != nil || !p.AllowsOriginal(original) || !safePath(stage) || prepare == nil {
 		return zero, ErrAuthority
 	}
-	dir, err := os.MkdirTemp(stage, "dot-commit-")
+	dir, release, err := newTransferScratch(stage)
 	if err != nil {
 		return zero, err
 	}
-	defer os.RemoveAll(dir)
+	defer release()
 	known := filepath.Join(dir, "known_hosts")
 	if err := os.WriteFile(known, []byte("dot-pinned-authority ssh-ed25519 "+p.HostKey+"\n"), 0600); err != nil {
 		return zero, err
