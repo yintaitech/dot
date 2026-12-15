@@ -108,7 +108,7 @@ grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = e4 ]; then
   case "${DOT_E4_PROFILE:-}" in
-    base|base-tail|cardinality|capacity|history) ;;
+    base|base-tail|cardinality|capacity|history|diagnostic) ;;
     *) echo 'invalid E4 profile' >&2; exit 2 ;;
   esac
   install -d -m 0700 -o "$(id -u dotfixture)" -g "$(id -g dotfixture)" /var/lib/dot/e4-metrics
@@ -118,6 +118,8 @@ if [ "$1" = e4 ]; then
     python3 /src/tests/ssh/e4_history.py full | tee /fixture/e4-history.log
     grep -Fx "E4_HISTORY_FULL complete revisions=100000" /fixture/e4-history.log
     echo "E4_HISTORY complete"
+  elif [ "$DOT_E4_PROFILE" = diagnostic ]; then
+    python3 /src/tests/ssh/e4_query_diagnostic.py | tee /fixture/e4-diagnostic.log
   else
     python3 /src/tests/ssh/e4_caller.py "$DOT_E4_PROFILE" | tee "/fixture/e4-$DOT_E4_PROFILE.log"
   fi

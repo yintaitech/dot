@@ -2,9 +2,9 @@
 # On the pre-authorized, isolated Linux/ext4 TEST host only. No host ports,
 # no production DB/config/containers, no generic cleanup or network changes.
 set -euo pipefail
-[[ $# = 3 ]] || { echo 'usage: run-isolated.sh base|base-tail|cardinality|capacity|history commit-sha tree-sha' >&2; exit 2; }
+[[ $# = 3 ]] || { echo 'usage: run-isolated.sh base|base-tail|cardinality|capacity|history|diagnostic commit-sha tree-sha' >&2; exit 2; }
 profile=$1; commit=$2; tree=$3
-[[ $profile = base || $profile = base-tail || $profile = cardinality || $profile = capacity || $profile = history ]] || exit 2
+[[ $profile = base || $profile = base-tail || $profile = cardinality || $profile = capacity || $profile = history || $profile = diagnostic ]] || exit 2
 [[ $commit =~ ^[0-9a-f]{40}$ && $tree =~ ^[0-9a-f]{40}$ ]] || exit 2
 test "$(uname -s)" = Linux; test "$(uname -m)" = x86_64
 src=$(cd "$(dirname "$0")/../.." && pwd -P)
