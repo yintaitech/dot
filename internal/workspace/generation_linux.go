@@ -223,6 +223,18 @@ func stageInitialBase(ctx context.Context, d *RecordDir, selected []byte, pin hi
 	if err := d.syncSelectedRecord(selected); err != nil {
 		return nil, err
 	}
+	// Reserve the new immutable base, checkout intent, and the live
+	// materialization before creating protected generation data.
+	plan := storagePlan{dirs: 2}
+	plan.tree(files)
+	plan.file(uint64(len(raw)))
+	plan.file(history.MaxAssetBytes)
+	plan.file(history.MaxAssetBytes)
+	var livePlan storagePlan
+	livePlan.tree(files)
+	if err := preflightProtected(ctx, d, plan, livePlan); err != nil {
+		return nil, err
+	}
 	g, err := mkdirGeneration(parent, ref.Generation.ID)
 	if err != nil {
 		return nil, err

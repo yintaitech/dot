@@ -316,6 +316,23 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	if err := d.syncSelectedRecord(selected); err != nil {
 		return err
 	}
+	budget := storagePlan{dirs: 2}
+	budget.tree(target)
+	budget.file(history.MaxAssetBytes)
+	budget.file(history.MaxAssetBytes)
+	budget.file(history.MaxAssetBytes)
+	for _, action := range plan.Actions {
+		if action.Kind == "MKDIR" {
+			budget.dirs++
+		}
+	}
+	// Disk reservation includes all target bytes as an upper bound
+	// for live replacements; the existing live tree is not quota usage.
+	var liveBudget storagePlan
+	liveBudget.tree(target)
+	if err := preflightProtected(ctx, d, budget, liveBudget); err != nil {
+		return err
+	}
 	stage, err := mkdirGeneration(d.root, "update")
 	if err != nil {
 		return err

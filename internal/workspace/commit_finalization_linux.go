@@ -405,6 +405,12 @@ func finalizeCommit(ctx context.Context, d *RecordDir, s stateRecord, p pendingV
 			return s, err
 		}
 		if s.Finalization.Target == nil {
+			plan := storagePlan{dirs: 1}
+			plan.tree(files)
+			plan.file(uint64(len(raw)))
+			if err := preflightProtected(ctx, d, plan, storagePlan{}); err != nil {
+				return s, err
+			}
 			s.Finalization.Target = ref
 			if err := publishCommitState(d, s); err != nil {
 				return s, err

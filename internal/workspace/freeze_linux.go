@@ -544,6 +544,14 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	if err != nil || len(payload) > history.MaxAssetBytes {
 		return nil, history.ErrLimit
 	}
+	plan := storagePlan{dirs: 1}
+	plan.tree(base)
+	plan.tree(candidate)
+	plan.file(uint64(len(a)))
+	plan.file(uint64(len(payload)))
+	if err := preflightProtected(ctx, d, plan, storagePlan{}); err != nil {
+		return nil, err
+	}
 	p, err := mkdirGeneration(packages, m.Request)
 	if err != nil {
 		return nil, err

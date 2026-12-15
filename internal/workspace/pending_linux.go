@@ -250,6 +250,25 @@ func prepareGuardedPending(ctx context.Context, d *RecordDir, live *Root, sessio
 	if err != nil {
 		return nil, err
 	}
+	// Reserve the exact pending payloads and space for the accepted
+	// candidate generation BEFORE an accepting transport may send.
+	pendingPayload, err := json.Marshal(pending.Record)
+	if err != nil {
+		return nil, err
+	}
+	plan := storagePlan{dirs: 3}
+	plan.file(uint64(len(pendingPayload)))
+	plan.file(uint64(len(pending.Descriptor)))
+	if pending.Metadata != nil {
+		plan.file(uint64(len(pending.Metadata)))
+	}
+	if err := plan.frozenTree(view.Package.Candidate); err != nil {
+		return nil, err
+	}
+	plan.file(history.MaxAssetBytes)
+	if err := preflightProtected(ctx, d, plan, storagePlan{}); err != nil {
+		return nil, err
+	}
 	// Verify all base bytes and manifest before publishing a new dependency.
 	g, err := openChild(d.root, "generations/"+s.Base.Generation.ID)
 	if err != nil {
