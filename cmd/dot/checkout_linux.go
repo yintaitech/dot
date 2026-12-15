@@ -30,6 +30,7 @@ type checkoutOptions struct {
 	Repository string
 	Strand     string
 	Implicit   bool
+	Refresh    bool
 }
 
 func parseCheckoutArgs(args []string) (checkoutOptions, error) {
@@ -40,6 +41,14 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 		arg := args[i]
 		if o.Command == "" && (arg == "checkout" || arg == "init" || arg == "update") {
 			o.Command = arg
+			continue
+		}
+		if arg == "--refresh" {
+			if seen[arg] {
+				return o, store.ErrInvalidInput
+			}
+			seen[arg] = true
+			o.Refresh = true
 			continue
 		}
 		if !strings.HasPrefix(arg, "-") && o.Command != "" {
@@ -75,6 +84,9 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl") ||
 		(o.Command == "init" && seen["--revision"]) || len(positional) > 2 ||
 		seen["--repository"] != seen["--strand"] {
+		return o, store.ErrInvalidInput
+	}
+	if o.Refresh && o.Command != "update" {
 		return o, store.ErrInvalidInput
 	}
 	if o.Command == "update" && (len(positional) != 0 || seen["--repository"] || seen["--strand"] || seen["--remote"] || seen["--revision"]) {
@@ -226,6 +238,18 @@ func runCheckout(args []string) int {
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if o.Command == "update" {
+		profile, found, e := hostconfig.LocalCollectionProfile(o.Selection.Root)
+		if e != nil {
+			return fail(e)
+		}
+		if found {
+			return runCollectionUpdate(o, profile)
+		}
+		if o.Refresh {
+			return fail(store.ErrInvalidInput)
+		}
 	}
 	if o.Command == "update" || o.Command == "checkout" && (o.Implicit || o.Selection.Repository == "" && o.Repository == "") {
 		selection, profile, found, err := hostconfig.LocateRegisteredWorkspace(o.Selection.Root, o.Implicit)

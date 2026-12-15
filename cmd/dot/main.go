@@ -49,6 +49,8 @@ func main() {
 		measuredExit(runObserve(args))
 	case "checkout":
 		measuredExit(runCheckout(args))
+	case "clone":
+		measuredExit(runClone(args))
 	}
 	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	measuredExit(2)
@@ -110,6 +112,8 @@ func commandRoute(args []string) string {
 			return "observe"
 		case "status":
 			return "observe"
+		case "clone":
+			return "clone"
 		case "checkout", "init", "update":
 			return "checkout"
 		default:
@@ -125,8 +129,10 @@ Working directory
   init REMOTE:REPOSITORY/STRAND [DIR]      Register files against an empty Strand.
   checkout REMOTE:REPOSITORY/STRAND [DIR]  Download a snapshot. Default is the current directory.
   checkout --revision ID                  Switch a clean workspace to an exact revision.
-  update                                  Advance a clean workspace to remote HEAD without merging.
-  status                                  Show base, pending requests and changed paths.
+  clone REMOTE:REPOSITORY DIR             Download all current Strand snapshots.
+  update                                  Advance a clean Strand, or sync at a collection root.
+  status                                  At a Repo root: verify the captured collection pins.
+                                          At a Strand: show base, pending and changed paths.
   diff                                    Compare local sizes and SHA-256 digests with the base.
 
 History
