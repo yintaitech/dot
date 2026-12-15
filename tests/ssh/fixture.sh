@@ -126,10 +126,11 @@ grep -F -- '--- PASS: TestOpenSSHIdleFixture' /fixture/idle.log
 echo 'IDLE_SSH_FIXTURE complete'
 
 bash /src/tests/ssh/agent_fixture.sh
+bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an
 # independent read-only credential, then explicitly close admission and
-# fence runtime/bootstrap logins. Never reopen this disposable authority.
+# fence runtime/bootstrap logins. Never reopen the predecessor activation.
 psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
 CREATE ROLE dot_fixture_verify LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'disposable-verify-only';
 GRANT USAGE ON SCHEMA dot TO dot_fixture_verify;
@@ -200,3 +201,4 @@ grep -F '"type":"complete"' /fixture/offline-restored.jsonl
 grep -F '"integrity":"VERIFIED"' /fixture/offline-restored.jsonl
 rm /etc/dot/offline-verify.json
 echo 'OFFLINE_VERIFY_CLI_FIXTURE complete'
+bash /src/tests/ssh/succession_fixture.sh run

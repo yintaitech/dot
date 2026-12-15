@@ -146,3 +146,36 @@ func TestExchangeLog(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileSuccessionEndpointAndRollback(t *testing.T) {
+	p := profileFixture()
+	old, err := p.Binding()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := p
+	raw, _ := base64.StdEncoding.DecodeString(p.HostKey)
+	raw[len(raw)-1] ^= 1
+	p.HostKey = base64.StdEncoding.EncodeToString(raw)
+	p.ActivationID = "44444444-4444-4444-8444-444444444444"
+	active, err := p.Binding()
+	if err != nil || p.AllowsOriginal(old) {
+		t.Fatal("unapproved change", err)
+	}
+	p.Succession = &wire.Succession{Authority: p.AuthorityID, Records: []wire.SuccessionEdge{{
+		Predecessor: old, Successor: active, Host: p.Host, Port: "22", User: p.User,
+		Evidence: "operator", Approved: true, Verified: true, Fenced: true,
+	}}}
+	if !p.AllowsOriginal(old) || !p.AllowsOriginal(active) {
+		t.Fatal("approved chain refused")
+	}
+	bad := p
+	bad.Host = "different.invalid"
+	if bad.AllowsOriginal(old) {
+		t.Fatal("wrong endpoint accepted")
+	}
+	original.Succession = p.Succession
+	if original.AllowsOriginal(old) {
+		t.Fatal("retired activation accepted")
+	}
+}
