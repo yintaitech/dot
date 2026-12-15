@@ -323,7 +323,7 @@ def parse_one_manifest(raw, revision, sequence, expected_bytes):
 
 
 @contextmanager
-def pinned_session():
+def wire_session():
     p = json.loads(Path("/etc/dot/profiles/catalog-reader.json").read_text())
     known = Path("/fixture/permission-known")
     known.write_text("dot-permission-fixture ssh-ed25519 " + p["host_key"] + "\n")
@@ -343,17 +343,23 @@ def pinned_session():
         assert typ == 2 and json.loads(raw) == {
             "protocol": 1, "principal_id": A, "authority_id": p["authority_id"],
             "activation_id": p["activation_id"]}
-        send(proc, frame(3, {"operation": "incremental_snapshot",
-                            "authority_id": p["authority_id"], "activation_id": p["activation_id"],
-                            "repository_id": repo, "strand_id": concurrent,
-                            "base_manifest_digest": "0"*64}))
-        yield proc, read_stream(proc, "snapshot_manifest")
+        yield proc, p
     finally:
         if proc.poll() is None:
             proc.kill()
         proc.wait(timeout=10)
         proc.stdin.close()
         proc.stdout.close()
+
+
+@contextmanager
+def pinned_session():
+    with wire_session() as (proc, p):
+        send(proc, frame(3, {"operation": "incremental_snapshot",
+                            "authority_id": p["authority_id"], "activation_id": p["activation_id"],
+                            "repository_id": repo, "strand_id": concurrent,
+                            "base_manifest_digest": "0"*64}))
+        yield proc, read_stream(proc, "snapshot_manifest")
 
 
 with pinned_session() as (proc, manifest):
@@ -408,3 +414,69 @@ for label in ("unknown", "duplicate", "truncated", "trailing"):
         assert proc.wait(timeout=10) != 0, label
         print("WIRE_SNAPSHOT_NEED_REJECTED " + label, flush=True)
 assert rows(repo, concurrent) == "2" and head(repo, concurrent) == "2"
+
+
+# F-WIRE read request rejection: independent real SSH client, with a
+# successful control for each exact selector. Invalid framing/schema must
+# disclose no protected frame, even when the principal and scope are valid.
+# This is request-side evidence, not mid-stream revocation or power-loss proof.
+profile_data = json.loads(Path("/etc/dot/profiles/catalog-reader.json").read_text())
+common = {
+    "authority_id": profile_data["authority_id"],
+    "activation_id": profile_data["activation_id"],
+    "repository_id": repo,
+    "strand_id": concurrent,
+}
+requests = {
+    "log": dict(common, operation="log", revision_id=second["revision_id"], limit="2"),
+    "show": dict(common, operation="show", mode="revision",
+                 first=second["revision_id"], second="", path="permission.txt", raw=True),
+    "diff": dict(common, operation="diff", mode="revision",
+                 first=first["revision_id"], second=second["revision_id"], path="", raw=False),
+}
+
+for op, query in requests.items():
+    with wire_session() as (proc, _):
+        send(proc, frame(3, query))
+        proc.stdin.close()
+        if op == "log":
+            data = read_stream(proc, "log_items")
+            items = [json.loads(line) for line in data.splitlines()]
+            assert len(items) == 3, items  # pin record + two log entries
+            assert items[0] == {"revision_id": second["revision_id"], "sequence": "2"}, items
+            assert [item["revision_id"] for item in items[1:]] == [
+                second["revision_id"], first["revision_id"]], items
+            assert [item["sequence"] for item in items[1:]] == ["2", "1"], items
+        else:
+            data = read_stream(proc, "history_detail")
+            detail = json.loads(data)
+            assert detail["query"] == query and detail["pinned_revision_id"] == second["revision_id"], detail
+            if op == "show":
+                assert read_stream(proc, "detail_content") == b"new R2\n"
+            else:
+                assert len(detail["changes"]) == 1 and detail["changes"][0]["path"] == "permission.txt", detail
+        typ, raw = read_frame(proc)
+        end = json.loads(raw)
+        assert typ == 5 and end["status"] == "OK" and end["sha256"] == sha(data), end
+        assert read_frame(proc, allow_eof=True) is None and proc.wait(timeout=10) == 0
+    encoded = json.dumps(query, separators=(",", ":")).encode()
+    bad_cases = {
+        "unknown-field": frame(3, dict(query, principal_id=A)),
+        "duplicate-field": frame(3, encoded[:-1] + b',"operation":"' + op.encode() + b'"}'),
+        "missing-field": frame(3, {k: v for k, v in query.items() if k != "strand_id"}),
+        "wrong-authority": frame(3, dict(query, authority_id="99999999-9999-4999-8999-999999999999")),
+        "wrong-activation": frame(3, dict(query, activation_id="99999999-9999-4999-8999-999999999999")),
+        "truncated": frame(3, query)[:-1],
+        "trailing": frame(3, query) + b"x",
+        "oversized": struct.pack(">IB", 65537, 3),
+    }
+    for label, payload in bad_cases.items():
+        with wire_session() as (proc, _):
+            send(proc, payload)
+            proc.stdin.close()
+            assert read_frame(proc, allow_eof=True) is None, (op, label, "protected response")
+            assert proc.wait(timeout=10) != 0, (op, label)
+        print("WIRE_READ_REQUEST_REJECTED operation=" + op + " case=" + label
+              + " protected_payload_bytes=0", flush=True)
+assert rows(repo, concurrent) == "2" and head(repo, concurrent) == "2"
+print("WIRE_READ_REQUEST_MATRIX complete cases=24 positive_controls=3", flush=True)

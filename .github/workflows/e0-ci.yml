@@ -20,7 +20,7 @@ jobs:
     env:
       DOT_E3_LONGITUDINAL: regression
     steps: &suite_steps
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node.js 24)
         id: checkout
         with:
           persist-credentials: false

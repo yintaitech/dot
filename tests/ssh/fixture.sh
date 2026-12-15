@@ -106,7 +106,12 @@ done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 bash /src/tests/ssh/checkout_fixture.sh
-python3 /src/tests/ssh/permission_caller.py
+python3 /src/tests/ssh/permission_caller.py | tee /fixture/permission-caller.log
+for case in P01 P02 P03 P04 P05 P06 P07_SNAPSHOT P08 P09 P10; do
+  grep -Fx "PERMISSION_${case} complete" /fixture/permission-caller.log
+done
+grep -Fx 'WIRE_READ_REQUEST_MATRIX complete cases=24 positive_controls=3' /fixture/permission-caller.log
+test "$(grep -c '^WIRE_READ_REQUEST_REJECTED ' /fixture/permission-caller.log)" = 24
 /fixture/ssh.test -test.v -test.run '^TestOpenSSHCommitFixture$' | tee /fixture/commit-wire.log
 grep -F -- '--- PASS: TestOpenSSHCommitFixture' /fixture/commit-wire.log
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a3'")" = 2
