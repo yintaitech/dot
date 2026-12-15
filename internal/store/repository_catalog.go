@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
-	"strconv"
 )
 
 // A complete authorized catalog, including an empty repository. Parent lock
@@ -60,7 +61,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		return nil, nil, ErrUnavailable
 	}
 	var nameText pgtype.Text
-	if err = tx.QueryRow(ctx, "SELECT CASE WHEN octet_length(name)<=4096 THEN name ELSE NULL END FROM dot.repositories WHERE repository_id=$1", sqlID(repo)).Scan(&nameText); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT CASE WHEN octet_length(name)<=$2 THEN name ELSE NULL END FROM dot.repositories WHERE repository_id=$1", sqlID(repo), history.MaxCatalogLabelBytes).Scan(&nameText); err != nil {
 		return nil, nil, err
 	}
 	if !nameText.Valid {
@@ -81,10 +82,10 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	// Parent authorization remains locked; concurrent Strand commits need no
 	// artificial repository-wide revision or retained per-member locks.
 	header := &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}
-	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=4096 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
+	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
  FROM dot.strands s LEFT JOIN dot.revisions r
  ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
- WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1)
+ WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1, history.MaxCatalogLabelBytes)
 	if err != nil {
 		return header, nil, err
 	}

@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
+
+	"github.com/yintaitech/dot/internal/history"
 )
 
 func TestCatalogCompleteAndScope(t *testing.T) {
@@ -135,5 +138,41 @@ func TestRepositoryCatalogStreamCanonical(t *testing.T) {
 	}
 	if catalogRowLimit(q) != 200000 || catalogRowLimit(CatalogRequest{Operation: "strand_list"}) != 100000 {
 		t.Fatal("independent bounds")
+	}
+}
+
+func TestCatalogLabelByteBoundary(t *testing.T) {
+	q := CatalogRequest{Operation: "strand_create", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
+	id := Identity{AuthorityID: q.AuthorityID, ActivationID: q.ActivationID, PrincipalID: "00000000-0000-4000-8000-000000000003"}
+	for _, tc := range []struct {
+		name  string
+		valid bool
+	}{
+		{strings.Repeat("a", 4095), true}, {strings.Repeat("é", 2048), true}, {strings.Repeat("é", 2048) + "a", false}, {"", false}, {"invalid\x00", false},
+	} {
+		name := tc.name
+		if history.ValidCatalogLabel(name) != tc.valid {
+			t.Fatal("label contract", len(name))
+		}
+		q.Name = name
+		var b bytes.Buffer
+		e := WriteCatalogRequest(&b, q)
+		if tc.valid {
+			got, e2 := ReadCatalogRequest(&b, id)
+			if e != nil || e2 != nil || got != q {
+				t.Fatal("valid label", len(name), e, e2)
+			}
+		} else {
+			if e == nil || b.Len() != 0 {
+				t.Fatal("invalid label emitted", len(name))
+			}
+			raw, _ := json.Marshal(q)
+			if e = WriteFrame(&b, Frame{Type: Control, Payload: raw}); e != nil {
+				t.Fatal(e)
+			}
+			if _, e = ReadCatalogRequest(&b, id); e == nil {
+				t.Fatal("invalid label read", len(name))
+			}
+		}
 	}
 }

@@ -47,7 +47,7 @@ func (q CatalogRequest) valid() bool {
 	case "strand_list":
 		return q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "strand_create":
-		return q.RepositoryID != "" && q.StrandID == "" && catalogLabel(q.Name) && q.PrincipalID == "" && q.Role == ""
+		return q.RepositoryID != "" && q.StrandID == "" && history.ValidCatalogLabel(q.Name) && q.PrincipalID == "" && q.Role == ""
 	case "verify":
 		return q.RepositoryID != "" && q.StrandID != "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "admin_list":
@@ -134,7 +134,7 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 		return false
 	}
 	if q.Operation == "repository_catalog" {
-		if r.Repository == nil || !uuid(r.Repository.RepositoryID) || !catalogLabel(r.Repository.Name) || len(r.Repository.Name) > 4096 || !catalogRole(r.Repository.Role) ||
+		if r.Repository == nil || !uuid(r.Repository.RepositoryID) || !history.ValidCatalogLabel(r.Repository.Name) || !catalogRole(r.Repository.Role) ||
 			q.RepositoryID != "" && r.Repository.RepositoryID != q.RepositoryID || q.Name != "" && r.Repository.Name != q.Name {
 			return false
 		}
@@ -163,7 +163,7 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 			q.RepositoryID != "" && s.RepositoryID != q.RepositoryID {
 			return false
 		}
-		if r.Repository != nil && (len(s.Name) > 4096 || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
+		if r.Repository != nil && (!history.ValidCatalogLabel(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
 			return false
 		}
 		last = key

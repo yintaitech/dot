@@ -10,8 +10,8 @@ import (
 )
 
 // ServeSnapshotBatch handles only independently pinned read operations.
-// Each member's ProtectedSender closes at its own END. The outer sender
-// carries only batch acknowledgement and final END; there is no lock over IO.
+// Each member has its own protected response boundary. Batch acknowledgement
+// and final END also have separate boundaries; there is no lock over IO.
 func (a Authority) ServeSnapshotBatch(ctx context.Context, input io.Reader, output io.Writer, id wire.Identity) error {
 	if id.PrincipalID != wireUUID(a.Actor.Principal) {
 		return wire.ErrProtocol
@@ -47,8 +47,12 @@ func (a Authority) ServeSnapshotBatch(ctx context.Context, input io.Reader, outp
 		role = current
 		return tx.Commit(ctx)
 	}
-	outer := wire.NewProtectedSender(ctx, output, auth)
-	if e = outer.Send(wire.BatchAccept(h)); e != nil {
+	sendOuter := func(f wire.Frame) error {
+		g := &responseGuard{w: output}
+		e := wire.NewProtectedSender(ctx, g, auth).Send(f)
+		return g.diagnose(ctx, h.Operation, e, auth)
+	}
+	if e = sendOuter(wire.BatchAccept(h)); e != nil {
 		return e
 	}
 	for {
@@ -60,7 +64,7 @@ func (a Authority) ServeSnapshotBatch(ctx context.Context, input io.Reader, outp
 			if b.Count == 0 || *finish != b.Finish(h, "batch_request_end") || wire.RequireEOF(input) != nil {
 				return wire.ErrProtocol
 			}
-			return outer.Send(wire.BatchEnd(h, b))
+			return sendOuter(wire.BatchEnd(h, b))
 		}
 		if e = b.Admit(h, m); e != nil {
 			return e
@@ -78,16 +82,23 @@ func (a Authority) ServeSnapshotBatch(ctx context.Context, input io.Reader, outp
 				return nil
 			})
 		}
-		if e = admit(ctx); e != nil {
-			return e
-		}
-		manifest, content, e := a.snapshotData(ctx, s, m.Request)
+		// A diagnosis is terminal for the entire batch. No buffered member
+		// becomes publishable. Preserve the standalone rule: after a frame
+		// has been attempted in this member, close incomplete instead.
+		g := &responseGuard{w: output}
+		e = func() error {
+			if e := admit(ctx); e != nil {
+				return e
+			}
+			manifest, content, e := a.snapshotData(ctx, s, m.Request)
+			if e != nil {
+				return e
+			}
+			sender := wire.NewProtectedSender(ctx, g, admit)
+			return wire.SendBatchSnapshot(sender.Send, input, m, manifest, content, b)
+		}()
 		if e != nil {
-			return e
-		}
-		sender := wire.NewProtectedSender(ctx, output, admit)
-		if e = wire.SendBatchSnapshot(sender.Send, input, m, manifest, content, b); e != nil {
-			return e
+			return g.diagnose(ctx, m.Request.Operation(), e, admit)
 		}
 	}
 }

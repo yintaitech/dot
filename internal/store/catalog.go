@@ -16,7 +16,7 @@ func validLabel(s string) bool { return s != "" && utf8.ValidString(s) && !strin
 // dedicated bootstrap role, not a remotely exposed runtime capability.
 // The initial owner must already be registered by the operator.
 func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner history.UUID) (history.UUID, error) {
-	if !validLabel(name) {
+	if !history.ValidCatalogLabel(name) {
 		return history.UUID{}, ErrInvalidInput
 	}
 	tx, e := beginAuthority(ctx, conn)
@@ -51,7 +51,7 @@ func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner
 // Parent FOR UPDATE precedes a fresh authorization statement. Genesis and
 // head are published atomically; no global history or child ACL is synthesized.
 func (a Authority) CreateStrand(ctx context.Context, repo history.UUID, name string) (history.Scope, Pin, error) {
-	if !validLabel(name) {
+	if !history.ValidCatalogLabel(name) {
 		return history.Scope{}, Pin{}, ErrInvalidInput
 	}
 	tx, e := beginAuthority(ctx, a.Conn)

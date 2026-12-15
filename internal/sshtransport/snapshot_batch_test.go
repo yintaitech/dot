@@ -46,7 +46,7 @@ func TestSnapshotBatchTwoMembersAndTerminal(t *testing.T) {
 		manifests = append(manifests, wire.SnapshotManifest{Revision: rev, Sequence: 1, Entries: entries, Digest: md})
 		contents = append(contents, map[binding.Digest][]byte{d: a, db: b})
 	}
-	for _, mode := range []string{"ok", "missing-end", "wrong-end", "member-truncated", "trailing"} {
+	for _, mode := range []string{"ok", "missing-end", "wrong-end", "member-truncated", "trailing", "accept-denied", "member-denied", "member-integrity", "final-denied", "diagnostic-trailing"} {
 		t.Run(mode, func(t *testing.T) {
 			inR, inW := io.Pipe()
 			outR, outW := io.Pipe()
@@ -70,6 +70,9 @@ func TestSnapshotBatchTwoMembersAndTerminal(t *testing.T) {
 					if e != nil || got != h {
 						return wire.ErrProtocol
 					}
+					if mode == "accept-denied" {
+						return wire.WriteDiagnostic(w, h.Operation, wire.ErrRemoteDenied)
+					}
 					if e = wire.WriteFrame(w, wire.BatchAccept(h)); e != nil {
 						return e
 					}
@@ -81,6 +84,12 @@ func TestSnapshotBatchTwoMembersAndTerminal(t *testing.T) {
 						if e = budget.Admit(h, m); e != nil {
 							return e
 						}
+						if i == 1 && mode == "member-denied" {
+							return wire.WriteDiagnostic(w, m.Request.Operation(), wire.ErrRemoteDenied)
+						}
+						if i == 1 && mode == "member-integrity" {
+							return wire.WriteDiagnostic(w, m.Request.Operation(), wire.ErrRemoteIntegrity)
+						}
 						if mode == "member-truncated" && i == 1 {
 							return nil
 						}
@@ -91,6 +100,15 @@ func TestSnapshotBatchTwoMembersAndTerminal(t *testing.T) {
 					_, finish, e := wire.ReadBatchNext(r)
 					if e != nil || finish == nil || *finish != budget.Finish(h, "batch_request_end") || wire.RequireEOF(r) != nil {
 						return wire.ErrProtocol
+					}
+					if mode == "final-denied" || mode == "diagnostic-trailing" {
+						if e = wire.WriteDiagnostic(w, h.Operation, wire.ErrRemoteDenied); e != nil {
+							return e
+						}
+						if mode == "diagnostic-trailing" {
+							_, e = w.Write([]byte{42})
+						}
+						return e
 					}
 					if mode == "missing-end" {
 						return nil
@@ -121,6 +139,20 @@ func TestSnapshotBatchTwoMembersAndTerminal(t *testing.T) {
 				}
 			} else if e == nil || result != nil {
 				t.Fatal("partial batch returned data", mode, e)
+			}
+			switch mode {
+			case "accept-denied", "member-denied", "final-denied":
+				if e != wire.ErrRemoteDenied {
+					t.Fatal("lost denial", e)
+				}
+			case "member-integrity":
+				if e != wire.ErrRemoteIntegrity {
+					t.Fatal("lost integrity diagnostic", e)
+				}
+			case "diagnostic-trailing":
+				if e != wire.ErrProtocol {
+					t.Fatal("invalid terminal diagnostic", e)
+				}
 			}
 			inW.Close()
 			outR.Close()

@@ -1,13 +1,16 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
 
@@ -119,5 +122,69 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	}
 	if e = r.VerifyAuthorityOffline(ctx); e != nil {
 		t.Fatal(e)
+	}
+}
+
+func TestPostgresCatalogLabelBoundary(t *testing.T) {
+	if os.Getenv("DOT_E1_PG_FIXTURE") != "1" {
+		t.Skip("disposable PG fixture only")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	admin, e := pgx.Connect(ctx, fixtureDSN)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer admin.Close(ctx)
+	bootstrap, e := pgx.Connect(ctx, fixtureDSN)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer bootstrap.Close(ctx)
+	if _, e = bootstrap.Exec(ctx, "SET ROLE dot_bootstrap"); e != nil {
+		t.Fatal(e)
+	}
+	a := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: fixtureID(3)}}
+	name := strings.Repeat("é", history.MaxCatalogLabelBytes/2)
+	oversized := name + "a"
+	if _, e = BootstrapRepository(ctx, bootstrap, oversized, a.Actor.Principal); !errors.Is(e, ErrInvalidInput) {
+		t.Fatal("oversized repository", e)
+	}
+	repo, e := BootstrapRepository(ctx, bootstrap, name, a.Actor.Principal)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e = a.CreateStrand(ctx, repo, oversized); !errors.Is(e, ErrInvalidInput) {
+		t.Fatal("oversized strand", e)
+	}
+	s, _, e := a.CreateStrand(ctx, repo, name)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := wire.Identity{AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", PrincipalID: wireUUID(a.Actor.Principal)}
+	q := wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, RepositoryID: wireUUID(repo)}
+	row, members, e := a.repositoryCatalog(ctx, q)
+	if e != nil || row.Name != name || len(members) != 1 || members[0].Name != name {
+		t.Fatal("valid boundary must sync", e)
+	}
+	// Inject a legacy out-of-contract label through the disposable admin only.
+	// It must fail closed with a typed LIMIT, not silently drop the member.
+	if _, e = admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", oversized, sqlID(repo), sqlID(s.Strand)); e != nil {
+		t.Fatal(e)
+	}
+	defer func() {
+		if _, e := admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", name, sqlID(repo), sqlID(s.Strand)); e != nil {
+			t.Error(e)
+		}
+	}()
+	var in, out bytes.Buffer
+	if e = wire.WriteCatalogRequest(&in, q); e != nil {
+		t.Fatal(e)
+	}
+	if e = a.ServeCatalog(ctx, &in, &out, id); !errors.Is(e, history.ErrLimit) {
+		t.Fatal("legacy label diagnostic", e)
+	}
+	if got, e := wire.ReceiveCatalog(&out, q); !errors.Is(e, wire.ErrLogLimit) || got.Strands != nil {
+		t.Fatal("partial catalogue or wrong error", e)
 	}
 }

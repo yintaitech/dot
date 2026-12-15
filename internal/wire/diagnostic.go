@@ -14,7 +14,7 @@ var (
 
 func diagnosticOperation(op string) bool {
 	switch op {
-	case "result", "resolve", "snapshot", "init_snapshot", "incremental_snapshot":
+	case "result", "resolve", "snapshot", "init_snapshot", "incremental_snapshot", "snapshot_batch_v1":
 		return true
 	}
 	return false

@@ -288,10 +288,7 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	if e = v.db.QueryRow(ctx, "SELECT occupied FROM registry_meta WHERE singleton=1").Scan(&count); e != nil || count != n+1 {
 		t.Fatal("quota or registration lost", count, e)
 	}
-	actual, e := v.readCollectionPins(ctx, path)
-	if e != nil || !bytes.Equal(actual.Plan, o.Attempt) || !bytes.Equal(actual.Plan, published.Plan) || actual.Observed != nil || len(actual.Record.Pins) != n {
-		t.Fatal("selected plan/observed", e)
-	}
+	actual := assertPublishedSelection(t, ctx, v, path, o.Attempt, published, n)
 	expected := catalogPins(catalog)
 	expectedDigest, e := pinsDigestV2(expected)
 	if e != nil || !bytes.Equal(expectedDigest, digest) {
@@ -321,5 +318,71 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	}
 	if e = retireV2Observation(ctx, v, o); e != nil {
 		t.Fatal(e)
+	}
+}
+
+// Compare persisted generation identities, not the deduplicated materialized
+// Record.Observed slice. The same generation is intentionally both pointers.
+func assertPublishedSelection(t *testing.T, ctx context.Context, v *registryV2, path string, attempt []byte, published v2Collection, n int) v2Collection {
+	t.Helper()
+	actual, e := v.readCollectionPins(ctx, path)
+	if e != nil || !bytes.Equal(actual.Plan, attempt) || !bytes.Equal(actual.Plan, published.Plan) || !bytes.Equal(actual.Observed, attempt) || !bytes.Equal(actual.Observed, published.Observed) || len(actual.Record.Pins) != n {
+		t.Fatal("selected plan/observed", e)
+	}
+	return actual
+}
+
+func TestRegistryPublicationSelectedGeneration(t *testing.T) {
+	ctx := context.Background()
+	h, _, _, _ := checkoutHostFixture(t)
+	parentPath, parent := fixtureRoot(t)
+	h.WorkspaceParent, h.WorkspaceParentID = parentPath, parent.id
+	path := filepath.Join(parentPath, "small-publication")
+	v, e := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer v.Close()
+	var prior v2Collection
+	for i := 0; i < 2; i++ {
+		scope := observationScopeForTest(t, h, path, prior)
+		o, e := beginV2Observation(ctx, v, scope)
+		if e != nil {
+			t.Fatal(e)
+		}
+		src := sourceV2(h, 2)
+		if i == 1 {
+			for j := range src.Strands {
+				src.Strands[j].RevisionID = fmt.Sprintf("00000000-0000-4000-a000-%012x", 60+j)
+				src.Strands[j].Sequence = "2"
+			}
+		}
+		if e = sealV2Observation(v, o, scope, src); e != nil {
+			t.Fatal(e)
+		}
+		catalog, digest, e := loadV2Observation(ctx, v, o)
+		if e != nil {
+			t.Fatal(e)
+		}
+		c, e := prepareCollectionV2(ctx, v, o, scope, catalog)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = stageCollectionV2(ctx, v, o, c, catalogPins(catalog), digest); e != nil {
+			t.Fatal(e)
+		}
+		published, e := publishCollectionV2(ctx, v, o, c, i == 1, registrydb.MaxClaims)
+		if e != nil {
+			t.Fatal(e)
+		}
+		prior = assertPublishedSelection(t, ctx, v, path, o.Attempt, published, 2)
+		for j, p := range catalogPins(catalog) {
+			if prior.Record.Pins[j] != p {
+				t.Fatal("selected incorrect pin", p)
+			}
+		}
+		if e = retireV2Observation(ctx, v, o); e != nil {
+			t.Fatal(e)
+		}
 	}
 }

@@ -93,6 +93,9 @@ func BatchAccept(h BatchHeader) Frame {
 }
 func ReadBatchAccept(r io.Reader, h BatchHeader) error {
 	f, e := ReadFrame(r)
+	if e == nil && f.Type == Error {
+		return readDiagnostic(r, f, h.Operation)
+	}
 	want := BatchAccept(h)
 	if e != nil || f.Type != want.Type || !bytes.Equal(f.Payload, want.Payload) {
 		return ErrProtocol
@@ -231,6 +234,9 @@ func BatchEnd(h BatchHeader, b *BatchBudget) Frame {
 }
 func ReadBatchEnd(r io.Reader, h BatchHeader, b *BatchBudget) error {
 	f, e := ReadFrame(r)
+	if e == nil && f.Type == Error {
+		return readDiagnostic(r, f, h.Operation)
+	}
 	want := BatchEnd(h, b)
 	if e != nil || f.Type != End || !bytes.Equal(f.Payload, want.Payload) || RequireEOF(r) != nil {
 		return ErrProtocol
