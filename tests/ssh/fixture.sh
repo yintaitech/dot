@@ -108,7 +108,7 @@ grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = e4 ]; then
   case "${DOT_E4_PROFILE:-}" in
-    base|cardinality|capacity|history) ;;
+    base|base-tail|cardinality|capacity|history) ;;
     *) echo 'invalid E4 profile' >&2; exit 2 ;;
   esac
   install -d -m 0700 -o "$(id -u dotfixture)" -g "$(id -g dotfixture)" /var/lib/dot/e4-metrics

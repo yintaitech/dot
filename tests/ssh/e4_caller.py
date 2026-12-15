@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / 'oracle'))
 from e4_fixture import sql_fixture
 
 assert os.getenv('DOT_E3_SSH_FIXTURE') == '1' and os.geteuid() == 0
-assert len(sys.argv)==2 and sys.argv[1] in ('smoke','base','cardinality')
+assert len(sys.argv)==2 and sys.argv[1] in ('smoke','base','base-tail','cardinality')
 MODE=sys.argv[1]
 UID=pwd.getpwnam('dotfixture')
 USER=UID.pw_name
@@ -150,8 +150,8 @@ def commit(s,scope,root,count,trial):
     return expected
 
 
-def base_trials(n,assets):
-    for rep in range(1 if MODE=='smoke' else 6):
+def base_trials(n,assets,reps=None):
+    for rep in (reps if reps is not None else range(1 if MODE=='smoke' else 6)):
         trial=f'{n}/{assets}/{"smoke" if MODE=="smoke" else "warmup" if rep==0 else rep}'
         s,scope=fixture(n,assets,rep,'one'); root=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-one'; other=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-update'
         checkout(s,scope,root,'checkout',True,trial); checkout(s,scope,other,'checkout_setup',False,trial)
@@ -168,6 +168,10 @@ def main():
     if MODE=='smoke':base_trials(20,12)
     elif MODE=='base':
         for n in (100,1000,10000):base_trials(n,200)
+    elif MODE=='base-tail':
+        # Resume only unmeasured reps after the original setup RETRYABLE.
+        # Separate new-container warmup; original evidence stays unchanged.
+        base_trials(10000,200,[0,2,3,4,5])
     else:
         for n in (1000,10000):
             s,scope=fixture(n,10000,0,'cardinality')
