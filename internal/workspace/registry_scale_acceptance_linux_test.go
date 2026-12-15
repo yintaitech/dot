@@ -163,7 +163,12 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	if e = stageCollectionV2(ctx, v, o, c, catalogPins(catalog), digest); e != nil {
 		t.Fatal(e)
 	}
-	refresh := os.Getenv("DOT_REGISTRY_COLLECTION_PUBLICATION_REFRESH") == "1"
+	mode := os.Getenv("DOT_REGISTRY_COLLECTION_PUBLICATION_REFRESH")
+	if mode != "" && mode != "1" && mode != "registered" {
+		t.Fatal("invalid refresh mode")
+	}
+	refresh := mode != ""
+	var oldMembers []collectionPin
 	if refresh {
 		c, e = publishCollectionV2(ctx, v, o, c, false, registrydb.MaxClaims)
 		if e != nil {
@@ -171,6 +176,33 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 		}
 		if e = retireV2Observation(ctx, v, o); e != nil {
 			t.Fatal(e)
+		}
+		if mode == "registered" {
+			src := sourceV2(h, n)
+			fakeFetch := func(context.Context, CheckoutHost, string, string, string) (wire.CatalogResult, error) {
+				return src, nil
+			}
+			fakeCheckout := func(ctx context.Context, child CheckoutHost, sel CheckoutSelection) (CheckoutResult, error) {
+				return checkoutInitial(ctx, child, sel, func(_ context.Context, _ sshtransport.Profile, _ string, req wire.SnapshotRequest, _ string) (wire.SnapshotData, error) {
+					repo, _ := history.ParseUUID(req.RepositoryID)
+					strand, _ := history.ParseUUID(req.StrandID)
+					rev, _ := history.ParseUUID(req.RevisionID)
+					entries := map[string]history.Entry{}
+					md, e := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, rev, 1, entries)
+					return wire.SnapshotData{Manifest: wire.SnapshotManifest{Revision: rev, Sequence: 1, Entries: entries, Digest: md}, Contents: map[binding.Digest][]byte{}}, e
+				}, -1)
+			}
+			start := time.Now()
+			result, e := syncCollectionV2(ctx, h, path, "", "", false, fakeFetch, fakeCheckout)
+			if e != nil || result.State != "READY" || result.Updated != n {
+				t.Fatal("registered setup", e)
+			}
+			t.Logf("REGISTRY_REGISTERED_REFRESH_SETUP n=%d elapsed=%s", n, time.Since(start))
+			c, e = v.readCollectionPins(ctx, path)
+			if e != nil {
+				t.Fatal(e)
+			}
+			oldMembers = append([]collectionPin{}, c.Record.Pins...)
 		}
 		scope = observationScopeForTest(t, h, path, c)
 		o, e = beginV2Observation(ctx, v, scope)
@@ -215,34 +247,51 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	ready := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
-	var writerStart time.Time
-	v.step = func(name string) {
-		if name == "catalog-publish-write-acquired" {
+	var writerStart, writerCommitStart, writerCommitReturn time.Time
+	writerCtx := registrydb.WithWriteTrace(ctx, func(step string) {
+		switch step {
+		case "acquired":
 			writerStart = time.Now()
 			close(acquired)
+		case "commit-start":
+			writerCommitStart = time.Now()
+		case "commit-return":
+			writerCommitReturn = time.Now()
 		}
-	}
+	})
 	type outcome struct {
-		start, attempt, end time.Time
-		err                 error
+		start, attempt, acquired, beginReturn, end time.Time
+		err                                        error
 	}
 	contender := make(chan outcome, 1)
 	go func() {
 		var once sync.Once
-		var attempt time.Time
+		var attempt, lockAcquired, beginReturn time.Time
 		start := time.Now()
-		contenderCtx := registrydb.WithWriteAttempt(ctx, func() {
-			once.Do(func() {
-				close(ready)
-				select {
-				case <-acquired:
-				case <-release:
+		contenderCtx := registrydb.WithWriteTrace(ctx, func(step string) {
+			switch step {
+			case "attempt":
+				once.Do(func() {
+					close(ready)
+					select {
+					case <-acquired:
+					case <-release:
+					}
+					attempt = time.Now()
+				})
+			case "acquired":
+				if beginReturn.IsZero() {
+					lockAcquired = time.Now()
+					beginReturn = lockAcquired
 				}
-				attempt = time.Now()
-			})
+			case "begin-failed":
+				if beginReturn.IsZero() {
+					beginReturn = time.Now()
+				}
+			}
 		})
 		_, e := initExisting(contenderCtx, h, q, fetch)
-		contender <- outcome{start, attempt, time.Now(), e}
+		contender <- outcome{start, attempt, lockAcquired, beginReturn, time.Now(), e}
 	}()
 	select {
 	case <-ready:
@@ -252,7 +301,7 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 		t.Fatal("contender did not reach writer boundary")
 	}
 	start := time.Now()
-	published, publishErr := publishCollectionV2(ctx, v, o, c, refresh, registrydb.MaxClaims)
+	published, publishErr := publishCollectionV2(writerCtx, v, o, c, refresh, registrydb.MaxClaims)
 	finished := time.Now()
 	if publishErr != nil {
 		t.Fatal("publication", publishErr)
@@ -264,8 +313,11 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 	if result.start.IsZero() {
 		t.Fatal(result.err)
 	}
-	overlap := !result.attempt.IsZero() && !result.attempt.Before(writerStart) && result.attempt.Before(finished)
-	t.Logf("REGISTRY_COLLECTION_PUBLICATION members=%d publish_elapsed=%s writer_hold_upper=%s independent_registration_elapsed=%s overlap=%t write_attempt_delay=%s refresh=%t independent_error=%v", n, finished.Sub(start), finished.Sub(writerStart), result.end.Sub(result.start), overlap, result.attempt.Sub(writerStart), refresh, result.err)
+	overlap := !result.attempt.IsZero() && !result.attempt.Before(writerStart) && result.attempt.Before(writerCommitStart) && !result.beginReturn.IsZero() && (result.acquired.IsZero() || !result.beginReturn.Before(writerCommitStart))
+	if writerCommitStart.IsZero() || writerCommitReturn.IsZero() {
+		t.Fatal("missing writer commit timing")
+	}
+	t.Logf("REGISTRY_COLLECTION_PUBLICATION members=%d publish_elapsed=%s writer_hold_lower=%s writer_hold_upper=%s independent_registration_elapsed=%s overlap=%t write_attempt_delay=%s contender_begin_wait=%s contender_acquired=%t mode=%s independent_error=%v", n, finished.Sub(start), writerCommitStart.Sub(writerStart), writerCommitReturn.Sub(writerStart), result.end.Sub(result.start), overlap, result.attempt.Sub(writerStart), result.beginReturn.Sub(result.attempt), !result.acquired.IsZero(), mode, result.err)
 	if !overlap {
 		t.Fatal("contender did not overlap the publication; calibration invalid")
 	}
@@ -300,17 +352,37 @@ func TestRegistryCollectionPublicationCalibration(t *testing.T) {
 			t.Fatal("pin mismatch", i)
 		}
 		claim, e := v.db.Claim(ctx, filepath.Join(path, p.Strand))
-		if e != nil || claim.Phase != "RESERVED" || len(claim.Collection) != 16 || len(claim.Workspace) != 16 || claim.Path != filepath.Join(path, p.Strand) || seen[string(claim.Workspace)] {
+		wantPhase := "RESERVED"
+		if mode == "registered" {
+			wantPhase = "REGISTERED"
+		}
+		if e != nil || claim.Phase != wantPhase || len(claim.Collection) != 16 || len(claim.Workspace) != 16 || claim.Path != filepath.Join(path, p.Strand) || seen[string(claim.Workspace)] {
 			t.Fatal("claim mismatch", i, e)
 		}
 		seen[string(claim.Workspace)] = true
-		var body v2ReservedPin
-		if e = decodeStrictJSON(claim.Body, &body); e != nil || body.Pin != p || body.Scope.Repository != actual.Record.Repository || body.Scope.Strand != p.Strand || body.Scope.Authority != actual.Record.Authority || body.Scope.Principal != actual.Record.Principal || body.Scope.Profile != actual.Record.Profile {
-			t.Fatal("claim scope or revision mismatch", i, e)
+		if mode == "registered" {
+			r, e := decodeV2Registration(claim)
+			if e != nil || r.Scope.Repository != actual.Record.Repository || r.Scope.Strand != p.Strand || r.Scope.Authority != actual.Record.Authority || r.Scope.Principal != actual.Record.Principal || r.Scope.Profile != actual.Record.Profile {
+				t.Fatal("registered claim scope", i, e)
+			}
+			local, e := v2ObserveMember(ctx, v, claim.Path)
+			if e != nil || local.Workspace != r.Workspace || local.Revision != oldMembers[i].Revision || local.Sequence != oldMembers[i].Sequence || local.Dirty || local.Phase != "READY" {
+				t.Fatal("registered prior state changed", i, e)
+			}
+		} else {
+			var body v2ReservedPin
+			if e = decodeStrictJSON(claim.Body, &body); e != nil || body.Pin != p || body.Scope.Repository != actual.Record.Repository || body.Scope.Strand != p.Strand || body.Scope.Authority != actual.Record.Authority || body.Scope.Principal != actual.Record.Principal || body.Scope.Profile != actual.Record.Profile {
+				t.Fatal("claim scope or revision mismatch", i, e)
+			}
 		}
 		cid, e := registryUUID(actual.Record.ID)
 		if e != nil || !bytes.Equal(cid, claim.Collection) {
 			t.Fatal("collection identity", i, e)
+		}
+	}
+	if mode == "registered" {
+		if e = verifyV2Associations(ctx, v); e != nil {
+			t.Fatal(e)
 		}
 	}
 	if e = v.db.Verify(ctx); e != nil {

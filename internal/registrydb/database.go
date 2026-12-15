@@ -172,20 +172,27 @@ func (d *DB) check(ctx context.Context, anchor string) error {
 	return nil
 }
 
-// WithWriteAttempt records the actual call boundary of the driver write
-// transaction. Used by isolated contention calibration; no default hook.
-type writeAttemptKey struct{}
+// WithWriteTrace records exact driver call boundaries for isolated contention
+// calibration. Application callers supply no hook.
+type writeTraceKey struct{}
 
-func WithWriteAttempt(ctx context.Context, fn func()) context.Context {
-	return context.WithValue(ctx, writeAttemptKey{}, fn)
+func WithWriteTrace(ctx context.Context, fn func(string)) context.Context {
+	return context.WithValue(ctx, writeTraceKey{}, fn)
 }
 func (d *DB) Write(ctx context.Context, fn func(*sql.Tx) error) error {
-	if hook, ok := ctx.Value(writeAttemptKey{}).(func()); ok && hook != nil {
-		hook()
+	hook, _ := ctx.Value(writeTraceKey{}).(func(string))
+	if hook != nil {
+		hook("attempt")
 	}
 	tx, e := d.db.BeginTx(ctx, nil)
 	if e != nil {
+		if hook != nil {
+			hook("begin-failed")
+		}
 		return e
+	}
+	if hook != nil {
+		hook("acquired")
 	}
 	defer tx.Rollback()
 	if e = fn(tx); e != nil {
@@ -193,7 +200,14 @@ func (d *DB) Write(ctx context.Context, fn func(*sql.Tx) error) error {
 	}
 	// If commit is uncertain the caller must reopen and read exact durable
 	// identities. Never retry a different reservation based on this error.
-	return tx.Commit()
+	if hook != nil {
+		hook("commit-start")
+	}
+	e = tx.Commit()
+	if hook != nil {
+		hook("commit-return")
+	}
+	return e
 }
 
 // Read uses the driver's deferred, read-only begin mode. It never
