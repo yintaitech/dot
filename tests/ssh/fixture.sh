@@ -67,7 +67,7 @@ chmod 0640 /etc/dot/authority.json
   # postmaster and all backends start with the configured TLS context.
   exit 0
   ;;
-run)
+tls-probe|run)
   ;;
 *)
   exit 2
@@ -80,6 +80,24 @@ for probe in 1 2; do
   psql -X -U postgres -v ON_ERROR_STOP=1 -Atc 'SELECT NOT pg_is_in_recovery()' | grep -qx t
 done
 echo 'INDEPENDENT_TLS_PROBES complete'
+if [ "$1" = tls-probe ]; then
+  /fixture/store.test -test.v -test.run '^TestPostgresTLSLifecycle/usr/sbin/sshd -t -f /fixture/sshd_config
+/usr/sbin/sshd -f /fixture/sshd_config -E /fixture/sshd.log
+trap 'kill "$(cat /fixture/sshd.pid)" 2>/dev/null || true' EXIT
+/fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
+bash /src/tests/ssh/checkout_fixture.sh
+# An arbitrary command must fail, even with the authorized client key.
+printf 'dot-fixture ssh-ed25519 %s\n' "$(awk '{print $2}' /fixture/host.pub)" > /fixture/known
+if /usr/bin/ssh -F /dev/null -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oHostKeyAlias=dot-fixture -oUserKnownHostsFile=/fixture/known -oGlobalKnownHostsFile=/dev/null -i /fixture/client -p 2222 dotfixture@127.0.0.1 'id'; then
+  echo 'arbitrary command unexpectedly succeeded' >&2
+  exit 1
+fi
+test -z "$(ls -A /var/lib/dot/spool)"
+
+  psql -X -U postgres -v ON_ERROR_STOP=1 -Atc 'SELECT NOT pg_is_in_recovery()' | grep -qx t
+  echo 'DIRECT_PGX_TLS_PROBES complete'
+  exit 0
+fi
 /usr/sbin/sshd -t -f /fixture/sshd_config
 /usr/sbin/sshd -f /fixture/sshd_config -E /fixture/sshd.log
 trap 'kill "$(cat /fixture/sshd.pid)" 2>/dev/null || true' EXIT
