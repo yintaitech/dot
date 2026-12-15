@@ -52,7 +52,7 @@ func finishRegistration(d *RecordDir, live *Root, initial stateRecord) (string, 
 	if idx < 0 {
 		return "", ErrUnsafe
 	}
-	if _, err := live.List(".", 0); err != nil {
+	if err := checkRegistrationRoot(live, initial); err != nil {
 		return "", err
 	}
 	slots, err := openChild(d.root, "workspaces")
@@ -171,7 +171,7 @@ func finishRegistration(d *RecordDir, live *Root, initial stateRecord) (string, 
 	if err := w.syncSelectedRecord(payload); err != nil {
 		return "", err
 	}
-	if _, err := live.List(".", 0); err != nil {
+	if err := checkRegistrationRoot(live, initial); err != nil {
 		return "", err
 	}
 	if err := syncDir(live); err != nil {
@@ -205,6 +205,9 @@ func resumeRegistration(d *RecordDir, live *Root, q CheckoutSelection, principal
 			return false, ErrUnsafe
 		}
 		p := *e.Initial
+		if p.InitTarget != nil {
+			return false, ErrUnsafe
+		}
 		if p.Repository != q.Repository || p.Strand != q.Strand || p.Principal != principal ||
 			p.Authority != authority || p.Profile != profile {
 			return false, ErrUnsafe

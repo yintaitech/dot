@@ -133,10 +133,14 @@ type stateRecord struct {
 	Rejected     *artifactRef      `json:"rejected"`
 	Carry        []string          `json:"carry"`
 	Deferred     *artifactRef      `json:"deferred"`
-	Checkout     *checkoutProgress `json:"checkout"`
+	Checkout    *checkoutProgress `json:"checkout"`
+	InitTarget  *baseRef          `json:"init_target"`
 }
 
 func (s stateRecord) valid() bool {
+	if s.InitTarget != nil && (s.Phase != "INITIALIZING" || s.Checkout != nil || !s.InitTarget.valid() || s.InitTarget.Sequence != "0") {
+		return false
+	}
 	if s.Checkout != nil {
 		n, ok := parseDecimal(s.Checkout.Cursor)
 		if s.Phase != "MATERIALIZING" || s.Base != nil || !ok || n > history.MaxEntries || s.Checkout.Dirs == nil || uint64(len(s.Checkout.Dirs)) > n {

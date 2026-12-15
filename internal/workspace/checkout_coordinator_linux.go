@@ -119,7 +119,7 @@ func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, f
 	}
 	s, err := decodeState(raw)
 	if err != nil || s.Repository != q.Repository || s.Strand != q.Strand ||
-		s.Principal != h.Profile.PrincipalID || s.Authority != binding || s.Profile != h.ProfileName {
+		s.Principal != h.Profile.PrincipalID || s.Authority != binding || s.Profile != h.ProfileName || s.InitTarget != nil {
 		return zero, ErrUnsafe
 	}
 	switch s.Phase {
