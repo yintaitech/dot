@@ -99,3 +99,36 @@ func TestRegistryV2DisjointClaimProgress(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestRegistryV2RejectAliasedDatabaseAndSidecars(t *testing.T) {
+	ctx := context.Background()
+	path, root := fixtureRoot(t)
+	if e := InitializeRegistryV2(ctx, path, root.id); e != nil {
+		t.Fatal(e)
+	}
+	alias := filepath.Join(path, "alias")
+	if e := os.Link(filepath.Join(path, registryDatabaseName), alias); e != nil {
+		t.Fatal(e)
+	}
+	if v, e := openRegistryV2(ctx, path, root.id); e == nil {
+		v.Close()
+		t.Fatal("hardlinked database accepted")
+	}
+	if e := os.Remove(alias); e != nil {
+		t.Fatal(e)
+	}
+	target := filepath.Join(path, "target")
+	if e := os.WriteFile(target, []byte("preserve"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Symlink(target, filepath.Join(path, registryDatabaseName+"-wal")); e != nil {
+		t.Fatal(e)
+	}
+	if v, e := openRegistryV2(ctx, path, root.id); e == nil {
+		v.Close()
+		t.Fatal("symlinked WAL accepted")
+	}
+	if raw, e := os.ReadFile(target); e != nil || string(raw) != "preserve" {
+		t.Fatal("foreign file changed", raw, e)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
@@ -221,6 +222,18 @@ func (d *DB) Verify(ctx context.Context) error {
 	if e = d.db.QueryRowContext(ctx, "SELECT occupied,(SELECT count(*) FROM claim) FROM registry_meta WHERE singleton=1").Scan(&occupied, &actual); e != nil || occupied != actual {
 		return ErrUnsafe
 	}
+	// Selected pointers must refer to the same collection's complete
+	// immutable generation. Staged row counts must agree independently.
+	for _, query := range []string{
+		`SELECT EXISTS(SELECT 1 FROM collection c LEFT JOIN catalog_generation p ON p.id=c.plan LEFT JOIN catalog_generation o ON o.id=c.observed WHERE (c.plan IS NOT NULL AND (p.id IS NULL OR p.collection_id<>c.id OR p.sealed<>1)) OR (c.observed IS NOT NULL AND (o.id IS NULL OR o.collection_id<>c.id OR o.sealed<>1)))`,
+		`SELECT EXISTS(SELECT 1 FROM catalog_generation g WHERE g.staged_count<>(SELECT count(*) FROM catalog_member m WHERE m.generation=g.id) OR (g.sealed=1 AND g.staged_count<>g.count))`,
+		`SELECT EXISTS(SELECT 1 FROM physical_binding p LEFT JOIN claim w ON w.path=p.path LEFT JOIN collection c ON c.path=p.path WHERE (p.kind IN ('root','slot','staged') AND w.path IS NULL) OR (p.kind IN ('collection','collection-staged') AND c.path IS NULL))`,
+	} {
+		var bad int
+		if e = d.db.QueryRowContext(ctx, query).Scan(&bad); e != nil || bad != 0 {
+			return ErrUnsafe
+		}
+	}
 	return nil
 }
 
@@ -287,7 +300,7 @@ func ReserveClaimsLimit(ctx context.Context, tx *sql.Tx, claims []Claim, limit i
 	return nil
 }
 func validPath(p string) bool {
-	return filepath.IsAbs(p) && filepath.Clean(p) == p && p != "/" && !strings.ContainsRune(p, 0) && len(p) <= 4096
+	return filepath.IsAbs(p) && filepath.Clean(p) == p && p != "/" && !strings.ContainsRune(p, 0) && utf8.ValidString(p) && len(p) <= 4096
 }
 func ConvertClaim(ctx context.Context, tx *sql.Tx, path string, id []byte, from, to string, body []byte) error {
 	if len(body) == 0 {

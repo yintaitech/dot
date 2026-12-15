@@ -258,6 +258,7 @@ func stageCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observat
 		if e = v.db.Write(ctx, func(tx *sql.Tx) error { return registrydb.StageMembers(ctx, tx, o.Attempt, members) }); e != nil {
 			return e
 		}
+		v.completedStep("catalog-chunk")
 	}
 	return nil
 }

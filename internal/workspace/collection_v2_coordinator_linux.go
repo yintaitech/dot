@@ -33,7 +33,7 @@ func v2ObserveMember(ctx context.Context, v *registryV2, path string) (Workspace
 		return zero, e
 	}
 	defer slots.Close()
-	o, e := observeRegistered(ctx, slots, r.registration)
+	o, e := observeRegistered(ctx, slots, r.registration, r.Scope)
 	if e != nil {
 		return zero, e
 	}
@@ -331,6 +331,11 @@ func collectionStatusV2(ctx context.Context, regPath string, regID RootIdentity,
 		return zero, false, e
 	}
 	defer v.Close()
+	if _, e = v.collection(ctx, path); errors.Is(e, sql.ErrNoRows) {
+		return zero, false, nil
+	} else if e != nil {
+		return zero, false, e
+	}
 	unlock, e := v.collectionLock(path)
 	if e != nil {
 		return zero, false, e

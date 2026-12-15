@@ -103,6 +103,19 @@ func openRegistryV2(ctx context.Context, path string, id RootIdentity) (*registr
 		r.Close()
 		return nil, e
 	}
+	for _, name := range []string{"workspaces", "locks", "observations"} {
+		child, e := openChild(r, name)
+		if e != nil {
+			r.Close()
+			return nil, e
+		}
+		e = registryPrivateDir(child)
+		child.Close()
+		if e != nil {
+			r.Close()
+			return nil, e
+		}
+	}
 	v := &registryV2{root: r, identity: st}
 	v.db, e = registrydb.Open(ctx, filepath.Join(path, registryDatabaseName), registryAnchor(r))
 	if e != nil {
@@ -397,7 +410,7 @@ func VerifyRegistryV2(ctx context.Context, path string, id RootIdentity) error {
 		return e
 	}
 	defer v.Close()
-	return v.db.Verify(ctx)
+	return verifyV2Associations(ctx, v)
 }
 
 func (v *registryV2) completedStep(name string) {
@@ -410,6 +423,20 @@ func (v *registryV2) completedStep(name string) {
 // against other processes. SQLite FULL/durable intent recovery remains the
 // authority if actual writes later fail.
 func (v *registryV2) preflight(bytes, inodes uint64) error {
+	var meta uint64
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		file, e := registryFile(v.root, registryDatabaseName+suffix, suffix != "")
+		if e != nil {
+			return e
+		}
+		if file.Size < 0 {
+			return ErrUnsafe
+		}
+		meta += uint64(file.Size)
+	}
+	if meta > 2<<30 {
+		return history.ErrLimit
+	}
 	var st unix.Statfs_t
 	if e := unix.Fstatfs(v.root.fd, &st); e != nil || st.Bsize <= 0 {
 		return ErrUnsafe

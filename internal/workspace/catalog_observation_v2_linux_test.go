@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,7 +28,7 @@ type observationCrashFixture struct {
 func sourceV2(h CheckoutHost, n int) wire.CatalogResult {
 	r := wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, RepositoryID: testUUID(1)}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: []wire.CatalogStrand{}, Grants: []wire.CatalogGrant{}}
 	for i := 0; i < n; i++ {
-		r.Strands = append(r.Strands, wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: testUUID(byte(30 + i)), Name: "customer", RevisionID: testUUID(byte(60 + i)), Sequence: "1", Role: "admin"})
+		r.Strands = append(r.Strands, wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: fmt.Sprintf("00000000-0000-4000-8000-%012x", 30+i), Name: "customer", RevisionID: fmt.Sprintf("00000000-0000-4000-9000-%012x", 60+i), Sequence: "1", Role: "admin"})
 	}
 	return r
 }
@@ -89,6 +90,13 @@ func advanceObservationFixture(t *testing.T, v *registryV2, h CheckoutHost, path
 	if e != nil {
 		t.Fatal(e)
 	}
+	if cut == 6 {
+		v.step = func(name string) {
+			if name == "catalog-chunk" {
+				kill(6)
+			}
+		}
+	}
 	if e = stageCollectionV2(ctx, v, o, c, catalogPins(r), digest); e != nil {
 		t.Fatal(e)
 	}
@@ -112,11 +120,15 @@ func TestCatalogObservationCrashChild(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer v.Close()
-	advanceObservationFixture(t, v, f.Host, f.Path, 2, f.Cut)
+	n := 2
+	if f.Cut == 6 {
+		n = 1001
+	}
+	advanceObservationFixture(t, v, f.Host, f.Path, n, f.Cut)
 	t.Fatal("fault boundary not reached")
 }
 func TestCatalogObservationPublicationCrash(t *testing.T) {
-	for _, cut := range []int{1, 2, 3, 4, 5} {
+	for _, cut := range []int{1, 2, 3, 4, 5, 6} {
 		t.Run(strconv.Itoa(cut), func(t *testing.T) {
 			ctx := context.Background()
 			h, _, _, _ := checkoutHostFixture(t)
@@ -173,10 +185,14 @@ func TestCatalogObservationPublicationCrash(t *testing.T) {
 					t.Fatal("lost pending marker", e)
 				}
 			} else {
-				if len(got.Record.latestPins()) != 2 {
+				want := 2
+				if cut == 6 {
+					want = 1001
+				}
+				if len(got.Record.latestPins()) != want {
 					t.Fatal("lost verified watermark", got)
 				}
-				if cut < 5 && calls != 0 || cut == 5 && calls != 1 {
+				if cut != 5 && calls != 0 || cut == 5 && calls != 1 {
 					t.Fatal("wrong source recovery", calls)
 				}
 			}

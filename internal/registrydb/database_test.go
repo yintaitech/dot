@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -115,5 +118,125 @@ func TestWrongAnchorAndSchema(t *testing.T) {
 	if a, e := Open(ctx, p, "anchor"); e == nil {
 		a.Close()
 		t.Fatal("unexpected schema")
+	}
+}
+
+// Injection by SQLite's actual page allocator, not filling the host disk.
+// A FULL failure in a writer transaction cannot consume a claim or clear
+// previously durable observation evidence.
+func TestSQLiteFullRetainsPriorClaimsAndMarker(t *testing.T) {
+	ctx := context.Background()
+	path, d := fixture(t)
+	if e := d.Write(ctx, func(tx *sql.Tx) error {
+		if e := ReserveClaims(ctx, tx, []Claim{{Path: "/prior", Workspace: id(1), Phase: "INITIALIZING", Body: []byte("initial")}}); e != nil {
+			return e
+		}
+		return BeginObservation(ctx, tx, Observation{Path: "/repo", Attempt: id(2), Scope: []byte("scope")})
+	}); e != nil {
+		t.Fatal(e)
+	}
+	var pages int
+	if e := d.QueryRow(ctx, "PRAGMA page_count").Scan(&pages); e != nil {
+		t.Fatal(e)
+	}
+	if e := d.Write(ctx, func(tx *sql.Tx) error {
+		if _, e := tx.Exec("PRAGMA max_page_count=" + strconv.Itoa(pages)); e != nil {
+			return e
+		}
+		return ReserveClaims(ctx, tx, []Claim{{Path: "/too-big", Workspace: id(3), Phase: "INITIALIZING", Body: make([]byte, 4<<20)}})
+	}); e == nil {
+		t.Fatal("allocator quota did not reject")
+	}
+	other, e := Open(ctx, path, "anchor")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer other.Close()
+	if _, e = other.Claim(ctx, "/prior"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = other.Claim(ctx, "/too-big"); !errors.Is(e, sql.ErrNoRows) {
+		t.Fatal("partial claim", e)
+	}
+	if _, e = other.Observation(ctx, "/repo"); e != nil {
+		t.Fatal("lost marker", e)
+	}
+	if e = other.Verify(ctx); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestRegistryIndexedPointAndRangePlans(t *testing.T) {
+	ctx := context.Background()
+	_, d := fixture(t)
+	for _, query := range []string{
+		"EXPLAIN QUERY PLAN SELECT workspace FROM claim WHERE path='/example'",
+		"EXPLAIN QUERY PLAN SELECT path FROM claim WHERE path>='/example/' AND path<'/example0' LIMIT 1",
+		"EXPLAIN QUERY PLAN SELECT path FROM collection WHERE path='/example'",
+		"EXPLAIN QUERY PLAN SELECT mount FROM physical_binding WHERE path='/example' AND kind='root'",
+	} {
+		rows, e := d.Query(ctx, query)
+		if e != nil {
+			t.Fatal(e)
+		}
+		found := false
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if e = rows.Scan(&id, &parent, &unused, &detail); e != nil {
+				rows.Close()
+				t.Fatal(e)
+			}
+			if strings.Contains(detail, "SEARCH") && strings.Contains(detail, "INDEX") {
+				found = true
+			}
+			if strings.Contains(detail, "SCAN ") {
+				rows.Close()
+				t.Fatal(query, detail)
+			}
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil || !found {
+			t.Fatal(query, e, found)
+		}
+	}
+}
+
+func TestConcurrentAdmissionsShareQuota(t *testing.T) {
+	ctx := context.Background()
+	path, first := fixture(t)
+	second, e := Open(ctx, path, "anchor")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer second.Close()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for i, db := range []*DB{first, second} {
+		go func(i int, db *DB) {
+			<-start
+			results <- db.Write(ctx, func(tx *sql.Tx) error {
+				return ReserveClaimsLimit(ctx, tx, []Claim{{Path: fmt.Sprintf("/concurrent/%d", i), Workspace: id(byte(i + 1)), Phase: "RESERVED", Body: []byte("claim")}}, 1)
+			})
+		}(i, db)
+	}
+	close(start)
+	admitted, denied := 0, 0
+	for i := 0; i < 2; i++ {
+		e := <-results
+		if e == nil {
+			admitted++
+		} else if errors.Is(e, ErrLimit) {
+			denied++
+		} else {
+			t.Fatal(e)
+		}
+	}
+	if admitted != 1 || denied != 1 {
+		t.Fatal(admitted, denied)
+	}
+	if e = first.Verify(ctx); e != nil {
+		t.Fatal(e)
 	}
 }
