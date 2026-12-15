@@ -156,7 +156,7 @@ func (s stateRecord) valid() bool {
 	}
 	if s.UpdateCursor != nil {
 		n, ok := parseDecimal(*s.UpdateCursor)
-		if !ok || n > 2*history.MaxEntries || s.Phase != "MATERIALIZING" || s.Base == nil || s.Checkout != nil || s.Transition == nil || s.Deferred != nil || s.Rejected != nil || s.Disposition != nil {
+		if !ok || n > 2*history.MaxEntries || s.Phase != "MATERIALIZING" || s.Base == nil || s.Checkout != nil || s.Transition == nil || s.Rejected != nil || s.Disposition != nil {
 			return false
 		}
 	}

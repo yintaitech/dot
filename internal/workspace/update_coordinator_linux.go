@@ -33,7 +33,7 @@ func readyCheckoutResult(d *RecordDir) (CheckoutResult, error) {
 // and authority binding under the protected exclusive workspace lock.
 func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int) (CheckoutResult, error) {
 	var zero CheckoutResult
-	if s.Base == nil || s.CommitCleanup || s.Package != nil || s.Pending != nil || s.Disposition != nil || s.Rejected != nil || s.Deferred != nil {
+	if s.Base == nil || s.CommitCleanup || s.RetiredPackage != nil || s.Pending != nil || s.Disposition != nil {
 		return zero, ErrUnsafe
 	}
 	if s.Cleanup != nil {
@@ -56,7 +56,7 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 			if err != nil {
 				return zero, err
 			}
-			scan, err := live.Scan(ctx, base, s.Carry, nil)
+			scan, err := live.Scan(ctx, base, s.Carry, deferredBytes(s))
 			if err != nil {
 				return zero, err
 			}
@@ -88,7 +88,7 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 			if len(wanted) != len(data.Contents) {
 				return zero, history.ErrIntegrity
 			}
-			if uuidText(m.Revision) == s.Base.Revision {
+			if uuidText(m.Revision) == s.Base.Revision && updateRetired(s) == nil && s.DeferredRule == nil {
 				ref, _, err := prepareBase(s, m.Revision, m.Sequence, m.Digest, target)
 				if err != nil || ref.ManifestDigest != s.Base.ManifestDigest || ref.Sequence != s.Base.Sequence {
 					return zero, history.ErrIntegrity

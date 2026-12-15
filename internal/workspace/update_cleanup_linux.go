@@ -17,9 +17,10 @@ import (
 // base. It authorizes only these now-unreachable protected artifacts,
 // never the live tree or an unrecognized generation.
 type updateCleanup struct {
-	Kind    string      `json:"kind"`
-	Journal artifactRef `json:"journal"`
-	Old     *baseRef    `json:"old"`
+	Kind    string       `json:"kind"`
+	Journal artifactRef  `json:"journal"`
+	Old     *baseRef     `json:"old"`
+	Retired *artifactRef `json:"retired"`
 }
 
 func (c *updateCleanup) valid(s stateRecord) bool {
@@ -27,8 +28,8 @@ func (c *updateCleanup) valid(s stateRecord) bool {
 		return true
 	}
 	return s.Phase == "READY" && s.Base != nil && c.Journal.valid() && c.Journal.ID == s.Base.Generation.ID &&
-		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil &&
-		(c.Kind == "checkout" && c.Old == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
+		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && c.Retired.valid() &&
+		(c.Kind == "checkout" && c.Old == nil && c.Retired == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
 			c.Old.Generation.ID != s.Base.Generation.ID)
 }
 
@@ -150,7 +151,7 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 			if c.Kind == "update" {
 				var in updateIntent
 				if decodeStrictJSON(payload, &in) != nil || !sameUpdateJSON(in.Old, *c.Old) ||
-					!sameUpdateJSON(in.Target, *s.Base) || in.Root != s.Root || in.Workspace != s.Workspace {
+					!sameUpdateJSON(in.Target, *s.Base) || !sameJSON(in.Retired, c.Retired) || in.Root != s.Root || in.Workspace != s.Workspace {
 					return ErrUnsafe
 				}
 			} else {
@@ -175,6 +176,34 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 	for _, n := range names {
 		if n != s.Base.Generation.ID && (c.Old == nil || n != c.Old.Generation.ID || !hasJournal) {
 			return ErrUnsafe
+		}
+	}
+	if c.Retired != nil {
+		parent, err := openChild(d.root, "packages")
+		if err != nil {
+			return err
+		}
+		defer parent.Close()
+		names, err := parent.List(".", 1)
+		if err != nil || len(names) == 1 && names[0] != c.Retired.ID {
+			return ErrUnsafe
+		}
+		if len(names) == 1 {
+			if !hasJournal {
+				return ErrUnsafe
+			}
+			old := s
+			old.Base = c.Old
+			files, err := syncTarget(ctx, d, old, *c.Old)
+			if err != nil {
+				return err
+			}
+			if err := reclaimFrozenPackage(ctx, parent, old, *c.Retired, files); err != nil {
+				return err
+			}
+		}
+		if err := syncDir(parent); err != nil {
+			return err
 		}
 	}
 	if c.Old != nil {
@@ -237,7 +266,8 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 	}
 	var in updateIntent
 	if decodeStrictJSON(raw, &in) != nil || in.Version != 1 || in.Workspace != s.Workspace || in.Root != s.Root ||
-		!sameUpdateJSON(in.Old, *s.Base) || !in.Target.valid() || in.Target.Generation.ID == in.Old.Generation.ID ||
+		!sameUpdateJSON(in.Old, *s.Base) || !sameJSON(in.Retired, updateRetired(s)) ||
+		!sameJSON(in.OldCarry, s.Carry) || !sameJSON(in.OldRule, s.DeferredRule) || !in.Target.valid() || in.Target.Generation.ID == in.Old.Generation.ID ||
 		revision != "" && revision != in.Target.Revision {
 		return false, ErrUnsafe
 	}
@@ -251,6 +281,9 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 	}
 	target, err := syncTarget(ctx, d, s, in.Target)
 	if err != nil {
+		return false, err
+	}
+	if err := verifyUpdateRetired(ctx, d, s, in.Retired, base); err != nil {
 		return false, err
 	}
 	if err := checkUpdateProjection(in, base, target); err != nil {
@@ -313,6 +346,7 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 		return false, err
 	}
 	s.Phase = "MATERIALIZING"
+	s.Package, s.Rejected = nil, nil
 	s.Transition = &artifactRef{in.Target.Generation.ID, digestText(raw)}
 	cursor := "0"
 	s.UpdateCursor = &cursor

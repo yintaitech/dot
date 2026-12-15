@@ -23,6 +23,9 @@ type updateIntent struct {
 	Old       baseRef
 	Target    baseRef
 	Plan      updatePlan
+	Retired   *artifactRef
+	OldCarry  []string
+	OldRule   *deferredRule
 }
 
 func sameUpdateJSON(a, b any) bool {
@@ -294,8 +297,8 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		return err
 	}
 	s, err := decodeState(selected)
-	if err != nil || s.Phase != "READY" || s.Base == nil || s.Package != nil ||
-		s.Rejected != nil || s.Deferred != nil || s.Disposition != nil || s.Cleanup != nil || s.CommitCleanup ||
+	if err != nil || s.Phase != "READY" || s.Base == nil || s.RetiredPackage != nil ||
+		s.Disposition != nil || s.Cleanup != nil || s.CommitCleanup ||
 		s.Root != rootRecord(live.id) || s.RootPath != live.path {
 		return ErrUnsafe
 	}
@@ -303,7 +306,10 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	if err != nil {
 		return err
 	}
-	plan, err := planUpdate(ctx, live, base, target, s.Carry, nil)
+	if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
+		return err
+	}
+	plan, err := planUpdate(ctx, live, base, target, s.Carry, deferredBytes(s))
 	if err != nil {
 		return err
 	}
@@ -338,7 +344,8 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		}
 		a.Dir = &id
 	}
-	in := updateIntent{Version: 1, Workspace: s.Workspace, Root: s.Root, Old: *s.Base, Target: *ref, Plan: *plan}
+	in := updateIntent{Version: 1, Workspace: s.Workspace, Root: s.Root, Old: *s.Base, Target: *ref, Plan: *plan,
+		Retired: updateRetired(s), OldCarry: s.Carry, OldRule: s.DeferredRule}
 	if err := checkUpdateProjection(in, base, target); err != nil {
 		return err
 	}
@@ -363,6 +370,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		return err
 	}
 	s.Phase = "MATERIALIZING"
+	s.Package, s.Rejected = nil, nil
 	s.Transition = &artifactRef{ref.Generation.ID, digestText(raw)}
 	cursor := "0"
 	s.UpdateCursor = &cursor
@@ -406,7 +414,8 @@ func loadUpdate(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *Ro
 	canonical, err := json.Marshal(in)
 	if err != nil || !bytes.Equal(canonical, raw) || in.Version != 1 ||
 		in.Workspace != s.Workspace || in.Root != s.Root || !sameUpdateJSON(in.Old, *s.Base) ||
-		!in.Target.valid() || in.Target.Generation.ID != s.Transition.ID {
+		!in.Target.valid() || in.Target.Generation.ID != s.Transition.ID || !in.Retired.valid() ||
+		!sameJSON(in.OldCarry, s.Carry) || !sameJSON(in.OldRule, s.DeferredRule) {
 		return bad(ErrUnsafe)
 	}
 	base, err := syncTarget(ctx, d, s, in.Old)
@@ -415,6 +424,9 @@ func loadUpdate(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *Ro
 	}
 	target, err := syncTarget(ctx, d, s, in.Target)
 	if err != nil {
+		return bad(err)
+	}
+	if err := verifyUpdateRetired(ctx, d, s, in.Retired, base); err != nil {
 		return bad(err)
 	}
 	if err := checkUpdateProjection(in, base, target); err != nil {
@@ -627,7 +639,8 @@ func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (boo
 	s.Phase = "READY"
 	s.Base = &in.Target
 	s.Carry = in.Plan.Carry
-	s.Cleanup = &updateCleanup{Kind: "update", Journal: *s.Transition, Old: &in.Old}
+	s.Deferred, s.DeferredRule = nil, nil
+	s.Cleanup = &updateCleanup{Kind: "update", Journal: *s.Transition, Old: &in.Old, Retired: in.Retired}
 	s.Transition, s.UpdateCursor = nil, nil
 	raw, err := encodeState(s)
 	if err != nil {
