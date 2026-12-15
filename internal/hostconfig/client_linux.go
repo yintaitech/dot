@@ -193,10 +193,9 @@ func checkPrivateClientPath(path string, uid uint32, directory bool) error {
 }
 
 // LoadCheckoutClient loads fixed root-owned configuration. CLI selects
-// only a profile alias and an existing direct child of the trusted work
+// only a profile alias and a direct child of the trusted work
 // parent; no option/environment can override protected state or key paths.
-// Nonexistent-root provisioning and Agent mount isolation are not enabled
-// in this initial trusted-editor adapter.
+// Agent mount isolation is not enabled in this trusted-editor adapter.
 func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 	var zero workspace.CheckoutHost
 	raw, err := readClientFile("/etc/dot", "client.json")
@@ -213,15 +212,29 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 	if !profileName(alias) || !clientPath(root) || filepath.Dir(root) != c.WorkspaceParent {
 		return zero, ErrConfig
 	}
-	parent, err := openRootDir(c.WorkspaceParent)
-	if err != nil {
-		return zero, err
-	}
-	unix.Close(parent)
-	for _, path := range []string{c.Registry, c.Stage, root} {
+	for _, path := range []string{c.Registry, c.Stage, c.WorkspaceParent} {
 		if err := checkPrivateClientPath(path, c.UID, true); err != nil {
 			return zero, err
 		}
+	}
+	parentID, err := workspace.ObserveRoot(c.WorkspaceParent)
+	if err != nil || parentID.Device != c.RegistryID.Device || parentID.Mount != c.RegistryID.Mount {
+		return zero, ErrConfig
+	}
+	// Existing roots must be ordinary private directories; missing roots
+	// are created only by the durable registry reservation coordinator.
+	parent, err := unix.Open(c.WorkspaceParent, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return zero, ErrConfig
+	}
+	defer unix.Close(parent)
+	var st unix.Stat_t
+	if err := unix.Fstatat(parent, filepath.Base(root), &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
+		if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != c.UID || st.Mode&0777 != 0700 {
+			return zero, ErrConfig
+		}
+	} else if err != unix.ENOENT {
+		return zero, ErrConfig
 	}
 	id, err := workspace.ObserveRoot(c.Registry)
 	if err != nil || id != c.RegistryID {
@@ -237,6 +250,7 @@ func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
 		return zero, ErrConfig
 	}
 	return workspace.CheckoutHost{
-		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage, ProfileName: alias, Profile: p,
+		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage,
+		WorkspaceParent: c.WorkspaceParent, WorkspaceParentID: parentID, ProfileName: alias, Profile: p,
 	}, nil
 }

@@ -27,8 +27,9 @@ type registration struct {
 }
 
 type registryState struct {
-	Version int            `json:"version"`
-	Entries []registration `json:"entries"`
+	Version  int           `json:"version"`
+	Entries  []registration `json:"entries"`
+	Creating *rootCreation  `json:"creating"`
 }
 
 func encodeRegistry(s registryState) ([]byte, error) {
@@ -81,6 +82,16 @@ func encodeRegistry(s registryState) ([]byte, error) {
 			return nil, ErrUnsafe
 		}
 	}
+	if s.Creating != nil {
+		if !s.Creating.valid() || ids[s.Creating.Workspace] {
+			return nil, ErrUnsafe
+		}
+		for _, e := range s.Entries {
+			if e.Slot == nil || !disjoint(e.RootPath, s.Creating.Path) {
+				return nil, ErrUnsafe
+			}
+		}
+	}
 	raw, err := json.Marshal(s)
 	if err != nil || len(raw) > maxRecord {
 		return nil, ErrUnsafe
@@ -119,6 +130,9 @@ func syncDir(r *Root) error {
 // Verify the exact slot set before registration or lookup. An unfinished
 // reservation or orphan directory is not an invitation to adopt it.
 func registrySlots(d *RecordDir, s registryState) (*Root, error) {
+	if s.Creating != nil {
+		return nil, ErrUnsafe
+	}
 	slots, err := openChild(d.root, "workspaces")
 	if err != nil {
 		return nil, err
@@ -240,7 +254,6 @@ func registerExistingEmpty(d *RecordDir, live *Root, repository, strand, princip
 		return "", err
 	}
 	return finishRegistration(d, live, initial)
-
 }
 
 // registeredScan ties READY observation to the actual protected registry.

@@ -17,11 +17,13 @@ import (
 // The host is responsible for editor quiescence, actual identity/mount
 // isolation, protected profile/key paths and trusted ancestors.
 type CheckoutHost struct {
-	RegistryPath string
-	RegistryID   RootIdentity
-	StageDir     string
-	ProfileName  string
-	Profile      sshtransport.Profile
+	RegistryPath      string
+	RegistryID        RootIdentity
+	StageDir          string
+	WorkspaceParent   string
+	WorkspaceParentID RootIdentity
+	ProfileName       string
+	Profile           sshtransport.Profile
 }
 
 // CheckoutSelection is only a scope and exact optional Revision selector.
@@ -67,20 +69,17 @@ func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, f
 	if err != nil || !validBinding(binding) || !validUUID(h.Profile.PrincipalID) {
 		return zero, sshtransport.ErrAuthority
 	}
-	id, err := ObserveRoot(q.Root)
-	if err != nil {
-		return zero, err
-	}
-	live, err := OpenRoot(q.Root, id)
-	if err != nil {
-		return zero, err
-	}
-	defer live.Close()
 	reg, err := LockRecords(h.RegistryPath, h.RegistryID, true)
 	if err != nil {
 		return zero, err
 	}
 	defer reg.Close()
+	live, err := openCheckoutRoot(reg, h, q, binding)
+	if err != nil {
+		return zero, err
+	}
+	defer live.Close()
+	id := live.id
 	if _, err := resumeRegistration(reg, live, q, h.Profile.PrincipalID, binding, h.ProfileName); err != nil {
 		return zero, err
 	}
