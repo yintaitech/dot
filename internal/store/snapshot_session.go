@@ -15,7 +15,7 @@ import (
 // ServeSession dispatches a single authenticated read operation. The
 // discriminator is used ONLY for routing; typed handlers revalidate the
 // complete exact CONTROL and trusted identity before any protected access.
-func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity, spoolDir string) error {
+func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.Writer, trusted wire.Identity, spoolDir string, servingBinding ...string) error {
 	if trusted.PrincipalID != wireUUID(a.Actor.Principal) || spoolDir == "" {
 		return wire.ErrProtocol
 	}
@@ -41,6 +41,11 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 	}
 	r := io.MultiReader(&prefix, input)
 	switch route.Operation {
+	case "result", "resolve":
+		if len(servingBinding) != 1 {
+			return wire.ErrProtocol
+		}
+		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0])
 	case "log":
 		return a.ServeLog(ctx, r, output, trusted, spoolDir)
 	case "resolve_scope":
