@@ -513,3 +513,72 @@ detail_dot diff --from "$r6" --to-version 00000000-0000-4000-8000-000000000017 -
 test "$rc" = 2
 test -z "$(ls -A /client-fs/stage)"
 echo 'HISTORICAL_DETAIL_CLI_FIXTURE complete'
+
+# Catalog operations are scoped and use independently mapped SSH principals.
+catalog_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='operator-bootstrap-fixture'")
+test -n "$catalog_repo"
+catalog_user=00000000-0000-4000-8000-0000000000e1
+psql -X -U postgres -v ON_ERROR_STOP=1 -c "INSERT INTO dot.principals VALUES('$catalog_user','catalog reader')"
+ssh-keygen -q -t ed25519 -N '' -f /fixture/catalog-reader
+install -m 0600 -o "$uid" -g "$gid" /fixture/catalog-reader /client-fs/catalog-reader
+printf 'restrict,command="/opt/dot/bin/dot serve --principal %s" %s\n' "$catalog_user" "$(cat /fixture/catalog-reader.pub)" >> /etc/dot/authorized_keys
+printf '{"host":"127.0.0.1","port":"2222","user":"dotfixture","identity_file":"/client-fs/catalog-reader","host_key":"%s","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","principal_id":"%s"}' "$(awk '{print $2}' /fixture/host.pub)" "$catalog_user" > /etc/dot/profiles/catalog-reader.json
+chown root:"$gid" /etc/dot/profiles/catalog-reader.json
+chmod 0640 /etc/dot/profiles/catalog-reader.json
+catalog_dot() {
+  runuser -u dotfixture -- /opt/dot/bin/dot --remote fixture "$@"
+}
+reader_dot() {
+  runuser -u dotfixture -- /opt/dot/bin/dot --remote catalog-reader "$@"
+}
+catalog_dot strand list --repository "$catalog_repo" --format json > /fixture/empty-catalog.json
+grep -F '"item_count":"0"' /fixture/empty-catalog.json
+catalog_dot strand create --repository "$catalog_repo" --name 'catalog child' --format json > /fixture/new-strand.json
+grep -F '"sequence":"0"' /fixture/new-strand.json
+child=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$catalog_repo' AND name='catalog child'")
+test -n "$child"
+grep -F "$child" /fixture/new-strand.json
+catalog_dot strand create --repository "$catalog_repo" --name 'sibling' --format json > /fixture/new-sibling.json
+catalog_dot strand list --repository "$catalog_repo" --format jsonl > /fixture/catalog-list.jsonl
+test "$(grep -c '"type":"item"' /fixture/catalog-list.jsonl)" = 2
+grep -F '"type":"complete"' /fixture/catalog-list.jsonl
+reader_dot strand list --format json > /fixture/reader-empty.json
+grep -F '"item_count":"0"' /fixture/reader-empty.json
+rc=0
+reader_dot strand list --repository "$catalog_repo" --format json || rc=$?
+test "$rc" = 3
+catalog_dot admin grant --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --role read --format json
+reader_dot strand list --repository "$catalog_repo" --format json > /fixture/reader-visible.json
+grep -F '"item_count":"1"' /fixture/reader-visible.json
+grep -F "$child" /fixture/reader-visible.json
+if grep -F 'sibling' /fixture/reader-visible.json; then exit 1; fi
+reader_dot verify --repository "$catalog_repo" --strand "$child" --format json > /fixture/verify-genesis.json
+grep -F '"sequence":"0"' /fixture/verify-genesis.json
+rc=0
+reader_dot admin list --repository "$catalog_repo" --strand "$child" --format json || rc=$?
+test "$rc" = 3
+catalog_dot admin grant --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --role admin --format json
+reader_dot admin list --repository "$catalog_repo" --strand "$child" --format jsonl > /fixture/reader-grants.jsonl
+grep -F '"source":"strand"' /fixture/reader-grants.jsonl | grep -F "$catalog_user"
+grep -F '"source":"repository"' /fixture/reader-grants.jsonl
+rc=0
+reader_dot strand create --repository "$catalog_repo" --name 'forbidden' --format json || rc=$?
+test "$rc" = 3
+catalog_dot admin grant --repository "$catalog_repo" --principal "$catalog_user" --role admin --format json
+reader_dot strand list --repository "$catalog_repo" --format json > /fixture/inherited.json
+grep -F '"item_count":"2"' /fixture/inherited.json
+catalog_dot admin revoke --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --format json
+reader_dot admin list --repository "$catalog_repo" --strand "$child" --format json > /fixture/inherited-grants.json
+grep -F "$catalog_user" /fixture/inherited-grants.json
+if grep -F '"source":"strand"' /fixture/inherited-grants.json; then exit 1; fi
+catalog_dot admin revoke --repository "$catalog_repo" --principal "$catalog_user" --format json
+rc=0
+reader_dot verify --repository "$catalog_repo" --strand "$child" --format json || rc=$?
+test "$rc" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$catalog_repo'")" = 2
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_grants WHERE repository_id='$catalog_repo' AND principal_id='$catalog_user'")" = 0
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repository_admins WHERE repository_id='$catalog_repo' AND principal_id='$catalog_user'")" = 0
+catalog_dot verify --repository "$repo_id" --strand "$strand_id" --format json > /fixture/verify-history.json
+grep -F '"sequence":"7"' /fixture/verify-history.json
+test -z "$(ls -A /client-fs/stage)"
+echo 'CATALOG_CLI_FIXTURE complete'

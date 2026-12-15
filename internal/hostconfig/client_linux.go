@@ -504,3 +504,25 @@ func CheckExportPath(path, identity string) error {
 	}
 	return nil
 }
+
+// Catalog selection is independent of any workspace. Only an installed
+// trusted profile can select the endpoint and principal.
+func LoadCatalogClient(remote string) (sshtransport.Profile, string, error) {
+	var zero sshtransport.Profile
+	raw, err := readClientFile("/etc/dot", "client.json")
+	if err != nil {
+		return zero, "", ErrConfig
+	}
+	c, err := parseClient(raw)
+	if err != nil || c.UID != uint32(os.Geteuid()) {
+		return zero, "", ErrConfig
+	}
+	if remote == "" {
+		remote = c.DefaultProfile
+	}
+	alias, err := selectClientProfile(remote)
+	if err != nil {
+		return zero, "", err
+	}
+	return LoadRecoveryClient(alias)
+}

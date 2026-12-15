@@ -12,7 +12,7 @@ import (
 	"github.com/yintaitech/dot/internal/wire"
 )
 
-// RunCatalog performs one pinned, read-only exchange. Bytes are returned
+// RunCatalog performs one pinned, scoped exchange. Bytes are returned
 // only after exact typed result, END, EOF and process exit.
 func RunCatalog(ctx context.Context, p Profile, original string, q wire.CatalogRequest, stage string) (wire.CatalogResult, error) {
 	var zero wire.CatalogResult
