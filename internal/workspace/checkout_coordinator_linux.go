@@ -49,14 +49,25 @@ type CheckoutResult struct {
 type snapshotFetch func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error)
 
 // CheckoutInitial connects authenticated full snapshot transport to the
-// protected initial materializer. It never treats missing state as an
-// empty baseline. An existing READY workspace requires Update, not this
-// initial-only coordinator. No public operation can select a registry.
+// protected materializer. Existing registered READY workspaces use the
+// same transaction as Update. No public operation can select a registry.
 func CheckoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection) (CheckoutResult, error) {
-	return checkoutInitial(ctx, h, q, sshtransport.RunSnapshot, -1)
+	return checkoutSelected(ctx, h, q, sshtransport.RunSnapshot, -1, true, false)
+}
+
+// UpdateExisting is HEAD-only, and never registers or creates a root.
+func UpdateExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection) (CheckoutResult, error) {
+	if q.Revision != "" {
+		return CheckoutResult{}, store.ErrInvalidInput
+	}
+	return checkoutSelected(ctx, h, q, sshtransport.RunSnapshot, -1, true, true)
 }
 
 func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int) (CheckoutResult, error) {
+	return checkoutSelected(ctx, h, q, fetch, limit, false, false)
+}
+
+func checkoutSelected(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int, allowUpdate, requireExisting bool) (CheckoutResult, error) {
 	var zero CheckoutResult
 	if fetch == nil || limit < -1 || !validAbsolute(q.Root) ||
 		!validUUID(q.Repository) || !validUUID(q.Strand) ||
@@ -74,6 +85,21 @@ func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, f
 		return zero, err
 	}
 	defer reg.Close()
+	if requireExisting {
+		r, _, err := loadRegistry(reg)
+		if err != nil || r.Creating != nil {
+			return zero, ErrUnsafe
+		}
+		found := false
+		for _, e := range r.Entries {
+			if e.RootPath == q.Root && e.Slot != nil {
+				found = true
+			}
+		}
+		if !found {
+			return zero, ErrUnsafe
+		}
+	}
 	live, err := openCheckoutRoot(reg, h, q, binding)
 	if err != nil {
 		return zero, err
@@ -120,6 +146,12 @@ func checkoutInitial(ctx context.Context, h CheckoutHost, q CheckoutSelection, f
 	s, err := decodeState(raw)
 	if err != nil || s.Repository != q.Repository || s.Strand != q.Strand ||
 		s.Principal != h.Profile.PrincipalID || s.Authority != binding || s.Profile != h.ProfileName || s.InitTarget != nil {
+		return zero, ErrUnsafe
+	}
+	if allowUpdate && (s.Phase == "READY" || s.Phase == "MATERIALIZING" && s.UpdateCursor != nil) {
+		return updateSelected(ctx, d, live, s, h, q, fetch, limit)
+	}
+	if requireExisting {
 		return zero, ErrUnsafe
 	}
 	switch s.Phase {

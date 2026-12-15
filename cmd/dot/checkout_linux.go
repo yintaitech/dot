@@ -38,7 +38,7 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 	var positional []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if o.Command == "" && (arg == "checkout" || arg == "init") {
+		if o.Command == "" && (arg == "checkout" || arg == "init" || arg == "update") {
 			o.Command = arg
 			continue
 		}
@@ -75,6 +75,9 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl") ||
 		(o.Command == "init" && seen["--revision"]) || len(positional) > 2 ||
 		seen["--repository"] != seen["--strand"] {
+		return o, store.ErrInvalidInput
+	}
+	if o.Command == "update" && (len(positional) != 0 || seen["--repository"] || seen["--strand"] || seen["--remote"] || seen["--revision"]) {
 		return o, store.ErrInvalidInput
 	}
 	if len(positional) > 0 {
@@ -191,10 +194,13 @@ func runCheckout(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	if o.Command == "checkout" && (o.Implicit || o.Selection.Repository == "" && o.Repository == "") {
+	if o.Command == "update" || o.Command == "checkout" && (o.Implicit || o.Selection.Repository == "" && o.Repository == "") {
 		selection, profile, found, err := hostconfig.LocateRegisteredWorkspace(o.Selection.Root, o.Implicit)
 		if err != nil {
 			return fail(err)
+		}
+		if o.Command == "update" && !found {
+			return fail(workspace.ErrUnsafe)
 		}
 		if found {
 			o.Selection.Root = selection.Root
@@ -226,6 +232,8 @@ func runCheckout(args []string) int {
 	var r workspace.CheckoutResult
 	if o.Command == "init" {
 		r, err = workspace.InitExisting(ctx, h, o.Selection)
+	} else if o.Command == "update" {
+		r, err = workspace.UpdateExisting(ctx, h, o.Selection)
 	} else {
 		r, err = workspace.CheckoutInitial(ctx, h, o.Selection)
 	}

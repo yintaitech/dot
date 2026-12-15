@@ -142,3 +142,50 @@ test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories r JOIN d
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories WHERE name='forbidden-bootstrap'")" = 0
 rm /etc/dot/bootstrap.json
 echo 'BOOTSTRAP_CLI_FIXTURE complete'
+
+# Actual sequential Update and historical checkout against the existing
+# registered root. Independent expected bytes and unchanged inode checks.
+(
+  cd /client-fs/work/r6
+  runuser -u dotfixture -- /opt/dot/bin/dot status --format json
+) > /fixture/status.json
+grep -F '"dirty":false' /fixture/status.json
+same_inode=$(stat -c '%d:%i' /client-fs/work/r6/binary.dat)
+(
+  cd /client-fs/work/r6
+  runuser -u dotfixture -- /opt/dot/bin/dot update --format json
+) > /fixture/update.json
+grep -F '"sequence":"7"' /fixture/update.json
+printf 'updated\n' | cmp - /client-fs/work/r6/facts.md
+printf 'hello\n' | cmp - /client-fs/work/r6/new.md
+test ! -e /client-fs/work/r6/empty.md
+test "$(stat -c '%d:%i' /client-fs/work/r6/binary.dat)" = "$same_inode"
+printf 'dirty\n' > /client-fs/work/r6/facts.md
+if (cd /client-fs/work/r6; runuser -u dotfixture -- /opt/dot/bin/dot update); then
+  echo 'dirty update accepted' >&2
+  exit 1
+fi
+printf 'dirty\n' | cmp - /client-fs/work/r6/facts.md
+printf 'updated\n' > /client-fs/work/r6/facts.md
+(
+  cd /client-fs/work/r6
+  runuser -u dotfixture -- /opt/dot/bin/dot checkout --revision 00000000-0000-4000-8000-00000000003c --format json
+) > /fixture/historical.json
+grep -F '"sequence":"6"' /fixture/historical.json
+printf 'hello\n' | cmp - /client-fs/work/r6/facts.md
+test -f /client-fs/work/r6/empty.md
+test ! -s /client-fs/work/r6/empty.md
+test ! -e /client-fs/work/r6/new.md
+test "$(stat -c '%d:%i' /client-fs/work/r6/binary.dat)" = "$same_inode"
+(
+  cd /client-fs/work/local
+  runuser -u dotfixture -- /opt/dot/bin/dot diff --format json
+) > /fixture/diff.json
+grep -F '"dirty":true' /fixture/diff.json
+grep -F '"path":".dotignore","operation":"ADD"' /fixture/diff.json
+grep -F '"path":"binary.dat","operation":"ADD"' /fixture/diff.json
+if grep -F '"path":"cache/keep"' /fixture/diff.json; then
+  echo 'ignored leaf reported as addition' >&2
+  exit 1
+fi
+echo 'UPDATE_STATUS_DIFF_CLI_FIXTURE complete'

@@ -4,10 +4,12 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
@@ -98,5 +100,57 @@ func TestUpdateTransactionRollForward(t *testing.T) {
 	}
 	if done, err := resumeUpdate(ctx, d, live, -1); err != nil || !done {
 		t.Fatal(done, err)
+	}
+}
+
+func TestUpdateCoordinatorPinAndDirtyRejection(t *testing.T) {
+	h, q, live, data := checkoutHostFixture(t)
+	ctx := context.Background()
+	calls := 0
+	fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+		calls++
+		return data, nil
+	}
+	if _, err := checkoutSelected(ctx, h, q, fetch, -1, true, true); err == nil || calls != 0 {
+		t.Fatal("update registered a new root", err, calls)
+	}
+	if _, err := checkoutSelected(ctx, h, q, fetch, -1, true, false); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(live.path, "nested/fact")
+	if err := os.WriteFile(path, []byte("dirty"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	q.Revision = ""
+	if _, err := checkoutSelected(ctx, h, q, fetch, -1, true, true); !errors.Is(err, ErrUnsafe) || calls != 1 {
+		t.Fatal("dirty update contacted authority", err, calls)
+	}
+	if err := os.WriteFile(path, []byte("verified bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := history.ParseUUID(q.Repository)
+	strand, _ := history.ParseUUID(q.Strand)
+	pin, _ := history.ParseUUID(testUUID(60))
+	a := updateFile(61, "changed")
+	b := updateFile(62, "new asset")
+	entries := map[string]history.Entry{"nested/fact": a.Entry, "new": b.Entry}
+	digest, err := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, pin, 2, entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = wire.SnapshotData{
+		Manifest: wire.SnapshotManifest{Revision: pin, Sequence: 2, Entries: entries, Digest: digest},
+		Contents: map[binding.Digest][]byte{a.Entry.Content.Digest: a.Bytes, b.Entry.Content.Digest: b.Bytes},
+	}
+	if _, err := checkoutSelected(ctx, h, q, fetch, 1, true, true); !errors.Is(err, ErrUnsafe) || calls != 2 {
+		t.Fatal("expected interrupted update", err, calls)
+	}
+	got, err := checkoutSelected(ctx, h, q, fetch, -1, true, true)
+	if err != nil || got.Revision != uuidText(pin) || calls != 2 {
+		t.Fatal("update repinned after interruption", got, err, calls)
+	}
+	got, err = checkoutSelected(ctx, h, q, fetch, -1, true, true)
+	if err != nil || got.Revision != uuidText(pin) || calls != 3 {
+		t.Fatal("clean same-head update failed", got, err, calls)
 	}
 }

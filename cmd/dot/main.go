@@ -15,7 +15,7 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Dot E3 engineering candidate: checkout / init / status / diff (trusted-editor workspace candidate)")
+		fmt.Println("Dot E3 engineering candidate: checkout / init / update / status / diff (trusted-editor workspace candidate)")
 		return
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "admin" {
@@ -25,7 +25,7 @@ func main() {
 		if arg == "status" || arg == "diff" {
 			os.Exit(runObserve(os.Args[1:]))
 		}
-		if arg == "checkout" || arg == "init" {
+		if arg == "checkout" || arg == "init" || arg == "update" {
 			os.Exit(runCheckout(os.Args[1:]))
 		}
 	}

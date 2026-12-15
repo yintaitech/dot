@@ -1,0 +1,134 @@
+//go:build linux
+
+package workspace
+
+import (
+	"context"
+
+	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
+)
+
+func readyCheckoutResult(d *RecordDir) (CheckoutResult, error) {
+	var zero CheckoutResult
+	raw, err := d.ReadRecord()
+	if err != nil {
+		return zero, err
+	}
+	s, err := decodeState(raw)
+	if err != nil || s.Phase != "READY" || s.Base == nil || s.Cleanup != nil {
+		return zero, ErrUnsafe
+	}
+	seq, _ := parseDecimal(s.Base.Sequence)
+	count, _ := parseDecimal(s.Base.Count)
+	return CheckoutResult{
+		Workspace: s.Workspace, Repository: s.Repository, Strand: s.Strand,
+		Revision: s.Base.Revision, Sequence: seq, Manifest: s.Base.ManifestDigest,
+		Authority: s.Authority, Principal: s.Principal, Count: count,
+	}, nil
+}
+
+// The caller has already checked the original registration, scope, profile
+// and authority binding under the protected exclusive workspace lock.
+func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int) (CheckoutResult, error) {
+	var zero CheckoutResult
+	if s.Base == nil || s.Package != nil || s.Pending != nil || s.Disposition != nil || s.Rejected != nil || s.Deferred != nil {
+		return zero, ErrUnsafe
+	}
+	if s.Cleanup != nil {
+		if q.Revision != "" && q.Revision != s.Base.Revision {
+			return zero, ErrUnsafe
+		}
+		if err := finishUpdateCleanup(ctx, d, s); err != nil {
+			return zero, err
+		}
+		// Completion of a prior selected operation does not repin HEAD.
+		return readyCheckoutResult(d)
+	}
+	if s.Phase == "READY" {
+		recovered, err := recoverStagedUpdate(ctx, d, live, s, q.Revision)
+		if err != nil {
+			return zero, err
+		}
+		if !recovered {
+			base, err := syncTarget(ctx, d, s, *s.Base)
+			if err != nil {
+				return zero, err
+			}
+			scan, err := live.Scan(ctx, base, s.Carry, nil)
+			if err != nil {
+				return zero, err
+			}
+			if len(scan.Changes) != 0 {
+				return zero, ErrUnsafe
+			}
+			req := wire.SnapshotRequest{
+				AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID,
+				RepositoryID: s.Repository, StrandID: s.Strand, RevisionID: q.Revision,
+			}
+			data, err := fetch(ctx, h.Profile, s.Authority, req, h.StageDir)
+			if err != nil {
+				return zero, err
+			}
+			m := data.Manifest
+			if _, err := wire.EncodeSnapshotManifest(req, m); err != nil {
+				return zero, err
+			}
+			target := make(map[string]store.File, len(m.Entries))
+			wanted := map[string]bool{}
+			for p, e := range m.Entries {
+				b, ok := data.Contents[e.Content.Digest]
+				if !ok || history.CheckContent(e.Content, b) != nil {
+					return zero, history.ErrIntegrity
+				}
+				target[p] = store.File{Entry: e, Bytes: b}
+				wanted[digestText(b)] = true
+			}
+			if len(wanted) != len(data.Contents) {
+				return zero, history.ErrIntegrity
+			}
+			if uuidText(m.Revision) == s.Base.Revision {
+				ref, _, err := prepareBase(s, m.Revision, m.Sequence, m.Digest, target)
+				if err != nil || ref.ManifestDigest != s.Base.ManifestDigest || ref.Sequence != s.Base.Sequence {
+					return zero, history.ErrIntegrity
+				}
+				if len(base) != len(target) {
+					return zero, history.ErrIntegrity
+				}
+				for p, f := range base {
+					if t, ok := target[p]; !ok || f.Entry != t.Entry {
+						return zero, history.ErrIntegrity
+					}
+				}
+				scan, err := live.Scan(ctx, base, s.Carry, nil)
+				if err != nil || len(scan.Changes) != 0 {
+					return zero, ErrUnsafe
+				}
+				return readyCheckoutResult(d)
+			}
+			if err := beginUpdate(ctx, d, live, m.Revision, m.Sequence, m.Digest, target); err != nil {
+				return zero, err
+			}
+		}
+	} else if s.Phase == "MATERIALIZING" {
+		_, stage, in, _, err := loadUpdate(ctx, d, live)
+		if err != nil {
+			return zero, err
+		}
+		stage.Close()
+		if q.Revision != "" && q.Revision != in.Target.Revision {
+			return zero, ErrUnsafe
+		}
+	} else {
+		return zero, ErrUnsafe
+	}
+	done, err := resumeUpdate(ctx, d, live, limit)
+	if err != nil {
+		return zero, err
+	}
+	if !done {
+		return zero, ErrUnsafe
+	}
+	return readyCheckoutResult(d)
+}
