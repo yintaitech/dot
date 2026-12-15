@@ -12,7 +12,7 @@ Scope: implementable physical model and transaction semantics, not migration cod
 | D01-02 | One physical revisions table also stores the one-to-one accepted Transaction. Distinct public IDs; genesis has no Transaction. |
 | D01-03 | Immutable per-asset version transitions including deletion; stable asset path, no rename inference. Each Revision stores an independently computed count and digest of its complete accepted transition set and transaction identity/request/metadata header; validate the prefix before reconstructing exact state or disclosing accepted identities. No full snapshot or mutable live-path projection initially. |
 | D01-04 | One durable terminal row per full request key; missing row is UNKNOWN, not non-acceptance. Never-arrived barrier has no invented input binding. |
-| D01-05 | READ COMMITTED with explicit repository then Strand row locks; repository shared for normal operations, Strand exclusive for commit/resolve/Strand grant changes, compatible shared authorization read. Explicit column-level UPDATE privileges allow both lock modes without making accepted history mutable. |
+| D01-05 | READ COMMITTED with explicit repository then Strand row locks; repository shared for normal operations, Strand exclusive for commit/resolve, compatible shared authorization read. Explicit column-level UPDATE privileges allow both lock modes without making accepted history mutable. |
 | D01-06 | Two Repository roles: Operator and Admin, applying to all current/future contained Strands; no Strand ACL; server identity stable, request ownership enforced. |
 | D01-07 | Stable random UUID identity, SHA-256 exact-byte content digest, Strand-local reuse; monotonic sequence is ordering, not identity. |
 

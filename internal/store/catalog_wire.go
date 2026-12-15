@@ -252,9 +252,19 @@ func (a Authority) runCatalog(ctx context.Context, q wire.CatalogRequest) (wire.
 		out.Grants, err = a.listGrants(ctx, repo)
 	case "admin_grant", "admin_revoke":
 		target, _ := history.ParseUUID(q.PrincipalID)
+		if q.StrandID != "" {
+			return out, ErrInvalidInput
+		}
 		role := NoRole
 		if q.Operation == "admin_grant" {
-			role = map[string]Role{"operator": Operator, "admin": Admin}[q.Role]
+			switch q.Role {
+			case "operator":
+				role = Operator
+			case "admin":
+				role = Admin
+			default:
+				return out, ErrInvalidInput
+			}
 		}
 		err = a.SetRepositoryGrant(ctx, repo, target, role)
 	default:
