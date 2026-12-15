@@ -71,7 +71,6 @@ func TestInitExistingGenesisPreservesBytes(t *testing.T) {
 	}
 }
 
-
 // Establish the exact durable reservation first, then stage the same
 // empty Genesis generation to exercise the reopen path without a refetch.
 func TestInitResumeCapacityAndPartialArtifacts(t *testing.T) {
