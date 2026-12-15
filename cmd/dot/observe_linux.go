@@ -172,6 +172,15 @@ func runObserve(args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
+	if o.Command == "status" {
+		r, found, e := hostconfig.ObserveLocalCollection(ctx, o.Path)
+		if found {
+			return writeCollectionResult(os.Stdout, o.Command, o.Format, r, e)
+		}
+		if e != nil {
+			return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, e)
+		}
+	}
 	data, err := hostconfig.ObserveLocalWorkspace(ctx, o.Path, o.Implicit)
 	return writeObservation(os.Stdout, o, data, err)
 }

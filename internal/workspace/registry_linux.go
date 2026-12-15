@@ -27,9 +27,10 @@ type registration struct {
 }
 
 type registryState struct {
-	Version  int            `json:"version"`
-	Entries  []registration `json:"entries"`
-	Creating *rootCreation  `json:"creating"`
+	Version     int                `json:"version"`
+	Entries     []registration     `json:"entries"`
+	Creating    *rootCreation      `json:"creating"`
+	Collections []collectionRecord `json:"collections,omitempty"`
 }
 
 func encodeRegistry(s registryState) ([]byte, error) {
@@ -91,6 +92,9 @@ func encodeRegistry(s registryState) ([]byte, error) {
 				return nil, ErrUnsafe
 			}
 		}
+	}
+	if !validCollections(s) {
+		return nil, ErrUnsafe
 	}
 	raw, err := json.Marshal(s)
 	if err != nil || len(raw) > maxRecord {
@@ -237,6 +241,9 @@ func registerExistingEmpty(d *RecordDir, live *Root, repository, strand, princip
 	}
 	s.Entries = append(s.Entries, registration{Workspace: name, RootPath: live.path, Root: initial.Root, Initial: &initial})
 	sort.Slice(s.Entries, func(i, j int) bool { return s.Entries[i].RootPath < s.Entries[j].RootPath })
+	if err := registryCapacity(s, maxRecord); err != nil {
+		return "", err
+	}
 	reserved, err := encodeRegistry(s)
 	if err != nil {
 		return "", err

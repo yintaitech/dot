@@ -54,6 +54,9 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 		return zero, err
 	}
 	defer reg.Close()
+	if _, err := guardCollectionSelection(reg, h, q, authority, true); err != nil {
+		return zero, err
+	}
 	if reg.root.id.Device != live.id.Device || reg.root.id.Mount != live.id.Mount {
 		return zero, ErrUnsafe
 	}
@@ -128,6 +131,9 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 		s.InitTarget = target
 		r.Entries = append(r.Entries, registration{Workspace: s.Workspace, RootPath: s.RootPath, Root: s.Root, Initial: &s})
 		sort.Slice(r.Entries, func(i, j int) bool { return r.Entries[i].RootPath < r.Entries[j].RootPath })
+		if err := registryCapacity(r, maxRecord); err != nil {
+			return zero, err
+		}
 		next, err := encodeRegistry(r)
 		if err != nil {
 			return zero, err

@@ -34,6 +34,8 @@ func (q CatalogRequest) valid() bool {
 		return false
 	}
 	switch q.Operation {
+	case "repository_catalog":
+		return (q.RepositoryID != "") != (q.Name != "") && (q.Name == "" || ValidLocatorLabel(q.Name)) && q.StrandID == "" && q.PrincipalID == "" && q.Role == ""
 	case "strand_list":
 		return q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "strand_create":
@@ -98,11 +100,18 @@ type CatalogGrant struct {
 	Source      string `json:"source"`
 }
 
+type CatalogRepository struct {
+	RepositoryID string `json:"repository_id"`
+	Name         string `json:"name"`
+	Role         string `json:"effective_role"`
+}
+
 type CatalogResult struct {
-	Query   CatalogRequest  `json:"query"`
-	Strands []CatalogStrand `json:"strands"`
-	Grants  []CatalogGrant  `json:"grants"`
-	Pin     *LogPin         `json:"verified_pin"`
+	Query      CatalogRequest     `json:"query"`
+	Strands    []CatalogStrand    `json:"strands"`
+	Grants     []CatalogGrant     `json:"grants"`
+	Pin        *LogPin            `json:"verified_pin"`
+	Repository *CatalogRepository `json:"repository,omitempty"`
 }
 
 func catalogRole(s string) bool { return s == "operator" || s == "admin" }
@@ -112,8 +121,16 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 		len(r.Strands) > MaxCatalogRows || len(r.Grants) > MaxCatalogRows {
 		return false
 	}
-	if q.Operation != "strand_list" && q.Operation != "strand_create" && len(r.Strands) != 0 ||
+	if q.Operation != "strand_list" && q.Operation != "strand_create" && q.Operation != "repository_catalog" && len(r.Strands) != 0 ||
 		q.Operation != "admin_list" && len(r.Grants) != 0 {
+		return false
+	}
+	if q.Operation == "repository_catalog" {
+		if r.Repository == nil || !uuid(r.Repository.RepositoryID) || !catalogLabel(r.Repository.Name) || !catalogRole(r.Repository.Role) ||
+			q.RepositoryID != "" && r.Repository.RepositoryID != q.RepositoryID || q.Name != "" && r.Repository.Name != q.Name {
+			return false
+		}
+	} else if r.Repository != nil {
 		return false
 	}
 	if q.Operation == "verify" {
@@ -136,6 +153,9 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 		if !uuid(s.RepositoryID) || !uuid(s.StrandID) || !uuid(s.RevisionID) || !catalogLabel(s.RepositoryName) ||
 			!catalogLabel(s.Name) || !catalogRole(s.Role) || !ok || key <= last ||
 			q.RepositoryID != "" && s.RepositoryID != q.RepositoryID {
+			return false
+		}
+		if r.Repository != nil && (s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
 			return false
 		}
 		last = key
