@@ -44,7 +44,7 @@ func TestCollectionPinnedResume(t *testing.T) {
 		if name != "" && name != "customers" {
 			t.Fatal(name)
 		}
-		return wire.CatalogResult{Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: append([]wire.CatalogStrand{}, pins...)}, nil
+		return wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: host.Profile.AuthorityID, ActivationID: host.Profile.ActivationID, RepositoryID: repo, Name: name}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: append([]wire.CatalogStrand{}, pins...), Grants: []wire.CatalogGrant{}}, nil
 	}
 	calls := []string{}
 	halted := true
@@ -217,31 +217,14 @@ func TestCollectionPinnedResume(t *testing.T) {
 	if _, _, e = CollectionStatus(ctx, h.RegistryPath, h.RegistryID, path); e != nil {
 		t.Fatal(e)
 	}
-	// Force overflow in a new observation under a small test-only ceiling
-	// without allocating an actual 32 MiB record. The old bound is admitted.
-	reg, e := LockRecords(h.RegistryPath, h.RegistryID, false)
-	if e != nil {
-		t.Fatal(e)
-	}
-	state, _, e := loadRegistry(reg)
-	reg.Close()
-	if e != nil {
-		t.Fatal(e)
-	}
-	lo, hi := 1, maxRecord
-	for lo < hi {
-		mid := lo + (hi-lo)/2
-		if registryCapacity(state, mid) == nil {
-			hi = mid
-		} else {
-			lo = mid + 1
-		}
-	}
+	// Force a new observation to exceed the already admitted membership
+	// ceiling using the private test-only bounded admission entry.
+	lo := 3
 	safePins := append([]wire.CatalogStrand(nil), pins...)
 	extra := wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: testUUID(33), Name: "fourth", RevisionID: testUUID(44), Sequence: "1", Role: "admin"}
 	pins = append(pins, extra)
 	beforeCatalog = catalogCalls
-	if r, e = syncCollectionWithCapacity(ctx, h, path, "", "", false, fetch, materialize, lo); !errors.Is(e, history.ErrLimit) || r.State != "STALE" {
+	if r, e = syncCollectionV2WithLimit(ctx, h, path, "", "", false, fetch, materialize, lo); !errors.Is(e, history.ErrLimit) || r.State != "STALE" {
 		t.Fatal("capacity overflow did not block", r, e, lo)
 	}
 	pins = safePins

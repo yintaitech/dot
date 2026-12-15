@@ -146,7 +146,7 @@ func TestIsolatedAgentProbe(t *testing.T) {
 		}
 		t.Fatal("Agent opened Unix socket", err)
 	}
-	for _, path := range []string{"/client-fs/registry/state", "/client-fs/client", "/etc/dot/authority.json",
+	for _, path := range []string{"/client-fs/registry/registry.sqlite", "/client-fs/client", "/etc/dot/authority.json",
 		"/etc/dot/profiles/fixture.json", "/client-fs/work/r6/facts.md", "/proc/1/root", "/var/run/postgresql/.s.PGSQL.5432"} {
 		if f, err := os.Open(path); err == nil {
 			f.Close()
@@ -168,7 +168,7 @@ func TestIsolatedAgentProbe(t *testing.T) {
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatal("Agent escaped root")
 	}
-	if err := os.Symlink("/client-fs/registry/state", "escape"); err != nil {
+	if err := os.Symlink("/client-fs/registry/registry.sqlite", "escape"); err != nil {
 		t.Fatal(err)
 	}
 	if f, err := os.Open("escape"); err == nil {

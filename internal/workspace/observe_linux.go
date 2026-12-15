@@ -53,33 +53,34 @@ type WorkspaceObservation struct {
 // artifacts and unfinished states are deliberately rejected.
 func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, path string) (WorkspaceObservation, error) {
 	var zero WorkspaceObservation
-	reg, err := LockRecords(regPath, regID, false)
+	reg, err := openRegistryV2(ctx, regPath, regID)
 	if err != nil {
 		return zero, err
 	}
 	defer reg.Close()
-	r, _, err := loadRegistry(reg)
-	if err != nil {
-		return zero, err
+	r, found, err := reg.lookup(ctx, path, false)
+	if err != nil || !found || r.Slot == nil {
+		return zero, ErrUnsafe
 	}
-	slots, err := registrySlots(reg, r)
+	slots, err := openChild(reg.root, "workspaces")
 	if err != nil {
 		return zero, err
 	}
 	defer slots.Close()
-	for _, e := range r.Entries {
-		if e.RootPath != path {
-			continue
-		}
-		return observeRegistered(ctx, slots, e)
+	o, err := observeRegistered(ctx, slots, r.registration, r.Scope)
+	if err != nil {
+		return zero, err
 	}
-	return zero, ErrUnsafe
+	if o.Repository != r.Scope.Repository || o.Strand != r.Scope.Strand || o.Principal != r.Scope.Principal || o.Authority != r.Scope.Authority {
+		return zero, ErrUnsafe
+	}
+	return o, reg.check()
 }
 
 // Caller holds the shared registry lock and has verified the complete slot
 // set once. This avoids registry re-parsing and O(N²) slot verification
 // for read-only collection scans.
-func observeRegistered(ctx context.Context, slots *Root, e registration) (WorkspaceObservation, error) {
+func observeRegistered(ctx context.Context, slots *Root, e registration, scope v2Scope) (WorkspaceObservation, error) {
 	var zero WorkspaceObservation
 	path := e.RootPath
 	id, err := ObserveRoot(path)
@@ -110,7 +111,7 @@ func observeRegistered(ctx context.Context, slots *Root, e registration) (Worksp
 	}
 	s, err := decodeState(raw)
 	if err != nil || (s.Phase != "READY" && s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") || s.Base == nil || s.Root != e.Root ||
-		s.RootPath != e.RootPath || s.Workspace != e.Workspace || s.RetiredPackage != nil ||
+		s.RootPath != e.RootPath || s.Workspace != e.Workspace || scopeV2(s) != scope || s.RetiredPackage != nil ||
 		s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
 		return zero, ErrUnsafe
 	}

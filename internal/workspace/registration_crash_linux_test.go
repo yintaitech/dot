@@ -34,7 +34,7 @@ func TestRootRegistrationCrashChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := q.Host
-	d, err := LockRecords(h.RegistryPath, h.RegistryID, true)
+	d, err := openRegistryV2(context.Background(), h.RegistryPath, h.RegistryID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,22 +44,16 @@ func TestRootRegistrationCrashChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	count := 0
-	d.replaceStep = func(name string, action func() error) error {
-		if err := action(); err != nil {
-			return err
-		}
-		if name == "rename" {
-			count++
-			if count == q.Cut {
-				if err := unix.Kill(os.Getpid(), unix.SIGKILL); err != nil {
-					return err
-				}
-				t.Fatal("SIGKILL did not terminate child")
+	d.step = func(name string) {
+		count++
+		if count == q.Cut {
+			if err := unix.Kill(os.Getpid(), unix.SIGKILL); err != nil {
+				t.Fatal(err)
 			}
+			t.Fatal("SIGKILL did not terminate child", name)
 		}
-		return nil
 	}
-	live, err := openCheckoutRoot(d, h, q.Selection, binding)
+	live, err := openV2CheckoutRoot(context.Background(), d, h, q.Selection, binding)
 	if live != nil {
 		live.Close()
 	}
@@ -67,7 +61,7 @@ func TestRootRegistrationCrashChild(t *testing.T) {
 }
 
 func TestRootRegistrationPublicationCrash(t *testing.T) {
-	for _, cut := range []int{1, 2, 3, 4} {
+	for _, cut := range []int{1, 2, 3, 4, 5} {
 		t.Run(strconv.Itoa(cut), func(t *testing.T) {
 			h, q, _, data := checkoutHostFixture(t)
 			parentPath, parent := fixtureRoot(t)
@@ -88,31 +82,33 @@ func TestRootRegistrationPublicationCrash(t *testing.T) {
 			if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
 				t.Fatalf("unexpected child status: %v: %s", exit, output)
 			}
-			d, err := LockRecords(h.RegistryPath, h.RegistryID, true)
+			d, err := openRegistryV2(context.Background(), h.RegistryPath, h.RegistryID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer d.Close()
-			r, _, err := loadRegistry(d)
+			claim, err := d.db.Claim(context.Background(), q.Root)
 			if err != nil {
 				t.Fatal(err)
 			}
-			var reserved string
-			if cut <= 2 {
-				if r.Creating == nil || len(r.Entries) != 0 || r.Creating.Path != q.Root ||
-					(r.Creating.Staged != nil) != (cut == 2) {
-					t.Fatal("wrong root reservation", r)
+			reserved, err := v2AttemptText(claim.Workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cut <= 3 {
+				r, err := decodeV2Creation(claim)
+				if err != nil || r.Path != q.Root || (r.Staged != nil) != (cut >= 2) {
+					t.Fatal("wrong root reservation", r, err)
 				}
-				reserved = r.Creating.Workspace
-				if _, err := os.Stat(q.Root); !os.IsNotExist(err) {
-					t.Fatal("premature live root", err)
+				if cut <= 2 {
+					if _, err = os.Stat(q.Root); !os.IsNotExist(err) {
+						t.Fatal("premature live root", err)
+					}
 				}
 			} else {
-				if r.Creating != nil || len(r.Entries) != 1 ||
-					(r.Entries[0].Slot != nil) != (cut == 4) {
-					t.Fatal("wrong registry publication", r)
+				r, err := decodeV2Registration(claim)
+				if err != nil || (r.Slot != nil) != (cut == 5) {
+					t.Fatal("wrong registry publication", r, err)
 				}
-				reserved = r.Entries[0].Workspace
 				names, err := os.ReadDir(q.Root)
 				if err != nil || len(names) != 0 {
 					t.Fatal("premature live materialization", names, err)
@@ -126,6 +122,16 @@ func TestRootRegistrationPublicationCrash(t *testing.T) {
 					t.Fatal("changed remote association", req)
 				}
 				return data, nil
+			}
+			// The first three cuts retain CREATING, the latter two have
+			// INITIALIZING/REGISTERED without a protected download target.
+			// Wrong explicit Revision and HEAD must both fail before fetch.
+			for _, wrongPin := range []string{testUUID(99), ""} {
+				wrong := q
+				wrong.Revision = wrongPin
+				if _, e := checkoutInitial(context.Background(), h, wrong, fetch, -1); e == nil || calls != 0 {
+					t.Fatal("wrong revision retry accepted or contacted authority", wrongPin, e, calls)
+				}
 			}
 			got, err := checkoutInitial(context.Background(), h, q, fetch, -1)
 			if err != nil || got.Workspace != reserved || got.Revision != q.Revision || calls != 1 {

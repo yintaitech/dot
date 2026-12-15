@@ -15,11 +15,29 @@ import (
 )
 
 func TestInitialCheckoutRollForward(t *testing.T) {
-	regRoot, reg := registryFixture(t)
+	_, regRoot := fixtureRoot(t)
+	if e := InitializeRegistryV2(context.Background(), regRoot.path, regRoot.id); e != nil {
+		t.Fatal(e)
+	}
+	reg, e := openRegistryV2(context.Background(), regRoot.path, regRoot.id)
+	if e != nil {
+		t.Fatal(e)
+	}
 	_, live := fixtureRoot(t)
 	authority := "v1:" + testUUID(11) + ":" + testUUID(12) + ":" + strings.Repeat("a", 64)
-	if _, err := registerExistingEmpty(reg, live, testUUID(1), testUUID(2), testUUID(3), authority, "fixture"); err != nil {
-		t.Fatal(err)
+	initial := stateRecord{Version: 1, Workspace: testUUID(88), RootPath: live.path, Root: rootRecord(live.id), Repository: testUUID(1), Strand: testUUID(2), Principal: testUUID(3), Authority: authority, Profile: "fixture", Phase: "INITIALIZING", Carry: []string{}}
+	head := ""
+	if e := reserveV2Existing(context.Background(), reg, live, initial, &head); e != nil {
+		t.Fatal(e)
+	}
+	unlock, e := reg.claimLock(initial.Workspace)
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = finishV2Registration(context.Background(), reg, live, initial)
+	unlock()
+	if e != nil {
+		t.Fatal(e)
 	}
 	reg.Close()
 	d, err := openInitialCheckout(regRoot.path, regRoot.id, live)

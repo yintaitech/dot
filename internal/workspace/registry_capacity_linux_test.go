@@ -24,6 +24,9 @@ func capacityCollection(path, binding string, parent RootIdentity, n int) collec
 
 func TestRegistryCapacityReservationAndRecovery(t *testing.T) {
 	h, _, _, _ := checkoutHostFixture(t)
+	old, legacy := registryFixture(t)
+	legacy.Close()
+	h.RegistryPath, h.RegistryID = old.path, old.id
 	_, parent := fixtureRoot(t)
 	h.WorkspaceParent = parent.path
 	h.WorkspaceParentID = parent.id

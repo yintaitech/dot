@@ -9,22 +9,9 @@ uid=$(id -u dotfixture)
 gid=$(id -g dotfixture)
 chown root:root /client-fs
 chmod 0755 /client-fs
-install -d -m 0700 -o "$uid" -g "$gid" /client-fs/registry /client-fs/registry/workspaces /client-fs/stage /client-fs/work
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/registry /client-fs/stage /client-fs/work
 install -m 0600 -o "$uid" -g "$gid" /fixture/client /client-fs/client
 install -d -m 0755 /etc/dot/profiles
-payload='{"version":1,"entries":[],"creating":null}'
-len=${#payload}
-test "$len" -lt 256
-# Independent shell encoder of the protected record envelope.
-{
-  printf '\000\000\000\000\000\000\000'
-  printf '%b' "\\$(printf '%03o' "$len")"
-  printf '%s' "$payload" | openssl dgst -sha256 -binary
-  printf '%s' "$payload"
-} > /client-fs/registry/state
-: > /client-fs/registry/lock
-chown "$uid:$gid" /client-fs/registry/{state,lock}
-chmod 0600 /client-fs/registry/{state,lock}
 read -r dev ino < <(stat -c '%d %i' /client-fs/registry)
 exec {fd}</client-fs/registry
 mount=$(awk '/^mnt_id:/{print $2}' "/proc/$$/fdinfo/$fd")
@@ -34,6 +21,8 @@ printf '{"version":"1","mode":"trusted-editor","uid":"%s","registry":"/client-fs
 printf '{"host":"127.0.0.1","port":"2222","user":"dotfixture","identity_file":"/client-fs/client","host_key":"%s","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","principal_id":"00000000-0000-4000-8000-000000000003"}' "$(awk '{print $2}' /fixture/host.pub)" > /etc/dot/profiles/fixture.json
 chown root:"$gid" /etc/dot/client.json /etc/dot/profiles/fixture.json
 chmod 0640 /etc/dot/client.json /etc/dot/profiles/fixture.json
+runuser -u dotfixture -- /opt/dot/bin/dot admin registry init
+runuser -u dotfixture -- /opt/dot/bin/dot admin registry verify
 checkout() {
   runuser -u dotfixture -- /opt/dot/bin/dot --format json checkout --remote fixture --repository 00000000-0000-4000-8000-000000000001 --strand 00000000-0000-4000-8000-000000000002 --revision "$1" --workspace "$2"
 }
@@ -53,6 +42,8 @@ test "$(find /client-fs/work/r6 -type f | wc -l)" = 4
 checkout 00000000-0000-4000-8000-000000000005 /client-fs/work/genesis > /fixture/genesis.json
 grep -F '"sequence":"0"' /fixture/genesis.json
 test -z "$(ls -A /client-fs/work/genesis)"
+runuser -u dotfixture -- /opt/dot/bin/dot admin registry verify
+echo 'REGISTRY_V2_VERIFY empty_and_registered complete'
 # Nonempty unregistered root must be rejected, even if bytes match target.
 install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/occupied
 printf 'hello\n' > /client-fs/work/occupied/facts.md
@@ -546,14 +537,14 @@ printf 'updated\n' | cmp - /client-fs/exports/file
 # Protect credentials and registry even when their common parent also
 # contains a valid ordinary export directory.
 key_before=$(sha256sum /client-fs/client)
-registry_before=$(sha256sum /client-fs/registry/state)
-for protected in /client-fs/client /client-fs/registry/state /client-fs/stage/forbidden; do
+registry_before=$(sha256sum /client-fs/registry/registry.sqlite)
+for protected in /client-fs/client /client-fs/registry/registry.sqlite /client-fs/stage/forbidden; do
   rc=0
   detail_dot show --revision "$r7" --path facts.md --output "$protected" || rc=$?
   test "$rc" = 3
 done
 test "$(sha256sum /client-fs/client)" = "$key_before"
-test "$(sha256sum /client-fs/registry/state)" = "$registry_before"
+test "$(sha256sum /client-fs/registry/registry.sqlite)" = "$registry_before"
 test ! -e /client-fs/stage/forbidden
 rc=0
 detail_dot show --revision "$r7" --path empty.md --output /client-fs/exports/file > /fixture/show-missing || rc=$?

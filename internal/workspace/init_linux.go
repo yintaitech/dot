@@ -5,9 +5,10 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"sort"
+	"errors"
 
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/sshtransport"
@@ -49,61 +50,27 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 		return zero, err
 	}
 	defer live.Close()
-	reg, err := LockRecords(h.RegistryPath, h.RegistryID, true)
+	reg, err := openRegistryV2(ctx, h.RegistryPath, h.RegistryID)
 	if err != nil {
 		return zero, err
 	}
 	defer reg.Close()
-	if _, err := guardCollectionSelection(reg, h, q, authority, true); err != nil {
+	if _, err = guardV2CollectionSelection(ctx, reg, h, q, authority, true); err != nil {
 		return zero, err
 	}
 	if reg.root.id.Device != live.id.Device || reg.root.id.Mount != live.id.Mount {
 		return zero, ErrUnsafe
 	}
-	r, raw, err := loadRegistry(reg)
-	if err != nil || r.Creating != nil {
-		return zero, ErrUnsafe
-	}
 	matches := func(s stateRecord) bool {
-		return s.Phase == "INITIALIZING" && s.InitTarget != nil && s.Root == rootRecord(id) &&
-			s.RootPath == q.Root && s.Repository == q.Repository && s.Strand == q.Strand &&
-			s.Principal == h.Profile.PrincipalID && s.Authority == authority && s.Profile == h.ProfileName
+		return s.Phase == "INITIALIZING" && s.InitTarget != nil && s.Root == rootRecord(id) && s.RootPath == q.Root && s.Repository == q.Repository && s.Strand == q.Strand && s.Principal == h.Profile.PrincipalID && h.Profile.AllowsOriginal(s.Authority) && s.Profile == h.ProfileName
 	}
-	registered := false
-	for _, e := range r.Entries {
-		if e.RootPath == q.Root {
-			if e.Root != rootRecord(id) {
-				return zero, ErrUnsafe
-			}
-			if e.Slot == nil {
-				if e.Initial == nil || !matches(*e.Initial) {
-					return zero, ErrUnsafe
-				}
-				if _, err := finishRegistration(reg, live, *e.Initial); err != nil {
-					return zero, err
-				}
-			}
-			registered = true
-			break
-		}
-		if !disjoint(e.RootPath, q.Root) || e.Slot == nil {
-			return zero, ErrUnsafe
-		}
-	}
-	if !registered {
-		slots, err := registrySlots(reg, r)
-		if err != nil {
-			return zero, err
-		}
-		defer slots.Close()
+	c, e := reg.db.Claim(ctx, q.Root)
+	if errors.Is(e, sql.ErrNoRows) {
 		empty := map[string]store.File{}
-		if _, err := live.scanForImport(ctx, empty, []string{}, nil); err != nil {
+		if _, err = live.scanForImport(ctx, empty, []string{}, nil); err != nil {
 			return zero, err
 		}
-		req := wire.SnapshotRequest{
-			AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID,
-			RepositoryID: q.Repository, StrandID: q.Strand, Initialize: true,
-		}
+		req := wire.SnapshotRequest{AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, RepositoryID: q.Repository, StrandID: q.Strand, Initialize: true}
 		data, err := fetch(ctx, h.Profile, authority, req, h.StageDir)
 		if err != nil {
 			return zero, err
@@ -112,55 +79,60 @@ func initExisting(ctx context.Context, h CheckoutHost, q CheckoutSelection, fetc
 		if m.Sequence != 0 || m.Entries == nil || len(m.Entries) != 0 || data.Contents == nil || len(data.Contents) != 0 {
 			return zero, ErrUnsafe
 		}
-		if _, err := wire.EncodeSnapshotManifest(req, m); err != nil {
+		if _, err = wire.EncodeSnapshotManifest(req, m); err != nil {
 			return zero, err
 		}
 		wid, err := history.AllocateUUID()
 		if err != nil {
 			return zero, err
 		}
-		s := stateRecord{
-			Version: 1, Workspace: uuidText(wid), RootPath: q.Root, Root: rootRecord(id),
-			Repository: q.Repository, Strand: q.Strand, Principal: h.Profile.PrincipalID,
-			Authority: authority, Profile: h.ProfileName, Phase: "INITIALIZING", Carry: []string{},
-		}
+		s := stateRecord{Version: 1, Workspace: uuidText(wid), RootPath: q.Root, Root: rootRecord(id), Repository: q.Repository, Strand: q.Strand, Principal: h.Profile.PrincipalID, Authority: authority, Profile: h.ProfileName, Phase: "INITIALIZING", Carry: []string{}}
 		target, _, err := prepareBase(s, m.Revision, 0, m.Digest, empty)
 		if err != nil {
 			return zero, err
 		}
 		s.InitTarget = target
-		r.Entries = append(r.Entries, registration{Workspace: s.Workspace, RootPath: s.RootPath, Root: s.Root, Initial: &s})
-		sort.Slice(r.Entries, func(i, j int) bool { return r.Entries[i].RootPath < r.Entries[j].RootPath })
-		if err := registryCapacity(r, maxRecord); err != nil {
+		if err = reserveV2Existing(ctx, reg, live, s, nil); err != nil {
 			return zero, err
 		}
-		next, err := encodeRegistry(r)
-		if err != nil {
-			return zero, err
+		c, e = reg.db.Claim(ctx, q.Root)
+	}
+	if e != nil {
+		return zero, e
+	}
+	r, e := decodeV2Registration(c)
+	if e != nil || r.Root != rootRecord(id) || r.Scope.Repository != q.Repository || r.Scope.Strand != q.Strand || r.Scope.Principal != h.Profile.PrincipalID || !h.Profile.AllowsOriginal(r.Scope.Authority) || r.Scope.Profile != h.ProfileName {
+		return zero, ErrUnsafe
+	}
+	if r.Slot == nil {
+		unlock, e := reg.claimLock(r.Workspace)
+		if e != nil {
+			return zero, e
 		}
-		if err := syncDir(slots); err != nil {
-			return zero, err
+		defer unlock()
+		c, e = reg.db.Claim(ctx, q.Root)
+		if e != nil {
+			return zero, e
 		}
-		if err := reg.syncSelectedRecord(raw); err != nil {
-			return zero, err
+		r, e = decodeV2Registration(c)
+		if e != nil {
+			return zero, e
 		}
-		if err := checkRegistrationRoot(live, s); err != nil {
-			return zero, err
-		}
-		if err := reg.ReplaceRecord(next); err != nil {
-			return zero, err
-		}
-		if _, err := finishRegistration(reg, live, s); err != nil {
-			return zero, err
+		if r.Slot == nil {
+			if r.Initial == nil || !matches(*r.Initial) {
+				return zero, ErrUnsafe
+			}
+			if _, e = finishV2Registration(ctx, reg, live, *r.Initial); e != nil {
+				return zero, e
+			}
 		}
 	}
-	reg.Close()
 	d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
 	if err != nil {
 		return zero, err
 	}
 	defer d.Close()
-	raw, err = d.ReadRecord()
+	raw, err := d.ReadRecord()
 	if err != nil {
 		return zero, err
 	}
