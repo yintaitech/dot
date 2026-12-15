@@ -125,6 +125,7 @@ test -z "$(ls -A /var/lib/dot/spool)"
 grep -F -- '--- PASS: TestOpenSSHIdleFixture' /fixture/idle.log
 echo 'IDLE_SSH_FIXTURE complete'
 
+bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
 bash /src/tests/ssh/succession_fixture.sh prepare
 
