@@ -209,3 +209,56 @@ func TestUpdateRetiresReviewAtDurableIntent(t *testing.T) {
 		t.Fatal("retired review retained after cleanup", err)
 	}
 }
+
+func TestUpdateRetiredReviewCorruptionBlocksResume(t *testing.T) {
+	h, q, live, snapshot := checkoutHostFixture(t)
+	ctx := context.Background()
+	fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+		return snapshot, nil
+	}
+	if _, err := checkoutInitial(ctx, h, q, fetch, -1); err != nil {
+		t.Fatal(err)
+	}
+	d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	s, err := loadSelectedState(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := localFreeze(ctx, d, live, s.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, _ := history.ParseUUID(testUUID(60))
+	target := map[string]store.File{"nested/fact": updateFile(61, "next")}
+	repo, _ := history.ParseUUID(q.Repository)
+	strand, _ := history.ParseUUID(q.Strand)
+	entries := map[string]history.Entry{"nested/fact": target["nested/fact"].Entry}
+	digest, err := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, pin, 2, entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := beginUpdate(ctx, d, live, pin, 2, digest, target); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate corruption of the retired protected view, not an edit
+	// to the live tree. The exact journal remains selected.
+	if err := os.WriteFile(filepath.Join(v.CandidatePath, "nested/fact"), []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := resumeUpdate(ctx, d, live, -1); err == nil || done {
+		t.Fatal("corrupt review allowed update", done, err)
+	}
+	got, err := os.ReadFile(filepath.Join(live.path, "nested/fact"))
+	if err != nil || string(got) != "verified bytes" {
+		t.Fatal("live bytes changed", got, err)
+	}
+	s, err = loadSelectedState(d)
+	if err != nil || s.Phase != "MATERIALIZING" || s.Package != nil ||
+		s.UpdateCursor == nil || *s.UpdateCursor != "0" {
+		t.Fatal(s, err)
+	}
+}

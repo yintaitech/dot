@@ -46,7 +46,23 @@ func verifyUpdateRetired(ctx context.Context, d *RecordDir, s stateRecord, ref *
 		return ErrUnsafe
 	}
 	check := s
+	// The selected MATERIALIZING record deliberately has no reusable
+	// package. Reconstruct the original READY validation projection
+	// solely for readFrozen/deriveAsset, never publish it. Old base,
+	// carry, deferred rule and authority stay exactly journal-bound.
+	if s.Phase == "MATERIALIZING" {
+		if s.UpdateCursor == nil || s.Transition == nil || s.Package != nil || s.Rejected != nil {
+			return ErrUnsafe
+		}
+		check.Phase = "READY"
+		check.UpdateCursor, check.Transition = nil, nil
+	} else if s.Phase != "READY" || !sameJSON(updateRetired(s), ref) {
+		return ErrUnsafe
+	}
 	check.Package, check.Rejected = ref, nil
+	if !check.valid() {
+		return ErrUnsafe
+	}
 	_, err = readFrozen(ctx, d, check, base, true)
 	return err
 }
