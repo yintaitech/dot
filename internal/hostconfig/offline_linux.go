@@ -12,11 +12,11 @@ import (
 )
 
 type OfflineConfig struct {
-	AuthorityID   string
-	ActivationID  string
-	DatabaseURL   string
-	RuntimeLogin  string
-	Evidence      string
+	AuthorityID  string
+	ActivationID string
+	DatabaseURL  string
+	RuntimeLogin string
+	Evidence     string
 }
 
 func parseOffline(raw []byte, authority Config) (OfflineConfig, error) {

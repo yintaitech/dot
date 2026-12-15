@@ -43,7 +43,7 @@ func checkOfflineBoundary(ctx context.Context, conn *pgx.Conn, runtimeLogin stri
  AND NOT pg_has_role(current_user,'dot_bootstrap','MEMBER')
  AND NOT pg_has_role(current_user,'dot_owner','MEMBER')
  AND NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
-   AND pid<>pg_backend_pid() AND backend_type='client backend')
+   AND pid<>pg_backend_pid())
  AND NOT EXISTS(SELECT 1 FROM pg_prepared_xacts WHERE database=current_database())
  AND NOT has_schema_privilege(current_user,'dot','CREATE')
  AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
