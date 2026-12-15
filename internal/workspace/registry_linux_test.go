@@ -120,7 +120,7 @@ func TestRegistryOverlapAndReservation(t *testing.T) {
 		t.Fatal("incomplete reservation adopted")
 	}
 	childState := initial
-	childState.Workspace, childState.RootPath, childState.Root = testUUID(2), live.path + "/nested", diskRoot{"1", "2", "3"}
+	childState.Workspace, childState.RootPath, childState.Root = testUUID(2), live.path+"/nested", diskRoot{"1", "2", "3"}
 	child := registration{Workspace: childState.Workspace, RootPath: childState.RootPath, Root: childState.Root, Initial: &childState}
 	s.Entries = append(s.Entries, child)
 	if _, err := encodeRegistry(s); err == nil {
