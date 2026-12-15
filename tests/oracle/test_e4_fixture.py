@@ -9,6 +9,7 @@ class E4FixtureTest(unittest.TestCase):
             rows=[]; summary=generate(20,12,repo,owner,'e4-unit',lambda t,r:rows.append((t,r)))
             return summary,rows
         s, rows=run(); self.assertEqual((s,rows),run())
+        self.assertEqual(UUID(s['strand']).version,4); self.assertEqual(UUID(s['revision']).version,4)
         self.assertEqual(s['revisions'],20); self.assertEqual(s['live_assets'],12)
         self.assertEqual(s['transitions'],12+19*5)
         self.assertEqual(sum(s['content_versions_by_size'].values()),12+19*4)

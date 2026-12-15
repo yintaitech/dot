@@ -28,7 +28,8 @@ NS = UUID('6ba7b814-9dad-11d1-80b4-00c04fd430c8')
 
 
 def ident(name, kind, index):
-    return uuid5(NS, f'dot-e4/{name}/{kind}/{index}')
+    # Deterministic synthetic UUIDs must have the real CLI's v4/variant bits.
+    return UUID(bytes=uuid5(NS, f'dot-e4/{name}/{kind}/{index}').bytes, version=4)
 
 
 def content(slot, generation):

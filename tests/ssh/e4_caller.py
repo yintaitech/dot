@@ -59,7 +59,11 @@ def cli(label, args, root=None, measured=False, trial=None, raw=False):
     stem.with_suffix('.stdout').write_bytes(stdout); stem.with_suffix('.stderr').write_bytes(stderr); stem.with_suffix('.json').write_text(json.dumps(record,sort_keys=True))
     if measured:
         samples.append(record); print('E4_SAMPLE '+json.dumps(record,sort_keys=True),flush=True)
-    if failure: raise RuntimeError(f'{label} {failure}; recorded {stem.name}')
+    if failure:
+        # Synthetic fixture only; print bounded JSON status, not raw asset bytes.
+        try: print('E4_FAILURE_STATUS '+json.dumps({k:v for k,v in json.loads(stdout).items() if k in ('status','local_state','authority_outcome','reason')}),flush=True)
+        except (ValueError,AttributeError): pass
+        raise RuntimeError(f'{label} {failure}; recorded {stem.name}')
     if MODE!='smoke':
         # Tagged fixture is required for full measurements; don't quietly pass
         # with the uninstrumented executable or missing authority output.

@@ -108,11 +108,15 @@ grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = e4 ]; then
   case "${DOT_E4_PROFILE:-}" in
-    base|cardinality) ;;
+    base|cardinality|capacity) ;;
     *) echo 'invalid E4 profile' >&2; exit 2 ;;
   esac
   install -d -m 0700 -o "$(id -u dotfixture)" -g "$(id -g dotfixture)" /var/lib/dot/e4-metrics
-  python3 /src/tests/ssh/e4_caller.py "$DOT_E4_PROFILE" | tee "/fixture/e4-$DOT_E4_PROFILE.log"
+  if [ "$DOT_E4_PROFILE" = capacity ]; then
+    bash /src/tests/ssh/e4_capacity.sh | tee /fixture/e4-capacity.log
+  else
+    python3 /src/tests/ssh/e4_caller.py "$DOT_E4_PROFILE" | tee "/fixture/e4-$DOT_E4_PROFILE.log"
+  fi
   exit 0
 fi
 python3 /src/tests/ssh/permission_caller.py | tee /fixture/permission-caller.log
