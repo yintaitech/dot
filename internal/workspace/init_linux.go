@@ -209,12 +209,13 @@ func publishGenesis(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 	if err != nil || len(names) == 1 && names[0] != ref.Generation.ID {
 		return ErrUnsafe
 	}
-	if len(names) == 0 {
-		plan := storagePlan{dirs: 2}
-		plan.file(uint64(len(payload)))
-		if err := preflightProtected(ctx, d, plan, storagePlan{}); err != nil {
-			return err
-		}
+	// Reopened generations can still require directories, manifest bytes
+	// and a READY record replacement. Charge all retained artifacts and
+	// reserve the conservative remaining capacity on every attempt.
+	plan := storagePlan{dirs: 2}
+	plan.file(uint64(len(payload)))
+	if err := preflightProtected(ctx, d, plan, storagePlan{}); err != nil {
+		return err
 	}
 	var g *Root
 	if len(names) == 0 {
