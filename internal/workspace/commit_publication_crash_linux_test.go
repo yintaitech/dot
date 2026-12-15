@@ -69,13 +69,17 @@ func TestCommitPublicationCrashChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Kill after the real rename and before the directory fsync, using
-	// the same state publication primitive as normal production calls.
+	// Exercise the selected real publication boundary. Existing sequence
+	// tests default to rename, before the parent directory fsync.
+	boundary := os.Getenv("DOT_TEST_COMMIT_CRASH_BOUNDARY")
+	if boundary == "" {
+		boundary = "rename"
+	}
 	d.replaceStep = func(name string, action func() error) error {
 		if err := action(); err != nil {
 			return err
 		}
-		if name == "rename" {
+		if name == boundary {
 			if err := unix.Kill(os.Getpid(), unix.SIGKILL); err != nil {
 				return err
 			}
