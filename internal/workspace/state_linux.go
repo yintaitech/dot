@@ -148,7 +148,7 @@ func (s stateRecord) valid() bool {
 	if !validCommitState(s) {
 		return false
 	}
-	if s.RetiredPackage != nil && (!s.RetiredPackage.valid() || s.Phase != "READY" || s.Package == nil || s.Package.ID == s.RetiredPackage.ID || s.Cleanup != nil || s.Rejected != nil || s.Disposition != nil || s.Deferred != nil) {
+	if s.RetiredPackage != nil && (!s.RetiredPackage.valid() || s.Phase != "READY" || s.Package == nil || s.Package.ID == s.RetiredPackage.ID || s.Cleanup != nil || s.Rejected != nil || s.Disposition != nil || s.CommitCleanup) {
 		return false
 	}
 	if !s.Cleanup.valid(s) {

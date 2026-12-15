@@ -109,6 +109,13 @@ func TestCommitFinalizationPreservesPostFreezeEdit(t *testing.T) {
 		s.Finalization != nil || s.LatestCommit == nil || !s.CommitCleanup {
 		t.Fatal(s, err)
 	}
+	if err := finishCommitCleanup(ctx, d, s); err != nil {
+		t.Fatal(err)
+	}
+	s, err = loadSelectedState(d)
+	if err != nil || s.CommitCleanup {
+		t.Fatal(s, err)
+	}
 	base, err := readBase(ctx, d, s)
 	if err != nil || !bytes.Equal(base["nested/fact"].Bytes, []byte("frozen")) {
 		t.Fatal(base, err)

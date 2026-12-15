@@ -180,8 +180,19 @@ func frozenItems(files map[string]store.File) []manifestItem {
 	return out
 }
 
-func computeExpansion(base map[string]store.File, changes []ScanChange, carry []string) ([]string, []string, error) {
+func computeExpansion(base map[string]store.File, changes []ScanChange, carry []string, deferred ...[]byte) ([]string, []string, error) {
 	old, err := store.ParseIgnore(base[".dotignore"].Bytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	var rule []byte
+	if len(deferred) > 1 {
+		return nil, nil, history.ErrIntegrity
+	}
+	if len(deferred) == 1 {
+		rule = deferred[0]
+	}
+	q, err := store.ParseIgnore(rule)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -197,7 +208,7 @@ func computeExpansion(base map[string]store.File, changes []ScanChange, carry []
 	}
 	w := []string{}
 	for _, c := range changes {
-		if c.Operation == 1 && c.Path != ".dotignore" && (e[c.Path] || old.ExcludesLeaf(c.Path)) {
+		if c.Operation == 1 && c.Path != ".dotignore" && (e[c.Path] || old.ExcludesLeaf(c.Path) || q.ExcludesLeaf(c.Path)) {
 			w = append(w, c.Path)
 			e[c.Path] = true
 		}
@@ -316,7 +327,7 @@ func freezeSyncFile(root *Root, p string, data []byte) error {
 }
 
 func readFrozen(ctx context.Context, d *RecordDir, s stateRecord, base map[string]store.File, sync bool) (*frozenView, error) {
-	if s.Package == nil || s.Base == nil || s.Deferred != nil {
+	if s.Package == nil || s.Base == nil {
 		return nil, ErrUnsafe
 	}
 	p, err := openChild(d.root, "packages/"+s.Package.ID)
@@ -372,7 +383,7 @@ func readFrozen(ctx context.Context, d *RecordDir, s stateRecord, base map[strin
 	if err != nil || digestText(a) != m.Asset {
 		return nil, history.ErrIntegrity
 	}
-	w, next, err := computeExpansion(b, changes, m.CarryBefore)
+	w, next, err := computeExpansion(b, changes, m.CarryBefore, deferredBytes(s))
 	if err != nil || !sameJSON(w, m.Expansion) || !sameJSON(next, s.Carry) {
 		return nil, history.ErrIntegrity
 	}
@@ -408,8 +419,8 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	}
 	s, err := decodeState(raw)
 	if err != nil || s.Phase != "READY" || s.Workspace != registeredWorkspace ||
-		s.Root != rootRecord(live.id) || s.RootPath != live.path || s.Deferred != nil ||
-		s.Rejected != nil || s.Disposition != nil || s.Cleanup != nil {
+		s.Root != rootRecord(live.id) || s.RootPath != live.path || s.CommitCleanup ||
+		s.Disposition != nil || s.Cleanup != nil {
 		return nil, ErrUnsafe
 	}
 	base, err := syncTarget(ctx, d, s, *s.Base)
@@ -471,7 +482,7 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 		return nil, err
 	}
 	if packages == nil {
-		if s.Package != nil {
+		if s.Package != nil || s.Rejected != nil {
 			return nil, ErrUnsafe
 		}
 		packages, err = mkdirGeneration(d.root, "packages")
@@ -484,13 +495,19 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 		}
 	}
 	defer packages.Close()
+	previous := s.Package
+	if previous == nil {
+		previous = s.Rejected
+	}
 	names, err := packages.List(".", 1)
-	if err != nil || (s.Package == nil && len(names) != 0) ||
-		(s.Package != nil && (len(names) != 1 || names[0] != s.Package.ID)) {
+	if err != nil || (previous == nil && len(names) != 0) ||
+		(previous != nil && (len(names) != 1 || names[0] != previous.ID)) {
 		return nil, ErrUnsafe
 	}
-	if s.Package != nil {
-		if _, err := readFrozen(ctx, d, s, base, true); err != nil {
+	if previous != nil {
+		check := s
+		check.Package, check.Rejected = previous, nil
+		if _, err := readFrozen(ctx, d, check, base, true); err != nil {
 			return nil, err
 		}
 	}
@@ -500,7 +517,7 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	if err := d.syncSelectedRecord(raw); err != nil {
 		return nil, err
 	}
-	scan, err := live.Scan(ctx, base, s.Carry, nil)
+	scan, err := live.Scan(ctx, base, s.Carry, deferredBytes(s))
 	if err != nil {
 		return nil, err
 	}
@@ -513,7 +530,7 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	if err != nil {
 		return nil, err
 	}
-	w, carry, err := computeExpansion(base, changes, s.Carry)
+	w, carry, err := computeExpansion(base, changes, s.Carry, deferredBytes(s))
 	if err != nil || !sameJSON(w, append([]string{}, scan.Expansion...)) {
 		return nil, history.ErrIntegrity
 	}
@@ -558,7 +575,8 @@ func localFreeze(ctx context.Context, d *RecordDir, live *Root, registeredWorksp
 	if err := syncDir(packages); err != nil {
 		return nil, err
 	}
-	s.RetiredPackage = s.Package
+	s.RetiredPackage = previous
+	s.Rejected = nil
 	s.Package = &artifactRef{m.Request, digestText(payload)}
 	s.Carry = carry
 	view, err := readFrozen(ctx, d, s, base, true)

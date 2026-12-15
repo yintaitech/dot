@@ -33,7 +33,7 @@ func readyCheckoutResult(d *RecordDir) (CheckoutResult, error) {
 // and authority binding under the protected exclusive workspace lock.
 func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord, h CheckoutHost, q CheckoutSelection, fetch snapshotFetch, limit int) (CheckoutResult, error) {
 	var zero CheckoutResult
-	if s.Base == nil || s.Package != nil || s.Pending != nil || s.Disposition != nil || s.Rejected != nil || s.Deferred != nil {
+	if s.Base == nil || s.CommitCleanup || s.Package != nil || s.Pending != nil || s.Disposition != nil || s.Rejected != nil || s.Deferred != nil {
 		return zero, ErrUnsafe
 	}
 	if s.Cleanup != nil {

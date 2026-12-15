@@ -95,7 +95,7 @@ func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, p
 		s, err := decodeState(raw)
 		if err != nil || s.Phase != "READY" || s.Base == nil || s.Root != e.Root ||
 			s.RootPath != e.RootPath || s.Workspace != e.Workspace || s.RetiredPackage != nil ||
-			s.Pending != nil || s.Transition != nil || s.Disposition != nil || s.Rejected != nil || s.Deferred != nil || s.Cleanup != nil {
+			s.Pending != nil || s.Transition != nil || s.Disposition != nil || s.Cleanup != nil || s.CommitCleanup {
 			return zero, ErrUnsafe
 		}
 		base, err := readBase(ctx, d, s)
@@ -105,7 +105,7 @@ func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, p
 		if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
 			return zero, err
 		}
-		scan, err := live.Scan(ctx, base, s.Carry, nil)
+		scan, err := scanSelectedBase(ctx, live, base, s)
 		if err != nil {
 			return zero, err
 		}

@@ -14,6 +14,15 @@ import (
 )
 
 func verifyFreezeSlot(ctx context.Context, d *RecordDir, s stateRecord, base map[string]store.File) error {
+	if s.CommitCleanup {
+		return ErrUnsafe
+	}
+	if s.Rejected != nil {
+		if s.Package != nil {
+			return ErrUnsafe
+		}
+		s.Package, s.Rejected = s.Rejected, nil
+	}
 	pending, err := optionalChild(d.root, "pending")
 	if err != nil {
 		return err
@@ -97,6 +106,27 @@ func finishFrozenCleanup(ctx context.Context, d *RecordDir, s stateRecord, base 
 	}
 	defer parent.Close()
 	ref := s.RetiredPackage
+	if err := reclaimFrozenPackage(ctx, parent, s, *ref, base); err != nil {
+		return err
+	}
+	if err := syncDir(parent); err != nil {
+		return err
+	}
+	names, err := parent.List(".", 1)
+	if err != nil || len(names) != 1 || names[0] != s.Package.ID {
+		return ErrUnsafe
+	}
+	s.RetiredPackage = nil
+	next, err := encodeState(s)
+	if err != nil {
+		return err
+	}
+	return d.ReplaceRecord(next)
+}
+
+// Reclaim a selected retired package using its authenticated manifest
+// and original base. The manifest survives until all view bytes are gone.
+func reclaimFrozenPackage(ctx context.Context, parent *Root, s stateRecord, ref artifactRef, base map[string]store.File) error {
 	p, err := optionalChild(parent, ref.ID)
 	if err != nil {
 		return err
@@ -192,17 +222,5 @@ func finishFrozenCleanup(ctx context.Context, d *RecordDir, s stateRecord, base 
 			return err
 		}
 	}
-	if err := syncDir(parent); err != nil {
-		return err
-	}
-	names, err := parent.List(".", 1)
-	if err != nil || len(names) != 1 || names[0] != s.Package.ID {
-		return ErrUnsafe
-	}
-	s.RetiredPackage = nil
-	next, err := encodeState(s)
-	if err != nil {
-		return err
-	}
-	return d.ReplaceRecord(next)
+	return syncDir(parent)
 }
