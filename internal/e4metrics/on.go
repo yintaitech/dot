@@ -5,6 +5,7 @@ package e4metrics
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -54,15 +55,31 @@ func Row(name string, raw [][]byte) {
 	Count(name+"_rows", 1)
 	Count(name+"_value_bytes", n)
 }
-func Frame(dir string, kind byte, size int) {
-	Count(dir+"_frames", 1)
-	Count(dir+"_framed_bytes", uint64(size)+5)
-	if kind == 4 {
-		Count(dir+"_byte_payload", uint64(size))
-	} else {
-		Count(dir+"_control_payload", uint64(size))
+
+// Wrap exactly the actual SSH pipe endpoints (or authority stdio), never
+// an internal replay buffer. Count n even when the underlying call also
+// reports an error; incomplete exchanges need not balance at both ends.
+type transportReader struct{ io.ReadCloser }
+
+func (r transportReader) Read(p []byte) (int, error) {
+	n, e := r.ReadCloser.Read(p)
+	if n > 0 {
+		Count("transport_read_bytes", uint64(n))
 	}
+	return n, e
 }
+
+type transportWriter struct{ io.WriteCloser }
+
+func (w transportWriter) Write(p []byte) (int, error) {
+	n, e := w.WriteCloser.Write(p)
+	if n > 0 {
+		Count("transport_write_bytes", uint64(n))
+	}
+	return n, e
+}
+func TransportReader(r io.ReadCloser) io.ReadCloser   { return transportReader{r} }
+func TransportWriter(w io.WriteCloser) io.WriteCloser { return transportWriter{w} }
 func Finish(code int) {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
@@ -74,7 +91,7 @@ func Finish(code int) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	record := map[string]any{"schema": "dot-e4-metrics/1", "role": label, "exit": code, "pid": os.Getpid(), "wall_ns": time.Since(started).Nanoseconds(), "cpu_user_seconds": float64(usage.Utime.Sec) + float64(usage.Utime.Usec)/1e6, "cpu_system_seconds": float64(usage.Stime.Sec) + float64(usage.Stime.Usec)/1e6, "max_rss_native": usage.Maxrss, "rss_unit": "KiB on Linux; bytes on Darwin", "goos": runtime.GOOS, "allocated_bytes": m.TotalAlloc, "allocations": m.Mallocs, "gc_count": m.NumGC, "gc_pause_ns": m.PauseTotalNs, "spans": times, "counters": counters}
+	record := map[string]any{"schema": "dot-e4-metrics/2", "role": label, "exit": code, "pid": os.Getpid(), "wall_ns": time.Since(started).Nanoseconds(), "cpu_user_seconds": float64(usage.Utime.Sec) + float64(usage.Utime.Usec)/1e6, "cpu_system_seconds": float64(usage.Stime.Sec) + float64(usage.Stime.Usec)/1e6, "max_rss_native": usage.Maxrss, "rss_unit": "KiB on Linux; bytes on Darwin", "goos": runtime.GOOS, "allocated_bytes": m.TotalAlloc, "allocations": m.Mallocs, "gc_count": m.NumGC, "gc_pause_ns": m.PauseTotalNs, "spans": times, "counters": counters}
 	b, err := json.Marshal(record)
 	if err != nil {
 		return

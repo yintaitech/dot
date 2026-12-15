@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / 'oracle'))
 from e4_fixture import sql_fixture
 
 assert os.getenv('DOT_E3_SSH_FIXTURE') == '1' and os.geteuid() == 0
-assert len(sys.argv)==2 and sys.argv[1] in ('smoke','base','base-tail','cardinality')
+assert len(sys.argv)==2 and sys.argv[1] in ('smoke','wire','base','base-tail','cardinality')
 MODE=sys.argv[1]
 UID=pwd.getpwnam('dotfixture')
 USER=UID.pw_name
@@ -69,6 +69,17 @@ def cli(label, args, root=None, measured=False, trial=None, raw=False):
         # with the uninstrumented executable or missing authority output.
         assert any(m['role']=='client' for m in metrics), (label,'no client metrics')
         assert any(m['role']=='authority' for m in metrics), (label,'no authority metrics')
+        # Successful real SSH exchanges must agree at opposite plaintext
+        # pipe endpoints. Exclude internal replay buffers by construction.
+        assert all(m['schema']=='dot-e4-metrics/2' and m['exit']==0 for m in metrics), (label,metrics)
+        def totals(role):
+            return tuple(sum(m['counters'].get(k,0) for m in metrics if m['role']==role)
+                         for k in ('transport_read_bytes','transport_write_bytes'))
+        client,authority=totals('client'),totals('authority')
+        assert client==(authority[1],authority[0]) and min(client)>0,(label,client,authority)
+        if MODE=='wire' and measured:
+            print('E4_WIRE_BALANCED '+json.dumps(dict(label=label,client_read=client[0],client_write=client[1],authority_read=authority[0],authority_write=authority[1])),flush=True)
+
     return stdout if raw else json.loads(stdout)
 
 
@@ -151,8 +162,8 @@ def commit(s,scope,root,count,trial):
 
 
 def base_trials(n,assets,reps=None):
-    for rep in (reps if reps is not None else range(1 if MODE=='smoke' else 6)):
-        trial=f'{n}/{assets}/{"smoke" if MODE=="smoke" else "warmup" if rep==0 else rep}'
+    for rep in (reps if reps is not None else range(1 if MODE in ('smoke','wire') else 6)):
+        trial=f'{n}/{assets}/{MODE if MODE in ("smoke","wire") else "warmup" if rep==0 else rep}'
         s,scope=fixture(n,assets,rep,'one'); root=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-one'; other=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-update'
         checkout(s,scope,root,'checkout',True,trial); checkout(s,scope,other,'checkout_setup',False,trial)
         pin(s,scope,trial); expected=commit(s,scope,root,1,trial)
@@ -165,7 +176,7 @@ def base_trials(n,assets,reps=None):
 
 def main():
     print('E4_ENV '+json.dumps(dict(mode=MODE,uname=os.uname()._asdict() if hasattr(os.uname(),'_asdict') else list(os.uname()),cpu=os.cpu_count(),pg=query('SHOW server_version'),fsync=query('SHOW fsync'),synchronous_commit=query('SHOW synchronous_commit'),python=sys.version,cache='normal warm environment; no cache flushing')),flush=True)
-    if MODE=='smoke':base_trials(20,12)
+    if MODE in ('smoke','wire'):base_trials(20,12)
     elif MODE=='base':
         for n in (100,1000,10000):base_trials(n,200)
     elif MODE=='base-tail':

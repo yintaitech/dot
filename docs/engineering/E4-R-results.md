@@ -48,7 +48,7 @@ Actual terminal marker: `E4_CAPACITY complete exact_entries=100000 assets=8334 p
 | CPU user+system seconds | 816.716 | 62.011 |
 | GC count | 44,180 | 367 |
 | Peak RSS KiB | 80,700 | 67,696 |
-| Client framed bytes read | 901,094 | 901,094 |
+| Historical codec-counted read bytes (includes replay; not transport exact) | 901,094 | 901,094 |
 
 At different live samples, selected cursor 31,729 and 67,244 had the same 1,123-byte selected state, zero inline identities, and journal sizes 2,030,656 and 4,303,616 bytes respectively (64 bytes per directory); at cursor 98,773, all 91,666 directory records occupied 5,866,624 bytes and state remained 1,123 bytes. The journal is removed after durable READY cleanup.
 
@@ -57,3 +57,7 @@ Cumulative allocation fell about 99.61% and measured CPU time about 92.41%, desp
 ## Review disposition
 
 Observed local declared-entry blocker is corrected on the tested candidate. Retain original timeout, original early Verify interruption, prior E4 samples and limits. Separate optional 100k × 10k high-active prefix, remaining boundary combinations (including projected update at exact entry limit), max transition/count, deployment and consumer acceptance cases are not retroactively passed. No mechanical change to 39 formal Must credits, no E3 re-run or additional optimization campaign. Request independent review of the E4-R source, journal/legacy/cleanup safety and evidence; only then decide E4 closure.
+
+## Independent review response (2026-12-15)
+
+Owner review of 6432f95 found P1-01 (staged directory listing overwritten before journal selection), P2-01 (codec replay overcounts transport), and P2-02 (capacity script did not enforce all exact semantic assertions). Accepted. Candidate remedies: distinct stage/generation listings plus real pre-MATERIALIZING SIGKILL recovery without remote re-fetch; tag-only counting at SSH pipe endpoints rather than generic codec; exact pin/status/diff/freeze/no-op/base/manifest and independent authoritative head/active-version assertions. Original 85 timings and initial E4-R capacity success stay historical; subsequent focused CI/transport/capacity evidence will be reported separately, no automatic closure.

@@ -12,8 +12,12 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/sshtransport"
+	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
+	"golang.org/x/sys/unix"
 )
 
 func TestCheckoutIncrementalJournalCrash(t *testing.T) {
@@ -326,4 +330,111 @@ func TestCheckoutIncrementalJournalReadyCleanup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Kill after the immutable target, checkout intent and new journal are
+// durable but before selecting MATERIALIZING. The next invocation must
+// discover the staged log (not the generation directory's listing).
+func TestCheckoutIntentBeforeSelectionCrashChild(t *testing.T) {
+	registry := os.Getenv("DOT_TEST_CHECKOUT_INTENT_REGISTRY")
+	if registry == "" {
+		return
+	}
+	regID, err := ObserveRoot(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := os.Getenv("DOT_TEST_CHECKOUT_INTENT_LIVE")
+	id, err := ObserveRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := OpenRoot(root, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	d, err := openInitialCheckout(registry, regID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	pin, _ := history.ParseUUID(testUUID(20))
+	repo, _ := history.ParseUUID(testUUID(1))
+	strand, _ := history.ParseUUID(testUUID(2))
+	asset, _ := history.ParseUUID(testUUID(21))
+	version, _ := history.ParseUUID(testUUID(22))
+	data := []byte("verified bytes")
+	entry := history.Entry{Asset: asset, Version: version, Content: history.Content{Digest: binding.Hash(data), Length: uint64(len(data))}}
+	files := map[string]store.File{"nested/fact": {Entry: entry, Bytes: data}}
+	digest, err := history.BaseDigest(history.Scope{Repository: repo, Strand: strand}, pin, 1, map[string]history.Entry{"nested/fact": entry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.replaceStep = func(name string, action func() error) error {
+		if name == "rename" {
+			return unix.Kill(os.Getpid(), unix.SIGKILL)
+		}
+		return action()
+	}
+	if err := beginInitialCheckout(context.Background(), d, live, pin, 1, digest, files); err != nil {
+		t.Fatal(err)
+	}
+	t.Fatal("expected SIGKILL before MATERIALIZING selection")
+}
+
+func TestCheckoutIntentBeforeSelectionCrashRecovery(t *testing.T) {
+	h, q, live, _ := checkoutHostFixture(t)
+	ctx := context.Background()
+	fetch := func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string) (wire.SnapshotData, error) {
+		return wire.SnapshotData{}, errors.New("unexpected re-fetch")
+	}
+	// Reserve/register exact INITIALIZING workspace, with no target fetched.
+	if _, err := checkoutInitial(ctx, h, q, fetch, -1); err == nil {
+		t.Fatal("expected initial fetch failure")
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCheckoutIntentBeforeSelectionCrashChild$")
+	cmd.Env = append(os.Environ(), "DOT_TEST_CHECKOUT_INTENT_REGISTRY="+h.RegistryPath, "DOT_TEST_CHECKOUT_INTENT_LIVE="+live.path)
+	output, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("did not crash: %v: %s", err, output)
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatal(exit, string(output))
+	}
+	d, err := openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := loadSelectedState(d)
+	if err != nil || s.Phase != "INITIALIZING" || s.Checkout != nil {
+		d.Close()
+		t.Fatal(s, err)
+	}
+	stage, err := openChild(d.root, "checkout")
+	if err != nil {
+		d.Close()
+		t.Fatal(err)
+	}
+	names, err := stage.List(".", 2)
+	if err != nil || len(names) != 2 || names[0] != checkoutLogName || names[1] != "intent" {
+		t.Fatal(names, err)
+	}
+	stage.Close()
+	d.Close()
+	if _, err := live.List(".", 0); err != nil {
+		t.Fatal("unexpected live contents", err)
+	}
+	// The staged exact pin is reused: this fetch always fails if called.
+	got, err := checkoutInitial(ctx, h, q, fetch, -1)
+	if err != nil || got.Revision != q.Revision || got.Count != 1 {
+		t.Fatal(got, err)
+	}
+	b, err := os.ReadFile(filepath.Join(live.path, "nested/fact"))
+	if err != nil || string(b) != "verified bytes" {
+		t.Fatal(b, err)
+	}
+	t.Log("CHECKOUT_LOG_CRASH before-materializing-selection recovered original pin without remote re-fetch")
 }
