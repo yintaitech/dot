@@ -106,6 +106,7 @@ done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 bash /src/tests/ssh/checkout_fixture.sh
+python3 /src/tests/ssh/permission_caller.py
 /fixture/ssh.test -test.v -test.run '^TestOpenSSHCommitFixture$' | tee /fixture/commit-wire.log
 grep -F -- '--- PASS: TestOpenSSHCommitFixture' /fixture/commit-wire.log
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a3'")" = 2
@@ -135,9 +136,13 @@ bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
 # Full longitudinal acceptance is a separate bounded phase, after the
 # short scenarios and fault regressions. A timeout/failure is not PASS.
-timeout --signal=TERM --kill-after=15s 150m python3 /src/tests/ssh/scenario_caller.py --longitudinal | tee /fixture/longitudinal.log
-grep -F 'SCENARIO_S4_LONG complete revisions=3000' /fixture/longitudinal.log
-test "$(grep -c '^LONGITUDINAL_RECEIPT ' /fixture/longitudinal.log)" = 3000
+if [ "${DOT_E3_LONGITUDINAL:-full}" = docs-only ]; then
+  echo 'SCENARIO_S4_LONG NOT_RUN reason=verified_engineering_docs_only'
+else
+  timeout --signal=TERM --kill-after=15s 150m python3 /src/tests/ssh/scenario_caller.py --longitudinal | tee /fixture/longitudinal.log
+  grep -F 'SCENARIO_S4_LONG complete revisions=3000' /fixture/longitudinal.log
+  test "$(grep -c '^LONGITUDINAL_RECEIPT ' /fixture/longitudinal.log)" = 3000
+fi
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an

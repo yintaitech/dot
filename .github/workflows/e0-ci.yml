@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: dot-e0-${{ github.ref }}
   cancel-in-progress: true
@@ -22,6 +23,13 @@ jobs:
         id: checkout
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Classify longitudinal acceptance
+        id: longitudinal
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/ci/longitudinal_mode.py
       - name: Record source provenance
         shell: bash
         run: |
@@ -124,7 +132,7 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL=${{ steps.longitudinal.outputs.mode }} "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
             docker logs "${name}-ssh" 2>&1 || true
             exit 1
