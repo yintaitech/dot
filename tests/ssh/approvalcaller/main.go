@@ -133,11 +133,16 @@ func main() {
 		require(reflect.DeepEqual(env.Data.Expansion, []string{"scratch/customer.csv"}), "incorrect expansion")
 		return env.Data
 	}
+	message, provenance := "  修订事实  ", "{\"evidence\":\"E1\"}"
+	old := freeze()
+	oldDigest := fullDigest(old.AssetDigest, message, provenance)
 	f := freeze()
+	require(old.Key.Request != f.Key.Request && oldDigest != fullDigest(f.AssetDigest, message, provenance), "replacement reused approval binding")
+	out, _ := run(2, "commit", "-m", message, "--context", provenance, "--expect", oldDigest)
+	require(bytes.Contains(out, []byte("\"status\":\"REVIEW_MISMATCH\"")), "superseded approval accepted")
 	read(filepath.Join(f.View.Candidate, "scratch/customer.csv"), []byte("approved synthetic\n"))
 	read(filepath.Join(f.View.Candidate, ".dotignore"), []byte("other/\n"))
 	read(filepath.Join(f.View.Candidate, "facts.md"), []byte("baseline\n"))
-	message, provenance := "  修订事实  ", "{\"evidence\":\"E1\"}"
 	digest := fullDigest(f.AssetDigest, message, provenance)
 	approval, err := json.Marshal(map[string]any{
 		"request_id": f.Key.Request, "asset_digest": f.AssetDigest,
@@ -149,12 +154,18 @@ func main() {
 	blocked := filepath.Join(evidence, "blocked-approval")
 	must(os.Mkdir(blocked, 0700))
 	require(persist(blocked, approval) != nil, "approval failure not detected")
-	out, _ := run(0, "status")
+	out, _ = run(0, "status")
 	require(bytes.Contains(out, []byte("\"dirty\":true")), "unexpected clean state")
 	require(bytes.Contains(out, []byte("\"ignore_expansion\":[\"scratch/customer.csv\"]")), "warning lost")
 	must(persist(filepath.Join(evidence, f.Key.Request+".approval"), approval))
 	out, _ = run(2, "commit", "-m", message+"changed", "--context", provenance, "--expect", digest)
 	require(bytes.Contains(out, []byte("\"status\":\"REVIEW_MISMATCH\"")), "changed metadata accepted")
+	out, _ = run(2, "commit", "-m", message, "--context", provenance+"changed", "--expect", digest)
+	require(bytes.Contains(out, []byte("\"status\":\"REVIEW_MISMATCH\"")), "changed Context accepted")
+	out, _ = run(2, "commit", "-m", message, "--context", provenance, "--expect", f.AssetDigest)
+	require(bytes.Contains(out, []byte("\"status\":\"REVIEW_MISMATCH\"")), "asset-only approval accepted")
+	run(0, "diff")
+	fmt.Println("GO_CALLER_REVIEW_BINDINGS complete")
 	// Edits after approval must remain live and never replace frozen bytes.
 	must(os.WriteFile(filepath.Join(root, "scratch/customer.csv"), []byte("post-freeze edit\n"), 0600))
 	out, stderr := run(0, "commit", "-m", message, "--context", provenance, "--expect", digest)

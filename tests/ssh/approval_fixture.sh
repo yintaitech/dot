@@ -24,6 +24,7 @@ install -d -m 0700 -o "$uid" -g "$gid" "$evidence"
 install -m 0755 /fixture/approvalcaller /opt/dot/bin/approvalcaller
 runuser -u dotfixture -- /opt/dot/bin/approvalcaller "$root" "$evidence" | tee /fixture/go-approval.log
 grep -Fx 'GO_CALLER_APPROVAL_SUBSET complete' /fixture/go-approval.log
+grep -Fx 'GO_CALLER_REVIEW_BINDINGS complete' /fixture/go-approval.log
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'approved synthetic\\n','UTF8')")" = 1
@@ -33,3 +34,56 @@ runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository
 printf 'approved synthetic\n' | cmp - /client-fs/work/go-approval-pin/scratch/customer.csv
 printf 'post-freeze edit\n' | cmp - "$root/scratch/customer.csv"
 echo 'GO_CALLER_SQL_ORACLE complete'
+
+# A trusted fixture observer deliberately corrupts protected frozen bytes.
+# Never use this in a real workspace: each variant has a disposable Strand
+# and independently computed full expectation with no Context.
+for kind in candidate descriptor manifest; do
+  name="go-review-tamper-$kind"
+  root="/client-fs/work/$name"
+  runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+  strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
+  test -n "$strand"
+  runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+  runuser -u dotfixture -- sh -c 'printf "approved synthetic\n" > "$1/facts.md"' sh "$root"
+  editor freeze --format json > "/fixture/$name-freeze.json"
+  readarray -t fields < <(python3 - "/fixture/$name-freeze.json" <<'PYTHON'
+import hashlib, json, struct, sys
+with open(sys.argv[1], 'rb') as f:
+    d = json.load(f)['data']
+asset = bytes.fromhex(d['asset_digest'])
+message = b'tamper fixture'
+meta = b'DOT-COMMIT-METADATA-V1\0' + struct.pack('>Q', len(message)) + message + b'\0'
+binding = b'DOT-METADATA-BINDING-V1\0\1' + struct.pack('>Q', len(meta)) + hashlib.sha256(meta).digest()
+print(hashlib.sha256(b'DOT-INPUT-BINDING-V2\0' + asset + hashlib.sha256(binding).digest()).hexdigest())
+print(d['validation_view']['candidate_path'])
+print(d['request_key']['request_id'])
+PYTHON
+  )
+  test "${#fields[@]}" = 3
+  full=${fields[0]}
+  candidate=${fields[1]}
+  key=${fields[2]}
+  test "${#full}" = 64
+  test -n "$key"
+  case "$candidate" in /client-fs/*/packages/"$key"/candidate) ;; *) echo 'unexpected fixture package path' >&2; exit 1;; esac
+  case "$kind" in
+    candidate) path="$candidate/facts.md" ;;
+    *) path="$(dirname "$candidate")/$kind" ;;
+  esac
+  test -f "$path"
+  test ! -L "$path"
+  # Preserve the type and file mode; mutate only the bytes. No restoration
+  # or deletion: each corrupted fixture must stay blocked and retained.
+  printf 'corrupt protected bytes\n' > "$path"
+  rc=0
+  editor commit -m 'tamper fixture' --expect "$full" --format json > "/fixture/$name-commit.json" || rc=$?
+  test "$rc" = 6
+  grep -F '"status":"INTEGRITY_ERROR"' "/fixture/$name-commit.json"
+  grep -F '"authority_outcome":null' "/fixture/$name-commit.json"
+  test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 0
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 0
+  printf 'approved synthetic\n' | cmp - "$root/facts.md"
+  printf 'corrupt protected bytes\n' | cmp - "$path"
+  printf 'REVIEW_TAMPER %s blocked before acceptance\n' "$kind"
+done
