@@ -21,11 +21,19 @@ type SnapshotRequest struct {
 	RepositoryID string `json:"repository_id"`
 	StrandID     string `json:"strand_id"`
 	RevisionID   string `json:"revision_id,omitempty"`
+	Initialize   bool   `json:"-"`
 }
 
 func (q SnapshotRequest) valid() bool {
 	return uuid(q.AuthorityID) && uuid(q.ActivationID) && uuid(q.RepositoryID) && uuid(q.StrandID) &&
-		(q.RevisionID == "" || uuid(q.RevisionID))
+		(q.RevisionID == "" || uuid(q.RevisionID)) && (!q.Initialize || q.RevisionID == "")
+}
+
+func (q SnapshotRequest) operation() string {
+	if q.Initialize {
+		return "init_snapshot"
+	}
+	return "snapshot"
 }
 
 func WriteSnapshotRequest(w io.Writer, q SnapshotRequest) error {
@@ -35,7 +43,7 @@ func WriteSnapshotRequest(w io.Writer, q SnapshotRequest) error {
 	p, err := json.Marshal(struct {
 		Operation string `json:"operation"`
 		SnapshotRequest
-	}{"snapshot", q})
+	}{q.operation(), q})
 	if err != nil {
 		return err
 	}
@@ -63,7 +71,8 @@ func ReadSnapshotRequest(r io.Reader, trusted Identity) (SnapshotRequest, error)
 			return SnapshotRequest{}, ErrProtocol
 		}
 	}
-	if op != "snapshot" || !q.valid() || q.AuthorityID != trusted.AuthorityID || q.ActivationID != trusted.ActivationID {
+	q.Initialize = op == "init_snapshot"
+	if op != q.operation() || !q.valid() || q.AuthorityID != trusted.AuthorityID || q.ActivationID != trusted.ActivationID {
 		return SnapshotRequest{}, ErrProtocol
 	}
 	return q, nil
@@ -95,7 +104,7 @@ const maxSnapshotManifest = 16 * 1024 * 1024
 func EncodeSnapshotManifest(q SnapshotRequest, m SnapshotManifest) ([]byte, error) {
 	if !q.valid() || m.Entries == nil || !uuid(snapshotUUID(m.Revision)) ||
 		(q.RevisionID != "" && q.RevisionID != snapshotUUID(m.Revision)) ||
-		(m.Sequence == 0 && len(m.Entries) != 0) {
+		(m.Sequence == 0 && len(m.Entries) != 0) || (q.Initialize && m.Sequence != 0) {
 		return nil, ErrProtocol
 	}
 	scope := snapshotScope(q)
@@ -274,7 +283,7 @@ func snapshotEnd(q SnapshotRequest, m SnapshotManifest, streams, size uint64) ([
 		Streams      string `json:"streams"`
 		Length       string `json:"length"`
 	}{
-		"snapshot", "OK", q.RepositoryID, q.StrandID, snapshotUUID(m.Revision),
+		q.operation(), "OK", q.RepositoryID, q.StrandID, snapshotUUID(m.Revision),
 		strconv.FormatUint(m.Sequence, 10), strconv.Itoa(len(m.Entries)), hex.EncodeToString(m.Digest[:]),
 		strconv.FormatUint(streams, 10), strconv.FormatUint(size, 10),
 	})

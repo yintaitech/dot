@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
@@ -44,7 +45,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 		return a.ServeLog(ctx, r, output, trusted, spoolDir)
 	case "resolve_scope":
 		return a.ServeScope(ctx, r, output, trusted)
-	case "snapshot":
+	case "snapshot", "init_snapshot":
 		return a.ServeSnapshot(ctx, r, output, trusted)
 	default:
 		return wire.ErrProtocol
@@ -77,7 +78,23 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 		}
 		explicit = &id
 	}
-	p, missing, err := a.pinLog(ctx, s, explicit)
+	var p Pin
+	var missing bool
+	if q.Initialize {
+		err = a.locked(ctx, s, false, Write, func(tx pgx.Tx, _ Role) error {
+			var e error
+			p, e = head(ctx, tx, s)
+			if e != nil {
+				return e
+			}
+			if p.Sequence != 0 {
+				return ErrUnavailable
+			}
+			return nil
+		})
+	} else {
+		p, missing, err = a.pinLog(ctx, s, explicit)
+	}
 	if err != nil {
 		return err
 	}
@@ -106,6 +123,9 @@ func (a Authority) ServeSnapshot(ctx context.Context, input io.Reader, output io
 	}
 	m := wire.SnapshotManifest{Revision: p.ID, Sequence: p.Sequence, Entries: entries, Digest: d}
 	sender := wire.NewProtectedSender(ctx, output, func(ctx context.Context) error {
+		if q.Initialize {
+			return a.locked(ctx, s, false, Write, func(pgx.Tx, Role) error { return nil })
+		}
 		return a.AdmitRead(ctx, s)
 	})
 	return wire.SendSnapshot(sender.Send, q, m, content)
