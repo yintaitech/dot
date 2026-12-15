@@ -99,13 +99,28 @@ jobs:
           docker exec "${name}-ssh" mkdir -m 700 /fixture
           docker cp "$e1_dir/dot" "${name}-ssh:/fixture/dot"
           docker cp "$e1_dir/ssh.test" "${name}-ssh:/fixture/ssh.test"
-          docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl
+          docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl libssl3
           docker inspect --format '{{.Image}}' "${name}-ssh"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh; then
+          docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh prepare
+          docker restart --time 30 "${name}-ssh"
+          for i in $(seq 1 60); do
+            if docker exec "${name}-ssh" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "${name}-ssh" pg_isready -h 127.0.0.1 -U postgres
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
-            docker logs --tail 200 "${name}-ssh" 2>&1 || true
+            docker logs --tail 300 "${name}-ssh" 2>&1 || true
             exit 1
           fi
+          # No unexpected backend death/recovery may be hidden by later
+          # successful commands. The one explicit clean restart is allowed.
+          if docker logs "${name}-ssh" 2>&1 | grep -E 'server process .*exited with exit code (255|141)|server process .*terminated by signal|all server processes terminated; reinitializing|automatic recovery in progress' > "$e1_dir/ssh-crashes"; then
+            cat "$e1_dir/ssh-crashes"
+            rm -f "$e1_dir/ssh-crashes"
+            exit 1
+          fi
+          rm -f "$e1_dir/ssh-crashes"
           docker inspect --format '{{.Image}}' "$name"
       - name: Record resolved image identities
         if: always()
