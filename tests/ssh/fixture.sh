@@ -125,7 +125,11 @@ test -z "$(ls -A /var/lib/dot/spool)"
 grep -F -- '--- PASS: TestOpenSSHIdleFixture' /fixture/idle.log
 echo 'IDLE_SSH_FIXTURE complete'
 
-python3 /src/tests/ssh/scenario_caller.py
+python3 --version
+python3 /src/tests/ssh/scenario_caller.py | tee /fixture/scenario-caller.log
+for marker in SCENARIO_S1_SUBSET SCENARIO_S2_SUBSET SCENARIO_S3_SUBSET SCENARIO_S4_SHORT_SUBSET; do
+  grep -F "$marker complete" /fixture/scenario-caller.log
+done
 bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
 bash /src/tests/ssh/succession_fixture.sh prepare
