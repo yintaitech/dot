@@ -17,6 +17,8 @@ import (
 
 const evidenceDir = "/client-fs/fault-evidence"
 
+var errDelivered = errors.New("fixture delivered actual accepted END")
+
 func frame(r io.Reader) ([]byte, error) {
 	var h [5]byte
 	if _, err := io.ReadFull(r, h[:]); err != nil {
@@ -33,15 +35,32 @@ func frame(r io.Reader) ([]byte, error) {
 }
 
 func evidence(mode string, payload []byte) error {
-	f, err := os.OpenFile(filepath.Join(evidenceDir, mode), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.CreateTemp(evidenceDir, "unpublished-")
 	if err != nil {
 		return err
 	}
+	defer os.Remove(f.Name())
 	defer f.Close()
 	if _, err := f.Write(payload); err != nil {
 		return err
 	}
-	return f.Sync()
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// Unique marker publication; a waiting supervisor cannot observe a
+	// partial payload or confuse a pre-existing marker with this fault.
+	if err := os.Link(f.Name(), filepath.Join(evidenceDir, mode)); err != nil {
+		return err
+	}
+	dir, err := os.Open(evidenceDir)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 func run(mode, principal string) error {
@@ -70,31 +89,57 @@ func run(mode, principal string) error {
 		cmd.Process.Kill()
 		cmd.Wait()
 	}()
-	input := make(chan error, 1)
+	type ingress struct {
+		dropped bool
+		err     error
+	}
+	input := make(chan ingress, 1)
 	go func() {
 		defer in.Close()
-		if mode == "before-control" {
+		if mode == "before-control" || mode == "finalize-read" {
 			hello, err := frame(os.Stdin)
 			if err != nil || hello[4] != 1 {
-				input <- errors.New("fixture HELLO missing")
+				input <- ingress{err: errors.New("fixture HELLO missing")}
 				return
 			}
 			if _, err := in.Write(hello); err != nil {
-				input <- err
+				input <- ingress{err: err}
 				return
 			}
 			control, err := frame(os.Stdin)
 			if err != nil || control[4] != 3 {
-				input <- errors.New("fixture CONTROL missing")
+				input <- ingress{err: errors.New("fixture CONTROL missing")}
 				return
 			}
-			// A real client has already durably published Pending before
-			// emitting this CONTROL. Do not forward it to the authority.
-			input <- evidence(mode, control[5:])
-			return
+			var request struct {
+				Operation string `json:"operation"`
+			}
+			if json.Unmarshal(control[5:], &request) != nil {
+				input <- ingress{err: errors.New("fixture CONTROL malformed")}
+				return
+			}
+			if mode == "before-control" && request.Operation == "commit" ||
+				mode == "finalize-read" && request.Operation == "snapshot" {
+				// Pending is already durable before commit CONTROL.
+				// Snapshot CONTROL follows verified terminal publication.
+				name := mode
+				if mode == "finalize-read" {
+					name += "-snapshot"
+				}
+				input <- ingress{dropped: true, err: evidence(name, control[5:])}
+				return
+			}
+			if mode != "finalize-read" || request.Operation != "commit" {
+				input <- ingress{err: errors.New("unexpected fixture operation")}
+				return
+			}
+			if _, err := in.Write(control); err != nil {
+				input <- ingress{err: err}
+				return
+			}
 		}
 		_, err := io.Copy(in, os.Stdin)
-		input <- err
+		input <- ingress{err: err}
 	}()
 	var terminal []byte
 	for {
@@ -116,11 +161,12 @@ func run(mode, principal string) error {
 			return err
 		}
 	}
-	if err := <-input; err != nil {
-		return err
+	ingressResult := <-input
+	if ingressResult.err != nil {
+		return ingressResult.err
 	}
 	waitErr := cmd.Wait()
-	if mode == "before-control" {
+	if ingressResult.dropped {
 		if terminal != nil || waitErr == nil {
 			return errors.New("unexpected accepting completion")
 		}
@@ -143,6 +189,11 @@ func run(mode, principal string) error {
 		return err
 	}
 	switch mode {
+	case "finalize-read":
+		if _, err := os.Stdout.Write(terminal); err != nil {
+			return err
+		}
+		return errDelivered
 	case "lost-end":
 		return nil
 	case "truncated-end":
@@ -168,11 +219,13 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "before-control", "lost-end", "truncated-end", "kill-client":
+	case "before-control", "lost-end", "truncated-end", "kill-client", "finalize-read":
 	default:
 		os.Exit(2)
 	}
-	if err := run(os.Args[1], os.Args[2]); err != nil {
+	if err := run(os.Args[1], os.Args[2]); errors.Is(err, errDelivered) {
+		return
+	} else if err != nil {
 		fmt.Fprintln(os.Stderr, "FAULT_FIXTURE_FAILED", err)
 		os.Exit(2)
 	}

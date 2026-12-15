@@ -19,7 +19,7 @@ trap restore EXIT
 repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='operator-bootstrap-fixture'")
 owner=00000000-0000-4000-8000-000000000003
 test -n "$repo"
-for mode in before-control lost-end truncated-end kill-client; do
+for mode in before-control lost-end truncated-end finalize-read kill-client; do
   restore
   # Dedicated Genesis and independent expected result counts per case.
   runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "fault-$mode" --format json > "/fixture/fault-$mode-create.json"
@@ -92,16 +92,30 @@ for mode in before-control lost-end truncated-end kill-client; do
     touch /client-fs/fault-evidence/release
   else
     editor commit -m "$message" --expect "$full" --format json > "/fixture/fault-$mode-commit.json" || rc=$?
-    test "$rc" = 5
-    grep -F '"authority_outcome":"UNKNOWN"' "/fixture/fault-$mode-commit.json"
-    grep -F '"local_state":"PENDING"' "/fixture/fault-$mode-commit.json"
+    if test "$mode" = finalize-read; then
+      test "$rc" = 7
+      grep -F '"authority_outcome":"ACCEPTED"' "/fixture/fault-$mode-commit.json"
+      grep -F '"local_state":"FINALIZATION_REQUIRED"' "/fixture/fault-$mode-commit.json"
+      test -s "$marker-snapshot"
+      revision=$(sed -n 's/.*"revision_id":"\([^"]*\)".*/\1/p' "$marker")
+      grep -F "\"revision_id\":\"$revision\"" "$marker-snapshot"
+    else
+      test "$rc" = 5
+      grep -F '"authority_outcome":"UNKNOWN"' "/fixture/fault-$mode-commit.json"
+      grep -F '"local_state":"PENDING"' "/fixture/fault-$mode-commit.json"
+    fi
     grep -F "\"request_id\":\"$key\"" "/fixture/fault-$mode-commit.json"
   fi
   test -s "$marker"
   grep -F "\"request_id\":\"$key\"" "$marker"
   restore
   editor status --format json > "/fixture/fault-$mode-pending.json"
-  grep -F '"local_state":"PENDING"' "/fixture/fault-$mode-pending.json"
+  if test "$mode" = finalize-read; then
+    grep -F '"local_state":"FINALIZATION_REQUIRED"' "/fixture/fault-$mode-pending.json"
+    grep -F '"status":"ACCEPTED"' "/fixture/fault-$mode-pending.json"
+  else
+    grep -F '"local_state":"PENDING"' "/fixture/fault-$mode-pending.json"
+  fi
   grep -F "\"request_id\":\"$key\"" "/fixture/fault-$mode-pending.json"
   grep -F "$full" "/fixture/fault-$mode-pending.json"
   printf 'reviewed-%s\n' "$mode" | cmp - "$candidate/facts.md"
@@ -160,4 +174,8 @@ for mode in before-control lost-end truncated-end kill-client; do
 done
 restore
 trap - EXIT
+rm /opt/dot/bin/faultproxy
+for mode in before-control lost-end truncated-end finalize-read kill-client; do
+  rm "/client-fs/fault-$mode-key"
+done
 echo 'LOST_ACK_CLI_FIXTURE complete'
