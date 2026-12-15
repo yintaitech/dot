@@ -11,10 +11,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"syscall"
 	"time"
 )
 
@@ -92,6 +94,17 @@ func persist(path string, data []byte) error {
 }
 
 func main() {
+	// Run approval persistence in a distinct disposable process; die after
+	// file and directory fsync, before any accepting CLI is invoked.
+	if len(os.Args) == 3 && os.Args[1] == "persist-crash" {
+		require(os.Geteuid() != 0, "nonroot approval process")
+		data, err := io.ReadAll(io.LimitReader(os.Stdin, 65537))
+		must(err)
+		require(len(data) > 0 && len(data) <= 65536, "bounded approval")
+		must(persist(os.Args[2], data))
+		must(syscall.Kill(os.Getpid(), syscall.SIGKILL))
+		panic("SIGKILL did not terminate approval process")
+	}
 	require(len(os.Args) == 3 && os.Geteuid() != 0, "disposable nonroot caller arguments")
 	root, evidence := os.Args[1], os.Args[2]
 	n := 0
@@ -157,7 +170,18 @@ func main() {
 	out, _ = run(0, "status")
 	require(bytes.Contains(out, []byte("\"dirty\":true")), "unexpected clean state")
 	require(bytes.Contains(out, []byte("\"ignore_expansion\":[\"scratch/customer.csv\"]")), "warning lost")
-	must(persist(filepath.Join(evidence, f.Key.Request+".approval"), approval))
+	approvalPath := filepath.Join(evidence, f.Key.Request+".approval")
+	child := exec.Command(os.Args[0], "persist-crash", approvalPath)
+	child.Stdin = bytes.NewReader(approval)
+	_, err = child.CombinedOutput()
+	exit, ok := err.(*exec.ExitError)
+	require(ok, "approval process was not killed")
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	require(ok && status.Signaled() && status.Signal() == syscall.SIGKILL, "wrong approval process termination")
+	read(approvalPath, approval)
+	out, _ = run(0, "status")
+	require(bytes.Contains(out, []byte("\"ignore_expansion\":[\"scratch/customer.csv\"]")), "warning lost across durable approval crash")
+	fmt.Println("GO_CALLER_APPROVAL_CRASH complete")
 	out, _ = run(2, "commit", "-m", message+"changed", "--context", provenance, "--expect", digest)
 	require(bytes.Contains(out, []byte("\"status\":\"REVIEW_MISMATCH\"")), "changed metadata accepted")
 	out, _ = run(2, "commit", "-m", message, "--context", provenance+"changed", "--expect", digest)

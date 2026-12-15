@@ -25,6 +25,7 @@ install -m 0755 /fixture/approvalcaller /opt/dot/bin/approvalcaller
 runuser -u dotfixture -- /opt/dot/bin/approvalcaller "$root" "$evidence" | tee /fixture/go-approval.log
 grep -Fx 'GO_CALLER_APPROVAL_SUBSET complete' /fixture/go-approval.log
 grep -Fx 'GO_CALLER_REVIEW_BINDINGS complete' /fixture/go-approval.log
+grep -Fx 'GO_CALLER_APPROVAL_CRASH complete' /fixture/go-approval.log
 test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'approved synthetic\\n','UTF8')")" = 1
@@ -87,3 +88,33 @@ PYTHON
   printf 'corrupt protected bytes\n' | cmp - "$path"
   printf 'REVIEW_TAMPER %s blocked before acceptance\n' "$kind"
 done
+
+# Direct commit without any preceding status/diff/freeze. The rule relaxation
+# must emit the exact warning before the accepting request, bind the receipt
+# and transfer the previously ignored bytes exactly once.
+name=go-approval-direct-ignore
+root="/client-fs/work/$name"
+runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
+test -n "$strand"
+runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+runuser -u dotfixture -- sh -c 'printf "scratch/\n" > "$1/.dotignore"; mkdir "$1/scratch"; printf "previously ignored\n" > "$1/scratch/customer.csv"' sh "$root"
+editor commit -m 'ignore baseline' --format json > "/fixture/$name-r1.json"
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'previously ignored\\n','UTF8')")" = 0
+runuser -u dotfixture -- sh -c 'printf "other/\n" > "$1/.dotignore"' sh "$root"
+editor commit -m 'direct relaxation' --format json > "/fixture/$name-r2.json" 2> "/fixture/$name-warning.json"
+python3 - "/fixture/$name-r2.json" "/fixture/$name-warning.json" <<'PYTHON'
+import json, sys
+with open(sys.argv[1]) as f:
+    receipt = json.load(f)
+with open(sys.argv[2]) as f:
+    warning = json.load(f)
+assert receipt['authority_outcome'] == 'ACCEPTED' and receipt['local_state'] == 'READY'
+assert receipt['accepted']['sequence'] == '2'
+assert warning['reason'] == 'IGNORE_EXPANSION' and warning['paths'] == ['scratch/customer.csv']
+assert warning['input_digest'] == receipt['accepted']['input_digest']
+PYTHON
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 2
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'previously ignored\\n','UTF8')")" = 1
+echo 'DIRECT_IGNORE_APPROVAL_WARNING complete'
