@@ -42,6 +42,8 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 	switch route.Operation {
 	case "log":
 		return a.ServeLog(ctx, r, output, trusted, spoolDir)
+	case "resolve_scope":
+		return a.ServeScope(ctx, r, output, trusted)
 	case "snapshot":
 		return a.ServeSnapshot(ctx, r, output, trusted)
 	default:
