@@ -3,9 +3,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/store"
+	"io"
 	"strings"
 	"testing"
 )
@@ -45,5 +49,42 @@ func TestPrincipalListPaginationArgsAndWorstPage(t *testing.T) {
 	raw, e := json.Marshal(map[string]any{"schema": "dot-cli/1", "command": "admin principal list", "type": "complete", "status": "OK", "data": page})
 	if e != nil || len(raw)+1 > maxLogJSON {
 		t.Fatal("bounded worst page exceeds output cap", len(raw), e)
+	}
+}
+
+type principalShortWriter struct{ max int }
+
+func (w principalShortWriter) Write(p []byte) (int, error) {
+	if len(p) > w.max {
+		return w.max, nil
+	}
+	return len(p), nil
+}
+
+type principalFailedWriter struct{}
+
+func (principalFailedWriter) Write([]byte) (int, error) { return 0, errors.New("output unavailable") }
+func TestPrincipalHumanOutputFailure(t *testing.T) {
+	p := store.PrincipalRecord{PrincipalID: "00000000-0000-4000-8000-000000000003", Name: "agent"}
+	page := store.PrincipalPage{Principals: []store.PrincipalRecord{p}, NextAfter: p.PrincipalID}
+	key := []hostconfig.PrincipalKey{{Principal: p.PrincipalID, Fingerprint: "SHA256:fixture", Algorithm: "ssh-ed25519"}}
+	for _, data := range []any{p, page, key} {
+		if n := writePrincipalOutput(principalFailedWriter{}, io.Discard, principalOptions{Format: "human"}, data, nil); n != 5 {
+			t.Fatal("lost output reported success", n)
+		}
+	}
+	var normal bytes.Buffer
+	if n := writePrincipalOutput(&normal, io.Discard, principalOptions{Format: "human"}, page, nil); n != 0 {
+		t.Fatal(n)
+	}
+	ix := strings.Index(normal.String(), "NEXT_AFTER ")
+	if ix <= 0 {
+		t.Fatal(normal.String())
+	}
+	if n := writePrincipalOutput(principalShortWriter{max: ix}, io.Discard, principalOptions{Format: "human"}, page, nil); n != 5 {
+		t.Fatal("lost cursor reported success", n)
+	}
+	if n := writePrincipalOutput(io.Discard, principalFailedWriter{}, principalOptions{Format: "human"}, nil, store.ErrInvalidInput); n != 5 {
+		t.Fatal("lost error output", n)
 	}
 }

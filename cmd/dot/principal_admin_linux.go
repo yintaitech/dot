@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"time"
@@ -140,6 +141,10 @@ func principalBootstrap(ctx context.Context) (*pgx.Conn, error) {
 	return conn, nil
 }
 func principalOutput(o principalOptions, data any, err error) int {
+	return writePrincipalOutput(os.Stdout, os.Stderr, o, data, err)
+}
+
+func writePrincipalOutput(stdout, stderr io.Writer, o principalOptions, data any, err error) int {
 	status, code := "OK", 0
 	switch {
 	case err == nil:
@@ -155,30 +160,41 @@ func principalOutput(o principalOptions, data any, err error) int {
 	command := "admin principal " + o.Operation
 	if o.Format == "human" {
 		if err != nil {
-			fmt.Fprintln(os.Stderr, status)
+			if _, e := fmt.Fprintln(stderr, status); e != nil {
+				return 5
+			}
 			return code
 		}
+		var buf bytes.Buffer
+		// Format the entire bounded page, then check the actual output write.
+		// A short write that loses NEXT_AFTER must not report success.
 		switch v := data.(type) {
 		case store.PrincipalRecord:
-			fmt.Fprintf(os.Stdout, "%s %q\n", v.PrincipalID, v.Name)
+			fmt.Fprintf(&buf, "%s %q\n", v.PrincipalID, v.Name)
 		case store.PrincipalPage:
 			for _, p := range v.Principals {
 				if p.LabelOmitted {
-					fmt.Fprintf(os.Stdout, "%s LABEL_OMITTED (%d bytes)\n", p.PrincipalID, p.LabelBytes)
+					fmt.Fprintf(&buf, "%s LABEL_OMITTED (%d bytes)\n", p.PrincipalID, p.LabelBytes)
 				} else {
-					fmt.Fprintf(os.Stdout, "%s %q\n", p.PrincipalID, p.Name)
+					fmt.Fprintf(&buf, "%s %q\n", p.PrincipalID, p.Name)
 				}
 			}
 			if v.NextAfter != "" {
-				fmt.Fprintf(os.Stdout, "NEXT_AFTER %s\n", v.NextAfter)
+				fmt.Fprintf(&buf, "NEXT_AFTER %s\n", v.NextAfter)
 			}
 		case []hostconfig.PrincipalKey:
 			for _, k := range v {
-				fmt.Fprintln(os.Stdout, k.Principal, k.Fingerprint, k.Algorithm)
+				fmt.Fprintln(&buf, k.Principal, k.Fingerprint, k.Algorithm)
 			}
+		default:
+			return 5
+		}
+		if _, e := buf.WriteTo(stdout); e != nil {
+			return 5
 		}
 		return code
 	}
+
 	var buf bytes.Buffer
 	env := map[string]any{"schema": "dot-cli/1", "command": command, "status": status}
 	if err == nil {
@@ -193,7 +209,7 @@ func principalOutput(o principalOptions, data any, err error) int {
 	if json.NewEncoder(&buf).Encode(env) != nil || buf.Len() > maxLogJSON {
 		return 8
 	}
-	if _, e := buf.WriteTo(os.Stdout); e != nil {
+	if _, e := buf.WriteTo(stdout); e != nil {
 		return 5
 	}
 	return code
