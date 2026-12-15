@@ -92,79 +92,8 @@ func reclaimOldGeneration(ctx context.Context, parent *Root, s stateRecord, ref 
 			return err
 		}
 		defer tree.Close()
-		dirs := map[string]bool{}
-		for p := range entries {
-			for d := filepath.Dir(p); d != "."; d = filepath.Dir(d) {
-				dirs[d] = true
-			}
-		}
-		type removal struct {
-			path string
-			dir  bool
-		}
-		ordered := []removal{}
-		count := 0
-		var inspect func(string) error
-		inspect = func(path string) error {
-			children, err := tree.List(path, history.MaxEntries-count)
-			if err != nil {
-				return err
-			}
-			count += len(children)
-			for _, n := range children {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				p := n
-				if path != "." {
-					p = path + "/" + n
-				}
-				if dirs[p] {
-					if err := inspect(p); err != nil {
-						return err
-					}
-					ordered = append(ordered, removal{p, true})
-					continue
-				}
-				e, ok := entries[p]
-				if !ok {
-					return ErrUnsafe
-				}
-				data, err := tree.ReadFile(p, e.Content.Length)
-				if err != nil || history.CheckContent(e.Content, data) != nil {
-					return history.ErrIntegrity
-				}
-				ordered = append(ordered, removal{p, false})
-			}
-			return nil
-		}
-		if err := inspect("."); err != nil {
+		if err := reclaimTree(ctx, tree, entries); err != nil {
 			return err
-		}
-		for _, a := range ordered {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			dir, err := openChild(tree, filepath.Dir(a.path))
-			if err != nil {
-				return err
-			}
-			flags := 0
-			if a.dir {
-				flags = unix.AT_REMOVEDIR
-			} else {
-				e := entries[a.path]
-				data, err := tree.ReadFile(a.path, e.Content.Length)
-				if err != nil || history.CheckContent(e.Content, data) != nil {
-					dir.Close()
-					return ErrUnsafe
-				}
-			}
-			err = removeProtected(dir, filepath.Base(a.path), flags)
-			dir.Close()
-			if err != nil {
-				return err
-			}
 		}
 		if err := removeProtected(g, "files", unix.AT_REMOVEDIR); err != nil {
 			return err
@@ -395,4 +324,84 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 		return false, err
 	}
 	return true, nil
+}
+
+// reclaimTree checks all surviving bytes against a trusted manifest before
+// unlinking any of them. It is restartable after partial reclamation.
+func reclaimTree(ctx context.Context, tree *Root, entries map[string]history.Entry) error {
+	dirs := map[string]bool{}
+	for p := range entries {
+		for d := filepath.Dir(p); d != "."; d = filepath.Dir(d) {
+			dirs[d] = true
+		}
+	}
+	type removal struct {
+		path string
+		dir  bool
+	}
+	ordered := []removal{}
+	count := 0
+	var inspect func(string) error
+	inspect = func(path string) error {
+		children, err := tree.List(path, history.MaxEntries-count)
+		if err != nil {
+			return err
+		}
+		count += len(children)
+		for _, n := range children {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			p := n
+			if path != "." {
+				p = path + "/" + n
+			}
+			if dirs[p] {
+				if err := inspect(p); err != nil {
+					return err
+				}
+				ordered = append(ordered, removal{p, true})
+				continue
+			}
+			e, ok := entries[p]
+			if !ok {
+				return ErrUnsafe
+			}
+			data, err := tree.ReadFile(p, e.Content.Length)
+			if err != nil || history.CheckContent(e.Content, data) != nil {
+				return history.ErrIntegrity
+			}
+			ordered = append(ordered, removal{p, false})
+		}
+		return nil
+	}
+	if err := inspect("."); err != nil {
+		return err
+	}
+	for _, a := range ordered {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		dir, err := openChild(tree, filepath.Dir(a.path))
+		if err != nil {
+			return err
+		}
+		flags := 0
+		if a.dir {
+			flags = unix.AT_REMOVEDIR
+		} else {
+			e := entries[a.path]
+			data, err := tree.ReadFile(a.path, e.Content.Length)
+			if err != nil || history.CheckContent(e.Content, data) != nil {
+				dir.Close()
+				return ErrUnsafe
+			}
+		}
+		err = removeProtected(dir, filepath.Base(a.path), flags)
+		dir.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
