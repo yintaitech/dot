@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,7 +119,32 @@ func TestRegistryPhysicalScaleAcceptance(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Logf("REGISTRY_PHYSICAL_SCALE n=%d elapsed=%s register_p50=%s register_p95=%s lookup_p50=%s lookup_p95=%s lookup_p99=%s db_bytes=%d inodes=%d allocated_blocks=%d heap=%d", n, elapsed, percentile(memberTimes, 50), percentile(memberTimes, 95), percentile(lookupTimes, 50), percentile(lookupTimes, 95), percentile(lookupTimes, 99), db.Size(), before.Ffree-after.Ffree, before.Bavail-after.Bavail, mem.HeapAlloc)
+	// The shared host can free unrelated blocks/inodes during this test.
+	// Attribute allocation only to our isolated registry and workspace tree.
+	// Preserve signed global deltas separately as diagnostic context.
+	var ownInodes, ownBytes uint64
+	seen := map[[2]uint64]bool{}
+	for _, path := range []string{h.RegistryPath, parentPath} {
+		if e = filepath.WalkDir(path, func(p string, _ fs.DirEntry, e error) error {
+			if e != nil {
+				return e
+			}
+			var st unix.Stat_t
+			if e = unix.Lstat(p, &st); e != nil {
+				return e
+			}
+			key := [2]uint64{uint64(st.Dev), st.Ino}
+			if !seen[key] {
+				seen[key] = true
+				ownInodes++
+				ownBytes += uint64(st.Blocks) * 512
+			}
+			return nil
+		}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	t.Logf("REGISTRY_PHYSICAL_SCALE n=%d elapsed=%s register_p50=%s register_p95=%s lookup_p50=%s lookup_p95=%s lookup_p99=%s db_bytes=%d own_inodes=%d own_allocated_bytes=%d global_inode_delta=%d global_block_delta=%d heap=%d", n, elapsed, percentile(memberTimes, 50), percentile(memberTimes, 95), percentile(lookupTimes, 50), percentile(lookupTimes, 95), percentile(lookupTimes, 99), db.Size(), ownInodes, ownBytes, int64(before.Ffree)-int64(after.Ffree), int64(before.Bavail)-int64(after.Bavail), mem.HeapAlloc)
 }
 
 // Measure actual collection publication writer contention. This is a

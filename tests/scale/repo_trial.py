@@ -67,7 +67,12 @@ def validate(label,output,expected,updated,skipped,batches,info):
 
 def fs_sample(label):
     st=os.statvfs('/client-fs');db=Path('/client-fs/registry/registry.sqlite')
-    print('SCALE_REPO_STORAGE '+json.dumps(dict(label=label,available_bytes=st.f_bavail*st.f_frsize,free_inodes=st.f_ffree,db_bytes=db.stat().st_size,wal_bytes=(db.parent/'registry.sqlite-wal').stat().st_size if (db.parent/'registry.sqlite-wal').exists() else 0),sort_keys=True),flush=True)
+    seen=set(); own_bytes=0
+    for root,dirs,files in os.walk('/client-fs'):
+        for f in [root,*[os.path.join(root,x) for x in files]]:
+            item=os.lstat(f);key=(item.st_dev,item.st_ino)
+            if key not in seen:seen.add(key);own_bytes+=item.st_blocks*512
+    print('SCALE_REPO_STORAGE '+json.dumps(dict(label=label,available_bytes=st.f_bavail*st.f_frsize,free_inodes=st.f_ffree,own_allocated_bytes=own_bytes,own_inodes=len(seen),db_bytes=db.stat().st_size,wal_bytes=(db.parent/'registry.sqlite-wal').stat().st_size if (db.parent/'registry.sqlite-wal').exists() else 0),sort_keys=True),flush=True)
 
 base=load('seed')
 fs_sample('before')
