@@ -353,12 +353,12 @@ func prepareGuardedPending(ctx context.Context, d *RecordDir, live *Root, sessio
 // result. Only the verified wire decoder may construct one for persistence.
 // Complete is a precondition, not a substitute for transport verification.
 type terminalReceipt struct {
-	Complete  bool
-	Serving   string
-	Original  string
-	Scope     history.Scope
-	Base      *history.UUID
-	Outcome   store.Outcome
+	Complete bool
+	Serving  string
+	Original string
+	Scope    history.Scope
+	Base     *history.UUID
+	Outcome  store.Outcome
 }
 
 // validateTerminal never treats absence, mismatches or unverified serving
