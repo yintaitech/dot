@@ -1,0 +1,39 @@
+E4_HISTORY_SETUP revisions=100000 context_bytes=3276800000 elapsed=71.994766
+E4_HISTORY_CASE verify exit=0 stdout_bytes=834 elapsed=7.024086
+E4_HISTORY_CASE full exit=0 stdout_bytes=34678660 elapsed=10.628953
+E4_HISTORY_ORACLE upper=100000 count=100000 largest_item=348 envelope_bytes=875
+E4_HISTORY_CASE limit_full exit=0 stdout_bytes=34678660 elapsed=10.528681
+E4_HISTORY_ORACLE upper=100000 count=100000 largest_item=348 envelope_bytes=875
+E4_HISTORY_CASE fixed_0 exit=0 stdout_bytes=35365 elapsed=0.614670
+E4_HISTORY_ORACLE upper=5000 count=100 largest_item=345 envelope_bytes=865
+E4_HISTORY_CASE fixed_1 exit=0 stdout_bytes=35365 elapsed=0.614644
+E4_HISTORY_ORACLE upper=4900 count=100 largest_item=345 envelope_bytes=865
+E4_HISTORY_CASE genesis exit=0 stdout_bytes=855 elapsed=0.264113
+E4_HISTORY_ORACLE upper=0 count=0 largest_item=0 envelope_bytes=855
+E4_HISTORY_CASE exact_meta_1 exit=0 stdout_bytes=87904 elapsed=6.923616
+E4_HISTORY_METADATA seq=1 message_bytes=4096 context_bytes=32768 exact=1
+E4_HISTORY_CASE exact_meta_50000 exit=0 stdout_bytes=87912 elapsed=6.923607
+E4_HISTORY_METADATA seq=50000 message_bytes=4096 context_bytes=32768 exact=1
+E4_HISTORY_CASE exact_meta_100000 exit=0 stdout_bytes=87914 elapsed=6.873318
+E4_HISTORY_METADATA seq=100000 message_bytes=4096 context_bytes=32768 exact=1
+E4_HISTORY_CASE aggregate_json exit=0 stdout_bytes=32378222 elapsed=10.228271
+E4_HISTORY_CASE limit_1 exit=0 stdout_bytes=1213 elapsed=6.873599
+E4_HISTORY_ORACLE upper=100000 count=1 largest_item=348 envelope_bytes=865
+E4_HISTORY_CASE limit_negative_0 exit=2 stdout_bytes=79 elapsed=0.007560
+E4_HISTORY_CASE limit_negative_1 exit=2 stdout_bytes=79 elapsed=0.007530
+E4_HISTORY_CASE limit_negative_2 exit=2 stdout_bytes=79 elapsed=0.007366
+E4_HISTORY_CASE limit_negative_3 exit=2 stdout_bytes=79 elapsed=0.007417
+E4_HISTORY_CASE limit_negative_4 exit=2 stdout_bytes=79 elapsed=0.007509
+E4_HISTORY_CASE limit_negative_5 exit=8 stdout_bytes=80 elapsed=0.007502
+E4_HISTORY_CASE limit_negative_6 exit=8 stdout_bytes=80 elapsed=0.007425
+E4_HISTORY_FULL complete revisions=100000
+E4_HISTORY_FULL complete revisions=100000
+E4_HISTORY complete
+0caf840fee3b7571c4157acdd3754f47c48acf3d3264f104d4d31b7515bc48a5  full.stdout
+0caf840fee3b7571c4157acdd3754f47c48acf3d3264f104d4d31b7515bc48a5  limit_full.stdout
+5a9cf9366987d3e5394f98ea2db98ae3dca0e45d5bfe1aa524f597e72a3658af  aggregate_json.stdout
+c576d9585c1cd0a29ed0db02222dcf295a536a70584f723c22bc2b77857576a0  fixed_0.stdout
+3d4096f94ac0f1c504afc316acba39241b513c64ef3356d620cdbc916578af8c  fixed_1.stdout
+736e0e5bd1b052748f1d50e5a46f53353d850ce7353a637f404e76a3011878ef  exact_meta_1.stdout
+9fdab1bc722ac9c74622634fe37d3a7c0fbab6d951673df801b6a76bb399b2c5  exact_meta_50000.stdout
+8aacd4aa851f8b033293b8699d32a5a30802370ef7c79c8d8ff55fa62d253166  exact_meta_100000.stdout
