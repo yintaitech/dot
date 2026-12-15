@@ -63,6 +63,57 @@ func evidence(mode string, payload []byte) error {
 	return dir.Sync()
 }
 
+// These faults close the real authority input before it has received a
+// complete accepting request. Each boundary is reached through the actual
+// client and stream protocol, never by constructing a fake acceptance.
+func ingressFault(mode string) bool {
+	switch mode {
+	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content":
+		return true
+	}
+	return false
+}
+
+func dropCommitStream(mode string, source io.Reader, authority io.Writer) error {
+	kind := ""
+	for {
+		raw, err := frame(source)
+		if err != nil {
+			return err
+		}
+		var control struct {
+			Operation string `json:"operation"`
+			Kind      string `json:"kind"`
+		}
+		if raw[4] == 3 {
+			if err := json.Unmarshal(raw[5:], &control); err != nil {
+				return err
+			}
+			if control.Operation == "stream_begin" {
+				kind = control.Kind
+			}
+		}
+		if raw[4] == 4 && ((mode == "partial-input" && kind == "input_digest") ||
+			(mode == "partial-metadata" && kind == "metadata") ||
+			(mode == "partial-content" && kind == "content")) {
+			if len(raw) < 7 {
+				return errors.New("fixture payload too short to truncate")
+			}
+			_, err := authority.Write(raw[:5+(len(raw)-5)/2])
+			return err
+		}
+		if _, err := authority.Write(raw); err != nil {
+			return err
+		}
+		if control.Operation == "stream_end" {
+			if mode == "after-descriptor" && kind == "descriptor" {
+				return nil
+			}
+			kind = ""
+		}
+	}
+}
+
 func run(mode, principal string) error {
 	if os.Geteuid() == 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "/opt/dot/bin/dot serve" {
 		return errors.New("fixture forced identity required")
@@ -96,7 +147,7 @@ func run(mode, principal string) error {
 	input := make(chan ingress, 1)
 	go func() {
 		defer in.Close()
-		if mode == "before-control" || mode == "finalize-read" {
+		if ingressFault(mode) || mode == "finalize-read" {
 			hello, err := frame(os.Stdin)
 			if err != nil || hello[4] != 1 {
 				input <- ingress{err: errors.New("fixture HELLO missing")}
@@ -129,12 +180,22 @@ func run(mode, principal string) error {
 				input <- ingress{dropped: true, err: evidence(name, control[5:])}
 				return
 			}
-			if mode != "finalize-read" || request.Operation != "commit" {
+			if request.Operation != "commit" {
 				input <- ingress{err: errors.New("unexpected fixture operation")}
 				return
 			}
 			if _, err := in.Write(control); err != nil {
 				input <- ingress{err: err}
+				return
+			}
+			if ingressFault(mode) {
+				if mode != "after-control" {
+					if err := dropCommitStream(mode, os.Stdin, in); err != nil {
+						input <- ingress{err: err}
+						return
+					}
+				}
+				input <- ingress{dropped: true, err: evidence(mode, control[5:])}
 				return
 			}
 		}
@@ -222,7 +283,7 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "before-control", "lost-end", "truncated-end", "kill-client", "finalize-read":
+	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read":
 	default:
 		os.Exit(2)
 	}

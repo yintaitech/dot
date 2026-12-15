@@ -19,7 +19,7 @@ trap restore EXIT
 repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='operator-bootstrap-fixture'")
 owner=00000000-0000-4000-8000-000000000003
 test -n "$repo"
-for mode in before-control lost-end truncated-end finalize-read kill-client; do
+for mode in before-control after-control partial-input after-descriptor partial-metadata partial-content lost-end truncated-end finalize-read kill-client; do
   restore
   # Dedicated Genesis and independent expected result counts per case.
   runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "fault-$mode" --format json > "/fixture/fault-$mode-create.json"
@@ -133,7 +133,11 @@ for mode in before-control lost-end truncated-end finalize-read kill-client; do
   rc=0
   editor commit -m 'forbidden fresh key' --format json > "/fixture/fault-$mode-blocked.json" || rc=$?
   test "$rc" = 7
-  if test "$mode" = before-control; then
+  case "$mode" in
+    before-control|after-control|partial-input|after-descriptor|partial-metadata|partial-content) pre_acceptance=1 ;;
+    *) pre_acceptance=0 ;;
+  esac
+  if test "$pre_acceptance" = 1; then
     test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 0
     test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE repository_id='$repo' AND strand_id='$strand'")" = 0
     rc=0
@@ -171,7 +175,7 @@ done
 restore
 trap - EXIT
 rm /opt/dot/bin/faultproxy
-for mode in before-control lost-end truncated-end finalize-read kill-client; do
+for mode in before-control after-control partial-input after-descriptor partial-metadata partial-content lost-end truncated-end finalize-read kill-client; do
   rm "/client-fs/fault-$mode-key"
 done
 echo 'LOST_ACK_CLI_FIXTURE complete'
