@@ -17,6 +17,7 @@ on:
           - foundation
           - live-boundaries
           - physical-boundaries
+          - history-boundaries
           - longitudinal
 
 permissions:
@@ -35,6 +36,7 @@ jobs:
       DOT_E3_LONGITUDINAL: regression
       DOT_E5_LIVE_CAPACITY: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'live-boundaries' && '1' || '0' }}
       DOT_E5_PHYSICAL_LIMITS: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'physical-boundaries' && '1' || '0' }}
+      DOT_E5_HISTORY_CAPACITY: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'history-boundaries' && '1' || '0' }}
     steps: &suite_steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node.js 24)
         id: checkout
@@ -45,7 +47,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf 'E5_LIVE_CAPACITY=%s E5_PHYSICAL_LIMITS=%s\n' "${DOT_E5_LIVE_CAPACITY:-0}" "${DOT_E5_PHYSICAL_LIMITS:-0}"
+          printf 'E5_LIVE_CAPACITY=%s E5_PHYSICAL_LIMITS=%s E5_HISTORY_CAPACITY=%s\n' "${DOT_E5_LIVE_CAPACITY:-0}" "${DOT_E5_PHYSICAL_LIMITS:-0}" "${DOT_E5_HISTORY_CAPACITY:-0}"
           case "$DOT_E3_LONGITUDINAL" in
             regression|full) printf 'LONGITUDINAL_MODE=%s\n' "$DOT_E3_LONGITUDINAL" ;;
             *) exit 2 ;;
@@ -110,6 +112,20 @@ jobs:
           test -s "$e1_dir/store.test"
           docker cp "$e1_dir/store.test" "$name:/tmp/store.test"
           docker exec -e DOT_E1_PG_FIXTURE=1 -e DOT_E5_LIVE_CAPACITY="${DOT_E5_LIVE_CAPACITY:-0}" "$name" /tmp/store.test -test.v
+          # The separate exact-history synthetic fixtures use constrained COPY
+          # setup only, followed by real Authority checks. Explicit profile.
+          if [ "${DOT_E5_HISTORY_CAPACITY:-0}" = 1 ]; then
+            docker exec "$name" sh -ec 'df -Pk /var/lib/postgresql/data; df -Pi /var/lib/postgresql/data; test "$(df -Pk /var/lib/postgresql/data | tail -1 | awk "{print \$4}")" -ge 4194304'
+            for spec in 'revisions 100000 1' 'transitions 2000 500'; do
+              read -r kind revisions assets <<< "$spec"
+              echo "E5D_HISTORY_SETUP kind=$kind revisions=$revisions assets=$assets"
+              time docker run --rm --network none -v "$PWD:/src:ro" -v "$e1_dir:/e1" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python tests/oracle/e4_fixture.py --fixed --revisions "$revisions" --assets "$assets" --repository 00000000-0000-4000-8000-000000000001 --owner 00000000-0000-4000-8000-000000000003 --seed "e5-$kind" --summary "/e1/e5-$kind.json" | docker exec -i "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+              docker cp "$e1_dir/e5-$kind.json" "$name:/tmp/e5-$kind.json"
+              rm "$e1_dir/e5-$kind.json"
+            done
+            docker exec -e DOT_E1_PG_FIXTURE=1 -e DOT_E5_HISTORY_CAPACITY=1 "$name" /tmp/store.test -test.v -test.run '^TestPostgresE5HistoryCapacity$' -test.timeout 20m
+            docker exec "$name" sh -ec 'df -Pk /var/lib/postgresql/data; df -Pi /var/lib/postgresql/data'
+          fi
           # Use a separate disposable image with OpenSSH installed; no host ports,
           # secrets or production endpoint. Package retrieval occurs before test.
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
