@@ -6,7 +6,6 @@ import math
 import os
 from pathlib import Path
 import statistics
-import struct
 import subprocess
 import sys
 import uuid
@@ -24,7 +23,12 @@ CAP = 16 << 20
 
 
 def command(*args, data=None):
-    return subprocess.run(args, input=data, capture_output=True, check=True, timeout=240).stdout
+    r=subprocess.run(args,input=data,capture_output=True,timeout=240)
+    if r.returncode:
+        # Synthetic fixture diagnostics only; never dump whole large replies.
+        print("DOT_ARM_D_FAILURE",r.returncode,r.stderr[-400:].decode(errors="replace"),flush=True)
+        raise subprocess.CalledProcessError(r.returncode,args)
+    return r.stdout
 
 
 def sql(query):
@@ -56,7 +60,6 @@ def genesis(repo, strand, revision):
 
 
 inventory_namespace = ident(0x8000, 1)
-sql(f"INSERT INTO dot.namespaces VALUES ('{inventory_namespace}','{ns_label}')")
 repo_ids = {n: ident(0x8001, n) for n in (1000, 10000)}
 
 
@@ -184,6 +187,7 @@ def summarize(last):
 
 
 def inventories():
+    sql(f"INSERT INTO dot.namespaces VALUES ('{inventory_namespace}','{ns_label}')")
     for n in (1000,10000):
         seed(n)
         repo=repo_ids[n]
