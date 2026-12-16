@@ -41,7 +41,7 @@ def load(phase):
 
 def record(path):
     data=path.read_bytes(); payload=data[40:]; assert int.from_bytes(data[:8],'big')==len(payload) and hashlib.sha256(payload).digest()==data[8:40],path
-    return json.loads(payload),payload
+    return json.loads(payload),data
 
 def check_files(path,files):
     assert path.is_dir() and not path.is_symlink()
@@ -58,7 +58,10 @@ def verify(expected,initial=True):
     assert rid==repo
     assert c.execute('select count(*) from add_intent').fetchone()==(0,) and c.execute('select count(*) from checkout_intent').fetchone()==(0,)
     ready,_=record(dot/'ready'); seal,raw=record(dot/'publish-seal')
-    assert ready==dict(instance_id=instance,seal_digest=seal_sha) and hashlib.sha256(raw).hexdigest()==seal_sha and seal['instance_id']==instance and seal['initial_count']==n
+    # The Ready/SQLite seal binds the complete encoded record, not just its JSON payload.
+    assert ready==dict(instance_id=instance,seal_digest=seal_sha),(ready,instance,seal_sha)
+    assert hashlib.sha256(raw).hexdigest()==seal_sha,('encoded seal digest',seal_sha)
+    assert seal['instance_id']==instance and seal['initial_count']==n,(seal,instance,n)
     actual=c.execute('select workspace_id,name,strand_id,phase,root_anchor from workspace').fetchall(); c.close()
     assert len(actual)==len(expected) and {row[1] for row in actual}==set(expected)
     assert {p.name for p in CLIENT.iterdir()}==set(expected)|{'.dot'}
