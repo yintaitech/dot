@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +15,8 @@ concurrency:
 
 jobs:
   foundation:
-    # Disposable GitHub-hosted Linux VM; no dependency on private runners.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Disposable GitHub-hosted Linux VM; ordinary fork PRs also use a
+    # read-only token and synthetic data, subject to GitHub approval policy.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -96,7 +98,7 @@ jobs:
           # Use a separate disposable image with OpenSSH installed; no host ports,
           # secrets or production endpoint. Package retrieval occurs before test.
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" "${name}-ssh" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller"; rmdir "$e1_dir" || true' EXIT
+          trap 'docker rm -fv "$name" "${name}-ssh" "${name}-e5" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller"; rmdir "$e1_dir" || true' EXIT
           docker build -t "$ssh_image" -f tests/ssh/Dockerfile tests/ssh
           docker run -d --init --name "${name}-ssh" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" -v /client-fs "$ssh_image"
           for i in $(seq 1 60); do
@@ -148,6 +150,25 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
+          # Dedicated E5 local recovery drill. Fresh disposable database and
+          # SSH identity, same pinned image; never an actual RDS operation.
+          e5="${name}-e5"
+          docker run -d --init --name "$e5" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" -v /client-fs "$ssh_image"
+          wait_e5_pg() { for i in $(seq 1 60); do if docker exec "$e5" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then return; fi; sleep 1; done; return 1; }
+          wait_e5_pg
+          docker exec "$e5" psql -X -U postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/setup.sql
+          docker exec "$e5" mkdir -m 700 /fixture
+          for b in dot ssh.test store.test faultproxy; do docker cp "$e1_dir/$b" "$e5:/fixture/$b"; done
+          bash -n tests/ssh/e5_recovery_fixture.sh
+          docker exec -e DOT_E3_SSH_FIXTURE=1 "$e5" bash /src/tests/ssh/fixture.sh prepare
+          docker restart --time 30 "$e5"
+          wait_e5_pg
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E5_RECOVERY_FIXTURE=1 "$e5" bash /src/tests/ssh/fixture.sh e5-recovery; then
+            docker logs "$e5" 2>&1 | tail -80 || true
+            exit 1
+          fi
+          if docker logs "$e5" 2>&1 | grep -E 'server process .*exited with exit code [2-9][0-9]*|server process .*terminated by signal|all server processes terminated; reinitializing|automatic recovery in progress'; then exit 1; fi
+          docker rm -fv "$e5"
           docker inspect --format '{{.Image}}' "$name"
       - name: Record resolved image identities
         if: always()

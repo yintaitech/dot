@@ -28,11 +28,11 @@ No. A CLI can communicate with a trusted remote authority. HD-07 is confirmed: r
 
 ## Which storage engine is used?
 
-PostgreSQL is the sole initial engine in HLD V0.2, with asset bytes and metadata in the same transactional database. Review accepts the direction; concrete schema and implementation verification remain later work.
+PostgreSQL is the sole initial engine in HLD V0.2, with asset bytes and metadata in the same transactional database. Review accepts the direction; schema and isolated real PostgreSQL verification are implemented; see the current engineering reports.
 
 ## Is Dot available for production use?
 
-Not yet. Dot is in design; there is no released implementation or verified production guarantee.
+Not yet. Dot is a public Apache-2.0 engineering preview; the CLI implementation is under verification, and no stable production release or guarantee is issued.
 
 ## How does the initial CLI recognize changes?
 

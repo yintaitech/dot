@@ -4,16 +4,14 @@ Version: V0.11 — Approved initial CLI direction
 
 Dot is in the design stage. This roadmap describes intended milestones, not a delivery commitment or a claim that capabilities are already implemented.
 
-## 0. Project governance: private first, open-source ready
+## 0. Project governance: public, Apache-2.0
 
-Dot remains private. Its product definition, interfaces, architecture, tests and documentation are developed independently of any consuming application's domain model. This is a technical design standard, not a commitment to open-source publication.
+Dot is an open-source infrastructure project under [Apache-2.0](../LICENSE), independent of any consuming application's domain model and deployment vendor. Public source status does not mean production readiness or a released artifact.
 
-- Do not add an open-source license or publish source code without a separate explicit decision. Apache-2.0 may be evaluated later; it is not selected.
-- Keep consumer-specific source materials, requirements mappings, internal approvals and joint review records in the corresponding private project repository or approved private tracker. Preserve the G-SRS consumer-review gate; separation does not waive any agreed consumer-specific acceptance requirement.
-- Establish actual ownership and contributor authorization; track third-party dependencies, license compatibility and required notices from the moment they are introduced.
-- Defer public contribution policies, community governance, public vulnerability-disclosure channels, issue templates, discussions and public websites until needed. Internal security handling and secure engineering remain required; maintain necessary third-party notices.
-- Introduce CI and automated testing during implementation, CLI documentation during detailed design, and release/version records and changelog with the first engineering release. Avoid speculative scaffolding or empty placeholder documents.
-- Consider public release only by separate decision after a verified stable baseline and reference integration. Before any publication, review ownership, dependency obligations, license choice, repository contents and history (including branches, tags, pull requests, issues and CI logs) for private information. Deletion from the current tree alone is not history sanitization.
+- Keep consumer-specific source materials, requirements mappings, internal approvals and deployment/vendor runbooks outside this repository. Preserve generic requirements and independent reference scenarios.
+- Maintain dependency licenses and third-party notices, source provenance and contribution authorization. Never commit credentials, real customer data, private endpoint details or secrets.
+- Consumer and infrastructure deployment qualification are distinct from PoC; verify actual PostgreSQL, not an assumed cloud provider.
+- Release/version records follow a verified baseline and independent review. Deletion from the current tree alone is not history sanitization.
 
 ## 1. Milestones
 
@@ -83,3 +81,7 @@ PR17–19 repository authorization, collection sync and host principal administr
 ### Repo-Local scale decision (2026-12-16 12:00 BJT)
 
 Independent implementation review and Foundation passed; [actual 1k/10k calibration](engineering/Repo-Local-calibration.md) passed at 15.439s/150.072s respectively. Owner accepts 10k as satisfying current performance requirements, closes the scale/performance gate, and cancels the former 120k physical/joint 200k metadata acceptance for this milestone. Existing bounds and historical data retained; no capacity claim beyond tested 10k. PR #21 remains Draft until separately approved for merge; longitudinal/E5/deployment separately gated.
+
+### E5 entry (2026-12-16 12:06 BJT)
+
+Owner authorized PR #21 merge and start E5. Merged at `2427c21`; initial scale/performance gate closed at accepted 10k. [E5](engineering/E5.md) OPEN: first disposable local whole-database backup/restore, continuous and controlled-loss recovery engineering evidence, then actual PostgreSQL profile/reconnect and 39-Must independent verification. Vendor-specific infrastructure qualification belongs to deployment. No larger scale rerun or production release.

@@ -1,6 +1,6 @@
 # Dot
 
-> **2026-12-16 · Repo-Local-01 V0.3 (implementation Draft).** Current candidate: dot init dot@host:yintaitech/customers.dot; dot add customer1; dot commit customer1 -m 'Initial customer data'. Or dot clone dot@host:yintaitech/customers.dot once, dot strand list, dot checkout customer2, dot update customer1, dot commit customer1. Zero Strand legal, same legal name unique per repo and equals directory, .dot local. No whole-Repo Update/batch writes. Implementation, independent review and regular regression completed; not released. See [current candidate](docs/dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. [Actual 1k/10k Clone calibration](docs/engineering/Repo-Local-calibration.md) passed; owner accepts 10k performance and cancels 120k scale testing for this milestone. No 120k/200k capacity claim. Long acceptance and deployment remain separately gated.
+> **Engineering preview · Apache-2.0.** Core Repository-local implementation and independent review have passed, with 1k/10k [Clone calibration](docs/engineering/Repo-Local-calibration.md) and regular PG/SSH/ext4 regression. E5 recovery verification is in progress. No stable release, production guarantee, or capacity claim beyond the tested workload.
 
 **Git for code. Dot for state.**
 
@@ -10,7 +10,7 @@ The name is inspired by Steve Jobs’s idea of “connecting the dots”: an acc
 
 Asset Management for AI.
 
-Dot is a proposed versioned asset management system for AI, built on general-purpose transactional version control (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
+Dot is an open-source versioned asset management system for AI, built on general-purpose transactional version control (TVCS) for persistent state. Its goal is to give evolving systems a continuous, traceable history without burdening application design with bespoke history infrastructure.
 
 ## Why Dot?
 
@@ -43,7 +43,27 @@ These six concepts define the minimal product model. Snapshots, precise referenc
 
 ## Project status
 
-Dot is in the design stage. There is no released implementation, installation procedure or production guarantee yet.
+Dot is in active engineering and verification. The CLI implementation is available for development on supported Linux systems; there is no stable release or production guarantee yet. The authority uses PostgreSQL 17 and restricted OpenSSH; provider-specific database deployment is not part of Dot.
+
+## Build and basic CLI workflow
+
+Current development target: Linux amd64, Go 1.26 (CI pins the exact toolchain), PostgreSQL 17 and OpenSSH for remote authority operation. Build without overwriting any installed Graphviz command:
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o bin/dot ./cmd/dot
+./bin/dot --version
+```
+
+After an administrator has configured an authorized repository and trusted SSH profile, manage one named Strand at a time:
+
+```sh
+dot clone dot@host:example/customers.dot
+cd customers
+dot update customer1
+dot commit customer1 -m "Update customer data"
+```
+
+For a new directory in an empty initialized repository, use `dot add customer1` once, then `dot commit customer1 -m "Initial data"`. Add enrolls a Strand; it does not stage individual files or commit data. See the [CLI and SSH contract](docs/dd/DD-02-cli-and-ssh.md), [Repository-local design](docs/dd/Repo-Local-01.md) and [PostgreSQL recovery contract](docs/dd/DD-04-integrity-recovery-and-deployment.md). Use disposable synthetic data during PoC.
 
 ## Documentation
 
@@ -52,8 +72,8 @@ Dot is in the design stage. There is no released implementation, installation pr
 - [Reference use cases](docs/USE_CASES.md) — illustrative scenarios.
 - [FAQ](docs/FAQ.md) — design scope and architecture questions.
 
-Dot is currently a private project, developed with the technical discipline of an independent open-source-ready infrastructure project. No open-source license has been granted; public release and licensing require a separate decision.
+Dot is licensed under [Apache-2.0](LICENSE). Dependencies retain their own terms; see [third-party notices](THIRD_PARTY_NOTICES.md). Contributions: [CONTRIBUTING](CONTRIBUTING.md); security issues: [SECURITY](SECURITY.md).
 
 ## Name and CLI
 
-Dot uses `dot` as its planned CLI and `.dotignore` for workspace exclusions. The planned internal workspace metadata name is `.dot/`; actual protected storage placement and isolation remain DD decisions. Graphviz already uses a `dot` executable: deployment and installation must avoid silently replacing or shadowing it, e.g. use an isolated install directory or explicit executable path. See [naming decision](docs/NAME.md). No CLI has been released.
+Dot uses `dot` as its planned CLI and `.dotignore` for workspace exclusions. Each local Repository contains its own `.dot/` metadata; it must not be treated as a business asset. Graphviz already uses a `dot` executable: deployment and installation must avoid silently replacing or shadowing it, e.g. use an isolated install directory or explicit executable path. See [naming decision](docs/NAME.md). The current CLI is an engineering preview, not a supported stable release.
