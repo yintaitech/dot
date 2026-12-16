@@ -85,3 +85,7 @@ Independent implementation review and Foundation passed; [actual 1k/10k calibrat
 ### E5 entry (2026-12-16 12:06 BJT)
 
 Owner authorized PR #21 merge and start E5. Merged at `2427c21`; initial scale/performance gate closed at accepted 10k. [E5](engineering/E5.md) OPEN: first disposable local whole-database backup/restore, continuous and controlled-loss recovery engineering evidence, then actual PostgreSQL profile/reconnect and 39-Must independent verification. Vendor-specific infrastructure qualification belongs to deployment. No larger scale rerun or production release.
+
+### Independent Authority Remote Management (ARM-01)
+
+Owner requested an independently deployed management client via CLI/SSH (no host Shell/DB access or UI-side privileged helper). [ARM-01 V0.2](dd/ARM-01-authority-remote-management.md) is a separate joint design-re-review candidate: Authority Admin qualification, restricted management lane, namespace/repository/principal/key administration and public authorized catalog. ARM-01A design revision may proceed alongside E5.3D; B/C implementation and D actual joint verification require E5.3D completion and subsequent approval. E5.4 final engineering acceptance follows ARM; the 39 existing Must and G-DOT remain separately gated; no production change or new release commitment.
