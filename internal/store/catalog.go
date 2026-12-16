@@ -12,15 +12,20 @@ import (
 // Labels are not identity. Preserve valid text exactly; no lookup by label.
 func validLabel(s string) bool { return s != "" && utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
-// BootstrapRepository is host-operator-only. Its connection must be the
-// dedicated bootstrap role, not a remotely exposed runtime capability.
-// The initial owner must already be registered by the operator.
+// BootstrapRepository requires a dedicated bootstrap-role connection. The
+// initial admin must already be registered by the operator.
 func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner history.UUID) (history.UUID, error) {
+	return bootstrapRepository(ctx, conn, name, owner, beginAuthority)
+}
+
+type bootstrapBegin func(context.Context, *pgx.Conn) (pgx.Tx, error)
+
+func bootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner history.UUID, begin bootstrapBegin) (history.UUID, error) {
 	namespace, name, valid := history.SplitRepositoryName(name)
 	if !valid {
 		return history.UUID{}, ErrInvalidInput
 	}
-	tx, e := beginAuthority(ctx, conn)
+	tx, e := begin(ctx, conn)
 	if e != nil {
 		return history.UUID{}, e
 	}
@@ -105,6 +110,9 @@ func (a Authority) CreateStrand(ctx context.Context, repo history.UUID, name str
 
 // BootstrapNamespace is available only through the trusted host bootstrap role.
 func BootstrapNamespace(ctx context.Context, conn *pgx.Conn, name string) (history.UUID, error) {
+	return bootstrapNamespace(ctx, conn, name, beginAuthority)
+}
+func bootstrapNamespace(ctx context.Context, conn *pgx.Conn, name string, begin bootstrapBegin) (history.UUID, error) {
 	if !history.ValidRepositoryComponent(name) {
 		return history.UUID{}, ErrInvalidInput
 	}
@@ -112,9 +120,18 @@ func BootstrapNamespace(ctx context.Context, conn *pgx.Conn, name string) (histo
 	if e != nil {
 		return history.UUID{}, e
 	}
-	_, e = conn.Exec(ctx, "INSERT INTO dot.namespaces(namespace_id,name) VALUES($1,$2)", sqlID(id), name)
+	tx, e := begin(ctx, conn)
 	if e != nil {
 		return history.UUID{}, e
 	}
+	defer tx.Rollback(ctx)
+	_, e = tx.Exec(ctx, "INSERT INTO dot.namespaces(namespace_id,name) VALUES($1,$2)", sqlID(id), name)
+	if e != nil {
+		return history.UUID{}, e
+	}
+	if e = tx.Commit(ctx); e != nil {
+		return history.UUID{}, disclosureError(e)
+	}
+
 	return id, nil
 }

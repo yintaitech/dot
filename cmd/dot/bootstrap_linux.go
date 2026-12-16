@@ -102,7 +102,7 @@ func runRepositoryCreate(args []string) int {
 		return 3
 	}
 	defer conn.Close(context.Background())
-	if _, err := conn.Exec(ctx, "SET ROLE dot_bootstrap"); err != nil {
+	if _, err := conn.Exec(ctx, "SET ROLE dot_bootstrap"); err != nil || hostconfig.VerifyBootstrapBinding(ctx, conn) != nil {
 		return 3
 	}
 	var id history.UUID

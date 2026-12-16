@@ -86,6 +86,17 @@ func (p Profile) sshArgs(knownHosts string) ([]string, error) {
 	if _, err := p.Binding(); err != nil || !safePath(knownHosts) {
 		return nil, ErrAuthority
 	}
+	return p.sshArgsFor(knownHosts, "/opt/dot/bin/dot serve")
+}
+func (p Profile) sshArgsFor(knownHosts, command string) ([]string, error) {
+	if _, err := p.Binding(); err != nil || !safePath(knownHosts) {
+		return nil, ErrAuthority
+	}
+	switch command {
+	case "/opt/dot/bin/dot serve", "/opt/dot/bin/dot serve-management":
+	default:
+		return nil, ErrAuthority
+	}
 	return []string{
 		"-F", "/dev/null", "-T",
 		"-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
@@ -100,7 +111,7 @@ func (p Profile) sshArgs(knownHosts string) ([]string, error) {
 		"-oForwardAgent=no", "-oClearAllForwardings=yes", "-oRequestTTY=no",
 		"-oConnectTimeout=10", "-oServerAliveInterval=15", "-oServerAliveCountMax=3",
 		"-i", p.IdentityFile, "-p", strconv.Itoa(int(p.Port)), "-l", p.User,
-		"--", p.Host, "/opt/dot/bin/dot serve",
+		"--", p.Host, command,
 	}, nil
 }
 

@@ -71,3 +71,91 @@ Distinguish container/SSH liveness (Docker running state, SSH listener and confi
 The original candidate PR run [49727126538](https://github.com/yintaitech/dot/actions/runs/49727126538) passed Foundation and actual image PG/SSH smoke, including real accepted Commit. It did not execute publication (both jobs skipped), repeat official tags, or the newly added security/config/recreate assertions. This review revision adds offline guard negative tests and actual container startup failure/recreation tests; their result remains pending actual new CI. No formal tag or release created.
 
 Second independent review R06/R07 (2026-12-16): `test -z "$(audit_assets)"` could hide a nonzero audit exit, and a failed remote main query could be mistaken for a valid newer HEAD. The candidate now explicitly checks the status of every release enumeration, asset audit, manifest probe and tag/ref lookup, then checks the successful output. A complete or partially emitted API page followed by error is not valid evidence. The main rolling alias is skipped only on a successfully decoded different 40-hex HEAD; transport/malformed/empty query failure fails the job. The actual Bash publisher is exercised offline with stub external CLIs and a mutation trace: final API error, partial pagination error, mismatched digest, incomplete draft and release lookup error cannot execute draft publication; exact complete assets permit it; post-publication audit failure reports failure rather than pretending success; three distinct main-head decisions plus malformed query are covered. Local six unittest methods (including nine+ subcases) passed; actual next CI pending. No actual tag or GHCR write was used by fault tests.
+
+### Optional ARM-01B management lane
+
+Default: disabled. Absence of the root-owned `/etc/dot/database-binding.json`
+keeps the SSH listener on its ordinary configuration and preserves existing
+bootstrap/runtime behavior. The supported image includes a non-login-purpose
+`dot-admin` account (UID/GID 10002) serving the same listener and host key when
+explicitly enabled, with a separate authorized-key file; no public port,
+sidecar, shell, migration, helper, or runtime role grant is added.
+
+Provision off-line, with the Authority stopped. Create distinct, nonowner
+NOINHERIT PostgreSQL LOGINs for runtime, remote management and local bootstrap.
+Runtime can SET ROLE dot_runtime but not dot_bootstrap; each bootstrap login
+can SET ROLE dot_bootstrap but not dot_runtime. The database operator grants
+only this extra built-in function privilege to the two execution roles:
+
+```sql
+GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO dot_runtime, dot_bootstrap;
+```
+
+No monitoring/superuser role is required. From each actual separately
+authenticated TLS verify-full connection, the trusted operator verifies role,
+canonical host/port/database configuration and the observed database identity
+tuple, using a read-only witness (not a URL parameter supplied by a client):
+
+```sql
+SELECT c.system_identifier::text, d.datname, d.oid::text
+FROM pg_catalog.pg_control_system() c
+JOIN pg_catalog.pg_database d ON d.datname=pg_catalog.current_database();
+```
+
+Only if the two actual lanes and local bootstrap match, install these files
+in the existing root-owned Authority config mount:
+
+| Name | Owner:Group / mode | Contract |
+| --- | --- | --- |
+| `authority.json` | root:10001 / 0640 | Existing runtime config and runtime-only DSN. |
+| `management.json` | root:10002 / 0640 | Exact string fields `version` (= `1`), `authority_id`, `activation_id`, `uid` (= `10002`), `database_url` (management-only verify-full DSN, same canonical TLS endpoint). |
+| `bootstrap.json` | root:root / 0600 | Existing local operator config with distinct bootstrap-only login. |
+| `management_authorized_keys` | root:root / 0644 | Initial empty regular file; populate exclusively via local management commands. |
+| `management_authorized_keys.lock` | root:root / 0644 | Initial empty regular file; do not replace its inode while a daemon is running. |
+| `database-binding.json` | root:root / 0644 | Install last. Exact string fields `version` (= `1`), `authority_id`, `activation_id`, `host`, `port`, `database`, `system_identifier`, `database_oid`. No credentials. |
+
+Use an explicit dedicated Ed25519 management key for each existing Principal.
+An ordinary key never confers management qualification. The TLS endpoint and
+database witness are checked independently within each real PG connection, not
+inferred from a shared CA. Root may enroll a key before enabling the lane.
+No principal or ordinary-key management is exposed remotely in this phase.
+
+```sh
+sudo dot admin authority grant --principal PRINCIPAL_UUID --key-file /secure/admin.pub
+sudo dot admin authority list --format json
+sudo dot admin authority revoke --principal PRINCIPAL_UUID
+dot remote status --remote production-admin --format json
+dot admin namespace list --remote production-admin --format jsonl
+dot admin namespace create --remote production-admin --name example --format json
+dot admin repository create --remote production-admin --name example/customers --admin PRINCIPAL_UUID --format json
+dot admin repository list --remote production-admin --namespace example --format jsonl
+dot repository catalog --remote production --name example/customers --format jsonl
+```
+
+One same-Authority profile per lane; both pin the same serving identity,
+independently verify Principal and capabilities, and never fall back to another
+account or database. Management lists return the authenticated manager's own
+effective Repository role, not authorization for another profile. Only existing
+ordinary grants authorize the ordinary catalogue. A valid empty list is not a
+denied or interrupted query. Failed output, lost terminal replies and uncertain
+mutation transport return non-success; reconcile authoritative inventory before
+authorizing a new invocation. Never replay a create automatically.
+
+Both local key writers take the management guard before any ordinary-key lock.
+Management admission checks the exact key and enrollment UUID under its local
+guard immediately before database work and each protected frame. No guard is
+held during a network client read/write. A bounded rejected revoke is not
+effective: retry after active work or fence the lane. Locally revoking the last
+manager needs no database and preserves ordinary access. OS root and an already
+compromised management UID are outside untrusted client isolation.
+
+Regular replacement with intact config and the same continuously operated
+Authority preserves enrollments. For backup restore, stale config, restored DB,
+or Authority succession: **keep ARM disabled**, fence the prior Authority and
+stop/drain the old management SSH and SQL sessions. Never mount a restored
+witness as active. Independently reconcile keys and prior revocations against
+current protected operator records; empty the stale membership only within the
+fenced restore procedure and explicitly enroll current approved keys, obtaining
+fresh enrollment IDs. Re-witness all connections and enable only after proving
+no old live sessions remain. Copied cluster identity is not proof of database
+freshness. No automatic restore or same-fingerprint resurrection.

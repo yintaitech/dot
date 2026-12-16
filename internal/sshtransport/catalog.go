@@ -101,19 +101,28 @@ func RunCatalog(ctx context.Context, p Profile, original string, q wire.CatalogR
 		return r, nil
 	}
 	r, err := read()
+	diagnostic := err == wire.ErrLogDenied || err == wire.ErrLogIntegrity || err == wire.ErrLogLimit
 	if err != nil {
-		cancel()
+		if !diagnostic {
+			cancel()
+		}
 		in.Close()
 		out.Close()
 	}
 	waitErr := cmd.Wait()
-	if err := idle.Finish(); errors.Is(err, wire.ErrInactivity) {
-		return zero, err
+	if e := idle.Finish(); errors.Is(e, wire.ErrInactivity) {
+		return zero, e
+	}
+	if diagnostic {
+		var exit *exec.ExitError
+		if ctx.Err() != nil || !errors.As(waitErr, &exit) || exit.ExitCode() != 5 {
+			return zero, wire.ErrProtocol
+		}
 	}
 	if err != nil {
 		return zero, err
 	}
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		return zero, err
 	}
 	if waitErr != nil {

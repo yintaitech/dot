@@ -23,5 +23,22 @@ jq -e --arg fingerprint "$fingerprint" '(.enabled == true) and (.runtime_uid == 
 # The existing dot serve code checks complete authority config, TLS verify-full,
 # runtime UID/credentials, operation scope and the actual client command.
 mkdir -p /run/sshd
-/usr/sbin/sshd -t -f /etc/ssh/dot_sshd_config || fail
-exec /usr/sbin/sshd -D -e -f /etc/ssh/dot_sshd_config
+config=/etc/ssh/dot_sshd_config
+# Only the explicit protected witness enables the second login in this same
+# sshd. A malformed or half-provisioned setup never admits management.
+if [ -e /etc/dot/database-binding.json ] || [ -L /etc/dot/database-binding.json ]; then
+  for f in management.json database-binding.json management_authorized_keys management_authorized_keys.lock; do
+    [ -f "/etc/dot/$f" ] && [ ! -L "/etc/dot/$f" ] && [ "$(stat -c '%u:%h' "/etc/dot/$f")" = "0:1" ] || fail
+  done
+  [ "$(stat -c '%g:%a' /etc/dot/management.json)" = "10002:640" ] || fail
+  [ "$(stat -c '%a' /etc/dot/database-binding.json)" = "644" ] || fail
+  [ "$(stat -c '%a' /etc/dot/management_authorized_keys)" = "644" ] || fail
+  [ "$(stat -c '%a' /etc/dot/management_authorized_keys.lock)" = "644" ] || fail
+  /opt/dot/bin/dot admin authority list --format json >/dev/null || fail
+  config=/run/sshd/dot-arm_config
+  umask 077
+  sed 's/^AllowUsers dot$/AllowUsers dot dot-admin/' /etc/ssh/dot_sshd_config >"$config"
+  printf '\nMatch User dot-admin\n    AuthorizedKeysFile /etc/dot/management_authorized_keys\n' >>"$config"
+fi
+/usr/sbin/sshd -t -f "$config" || fail
+exec /usr/sbin/sshd -D -e -f "$config"

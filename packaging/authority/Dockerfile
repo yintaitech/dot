@@ -13,6 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssh-server 
     && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
     && groupadd -g 10001 dot && useradd -u 10001 -g 10001 -M -d /nonexistent -s /bin/sh dot \
     && usermod -p '*' dot \
+    && groupadd -g 10002 dot-admin && useradd -u 10002 -g 10002 -M -d /nonexistent -s /bin/sh dot-admin \
+    && usermod -p '*' dot-admin \
     && install -d -m 0755 /opt/dot/bin /etc/dot /var/lib/dot /run/sshd \
     && install -d -o dot -g dot -m 0700 /var/lib/dot/spool
 COPY --chmod=0755 dist/dot-linux-amd64 /opt/dot/bin/dot

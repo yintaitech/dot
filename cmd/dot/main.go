@@ -15,6 +15,9 @@ var buildVersion = "0.0.0-e3"
 func measuredExit(code int) { hostconfig.CleanupClientScratch(); e4metrics.Finish(code); os.Exit(code) }
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "serve-management" {
+		measuredExit(runServeManagement(os.Args[2:]))
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "serve" {
 		measuredExit(runServe(os.Args[2:]))
 	}
@@ -35,6 +38,9 @@ func main() {
 	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
 		measuredExit(runPrincipalAdmin(os.Args[1:]))
+	}
+	if n := armRoute(os.Args[1:]); n > 0 {
+		measuredExit(runARM(os.Args[1:], n))
 	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && (os.Args[2] == "repository" || os.Args[2] == "namespace") {
 		measuredExit(runRepositoryCreate(os.Args[1:]))

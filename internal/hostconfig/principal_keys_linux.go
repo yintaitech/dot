@@ -202,6 +202,26 @@ func ManagePrincipalKeys(op, principal string, key PrincipalKey, fp string) ([]P
 		return nil, err
 	}
 	defer unix.Close(dir)
+	if op == "add" || op == "revoke" {
+		guard, err := lockManagementAt(dir, true, false)
+		if err != nil {
+			return nil, err
+		}
+		if guard != nil {
+			defer guard.Close()
+			entries, err := readManagementAt(dir)
+			if err != nil {
+				return nil, err
+			}
+			if op == "add" {
+				for _, entry := range entries {
+					if entry.Fingerprint == key.Fingerprint {
+						return nil, ErrKeyConflict
+					}
+				}
+			}
+		}
+	}
 	return managePrincipalKeysAt(dir, op, principal, key, fp)
 }
 func managePrincipalKeysAt(dir int, op, principal string, key PrincipalKey, fp string) ([]PrincipalKey, error) {
@@ -248,46 +268,53 @@ func managePrincipalKeysWithSync(dir int, op, principal string, key PrincipalKey
 	if err != nil {
 		return nil, err
 	}
+	if err := publishKeyFile(dir, dfd, authorizedKeysName, f, old, raw, next, op != "list", syncDirectory); err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
+func publishKeyFile(dir, dfd int, name string, f *os.File, old unix.Stat_t, raw, next []byte, write bool, syncDirectory func(int) error) error {
 	if bytes.Equal(next, raw) {
-		if op == "add" || op == "revoke" {
-			if !selectedKeyFile(dir, old) || f.Sync() != nil || syncDirectory(dfd) != nil || !selectedKeyFile(dir, old) {
-				return nil, ErrKeyUncertain
+		if write {
+			if !selectedKeyFileAt(dir, name, old) || f.Sync() != nil || syncDirectory(dfd) != nil || !selectedKeyFileAt(dir, name, old) {
+				return ErrKeyUncertain
 			}
 		}
-		return keys, nil
+		return nil
 	}
 	// Stage in the same protected directory; preserve owner/mode; publish one
 	// complete file, then fsync directory. Failure after rename is uncertain.
 	id, err := history.AllocateUUID()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	temp := "authorized_keys.tmp-" + base64.RawURLEncoding.EncodeToString(id[:])
+	temp := name + ".tmp-" + base64.RawURLEncoding.EncodeToString(id[:])
 	fd, err := unix.Openat(dir, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
-		return nil, ErrConfig
+		return ErrConfig
 	}
 	tmp := os.NewFile(uintptr(fd), temp)
 	defer tmp.Close()
 	defer unix.Unlinkat(dir, temp, 0)
 	n, err := tmp.Write(next)
 	if err != nil || n != len(next) {
-		return nil, ErrConfig
+		return ErrConfig
 	}
 	if unix.Fchown(fd, 0, int(old.Gid)) != nil || unix.Fchmod(fd, 0644) != nil || tmp.Sync() != nil {
-		return nil, ErrConfig
+		return ErrConfig
 	}
-	if !selectedKeyFile(dir, old) {
-		return nil, ErrConfig
+	if !selectedKeyFileAt(dir, name, old) {
+		return ErrConfig
 	}
-	if unix.Renameat(dir, temp, dir, authorizedKeysName) != nil {
-		return nil, ErrConfig
+	if unix.Renameat(dir, temp, dir, name) != nil {
+		return ErrConfig
 	}
 	var published unix.Stat_t
-	if unix.Fstat(fd, &published) != nil || !selectedKeyFile(dir, published) || syncDirectory(dfd) != nil || !selectedKeyFile(dir, published) {
-		return nil, ErrKeyUncertain
+	if unix.Fstat(fd, &published) != nil || !selectedKeyFileAt(dir, name, published) || syncDirectory(dfd) != nil || !selectedKeyFileAt(dir, name, published) {
+		return ErrKeyUncertain
 	}
-	return keys, nil
+	return nil
 }
 
 // Read only explicit public key source; do not follow a leaf symlink or
@@ -312,7 +339,7 @@ func ReadPrincipalPublicKey(path string) (PrincipalKey, error) {
 
 // Stat the currently selected name without following links; compare exact
 // identity and metadata before and after the durability barrier.
-func selectedKeyFile(dir int, expected unix.Stat_t) bool {
+func selectedKeyFileAt(dir int, name string, expected unix.Stat_t) bool {
 	var current unix.Stat_t
-	return unix.Fstatat(dir, authorizedKeysName, &current, unix.AT_SYMLINK_NOFOLLOW) == nil && current.Dev == expected.Dev && current.Ino == expected.Ino && current.Mode == expected.Mode && current.Size == expected.Size && current.Mtim == expected.Mtim && current.Ctim == expected.Ctim && current.Nlink == 1 && current.Uid == 0
+	return unix.Fstatat(dir, name, &current, unix.AT_SYMLINK_NOFOLLOW) == nil && current.Dev == expected.Dev && current.Ino == expected.Ino && current.Mode == expected.Mode && current.Size == expected.Size && current.Mtim == expected.Mtim && current.Ctim == expected.Ctim && current.Nlink == 1 && current.Uid == 0
 }

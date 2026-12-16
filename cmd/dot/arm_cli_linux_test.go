@@ -1,0 +1,52 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+func TestARMCLIExactSelection(t *testing.T) {
+	cases := [][]string{
+		{"repository", "catalog", "--remote", "profile", "--name", "ns/repo"},
+		{"admin", "authority", "list", "--format", "jsonl"},
+		{"admin", "repository", "list", "--remote", "admin", "--namespace", "ns"},
+		{"remote", "status", "--remote", "profile", "--format", "json"},
+	}
+	for _, a := range cases {
+		n := armRoute(a)
+		if n == 0 {
+			t.Fatalf("no ARM route for %v", a)
+		}
+		if _, e := parseARMOptions(a, n); e != nil {
+			t.Fatalf("%v rejected: %v", a, e)
+		}
+	}
+	a := []string{"repository", "catalog", "--remote", "dot@host", "--format", "json"}
+	o, e := parseARMOptions(a, 2)
+	if e == nil || o.format != "json" {
+		t.Fatal("invalid selector or machine format")
+	}
+}
+
+type armBrokenOutput struct{}
+
+func (armBrokenOutput) Write([]byte) (int, error) { return 0, errors.New("output unavailable") }
+func TestARMNoDeliverySuccessOnBrokenOutput(t *testing.T) {
+	e := armEnvelope{Status: "OK", Outcome: "ACCEPTED", Data: map[string]string{"id": "id"}}
+	for _, format := range []string{"json", "jsonl", "human"} {
+		o := armOptions{format: format, command: "admin namespace create"}
+		if got := writeARMOutput(armBrokenOutput{}, io.Discard, o, e, []any{"id"}, nil); got != 5 {
+			t.Fatalf("%s returned %d", format, got)
+		}
+	}
+	var b bytes.Buffer
+	o := armOptions{format: "jsonl", command: "remote status"}
+	if got := writeARMOutput(&b, io.Discard, o, armEnvelope{Status: "UNKNOWN"}, nil, nil); got != 5 || strings.Contains(b.String(), `"type":"complete"`) {
+		t.Fatal("failure reported as complete")
+	}
+}
