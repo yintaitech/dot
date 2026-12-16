@@ -20,7 +20,7 @@ import (
 
 type bootstrapOptions struct {
 	Name      string
-	Owner     history.UUID
+	Admin     history.UUID
 	Format    string
 	Namespace bool
 }
@@ -42,10 +42,10 @@ func parseBootstrapArgs(args []string) (bootstrapOptions, error) {
 		switch args[i] {
 		case "--name":
 			o.Name = args[i+1]
-		case "--owner":
+		case "--admin":
 			var err error
-			o.Owner, err = history.ParseUUID(args[i+1])
-			if err != nil || o.Owner[6]>>4 != 4 || o.Owner[8]>>6 != 2 {
+			o.Admin, err = history.ParseUUID(args[i+1])
+			if err != nil || o.Admin[6]>>4 != 4 || o.Admin[8]>>6 != 2 {
 				return o, store.ErrInvalidInput
 			}
 		case "--format":
@@ -54,7 +54,7 @@ func parseBootstrapArgs(args []string) (bootstrapOptions, error) {
 			return o, store.ErrInvalidInput
 		}
 	}
-	if !seen["--name"] || (o.Namespace && seen["--owner"]) || (!o.Namespace && !seen["--owner"]) || !utf8.ValidString(o.Name) || strings.ContainsRune(o.Name, 0) ||
+	if !seen["--name"] || (o.Namespace && seen["--admin"]) || (!o.Namespace && !seen["--admin"]) || !utf8.ValidString(o.Name) || strings.ContainsRune(o.Name, 0) ||
 		(o.Format != "human" && o.Format != "json" && o.Format != "jsonl") {
 		return o, store.ErrInvalidInput
 	}
@@ -111,7 +111,7 @@ func runRepositoryCreate(args []string) int {
 		command, key = "admin namespace create", "namespace_id"
 		id, err = store.BootstrapNamespace(ctx, conn, o.Name)
 	} else {
-		id, err = store.BootstrapRepository(ctx, conn, o.Name, o.Owner)
+		id, err = store.BootstrapRepository(ctx, conn, o.Name, o.Admin)
 	}
 	if err != nil {
 		// No automatic retry: a lost SQL completion is not proof that

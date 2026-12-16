@@ -237,4 +237,4 @@ CREATED: FK 到确切 Repo/Strand 及 Genesis revision seq0，genesis 非空、�
 
 **地址语法（负责人 2026-12-16 10:12 裁决）：** Clone/Init 仅接受 `USER@HOST:NAMESPACE/REPO.dot`，末尾 `.dot` 为唯一固定后缀，不属于 Repository 名称。USER/HOST 仅选择预置可信 SSH Profile，不接受未经配置的主机或隐式信任；仓库绑定仍保存确切 Authority、Principal、Repository UUID。后续目录命令无需重复地址。弃用公开 PROFILE:REPO 及 UUID/Remote clone/init 参数。
 
-**Namespace（负责人 10:17 裁决）：** Authority 持久化 namespace UUID 与唯一名称；Repository 具有独立 UUID、namespace_id 外键和 UNIQUE(namespace_id,name)。可信主机运维通过 `dot admin namespace create --name yintaitech` 与 `dot admin repository create --name yintaitech/customers --owner UUID` 管理；不新增 namespace 权限、用户组、组织成员或自助管理。地址只能精确解析已授权的 Namespace/Repository；默认本地目录为 customers。既有非空 Authority 迁移明确拒绝、须独立处置，不默认归属。
+**Namespace（负责人 10:17 裁决）：** Authority 持久化 namespace UUID 与唯一名称；Repository 具有独立 UUID、namespace_id 外键和 UNIQUE(namespace_id,name)。可信主机运维通过 `dot admin namespace create --name yintaitech` 与 `dot admin repository create --name yintaitech/customers --admin UUID` 管理；不新增 namespace 权限、用户组、组织成员或自助管理。地址只能精确解析已授权的 Namespace/Repository；默认本地目录为 customers。既有非空 Authority 迁移明确拒绝、须独立处置，不默认归属。

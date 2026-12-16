@@ -16,14 +16,14 @@ chmod 0640 /etc/dot/client.json /etc/dot/profiles/fixture.json
 dot=/opt/dot/bin/dot
 printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
 chmod 0600 /etc/dot/bootstrap.json
-"$dot" admin repository create --name fixture/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
-"$dot" admin repository create --name fixture/local-init-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
-"$dot" admin repository create --name fixture/operator-bootstrap-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/local-init-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/operator-bootstrap-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
 "$dot" admin namespace create --name alternate --format json > /fixture/namespace-create.json
-"$dot" admin repository create --name alternate/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/namespace-other-repo.json
-rc=0;"$dot" admin repository create --name alternate/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
+"$dot" admin repository create --name alternate/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json > /fixture/namespace-other-repo.json
+rc=0;"$dot" admin repository create --name alternate/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
 rc=0;"$dot" admin namespace create --name alternate --format json || rc=$?;test "$rc" != 0
-rc=0;"$dot" admin repository create --name absent/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
+rc=0;"$dot" admin repository create --name absent/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
 
 rm /etc/dot/bootstrap.json
 run() { runuser -u dotfixture -- "$dot" "$@"; }
