@@ -1,18 +1,19 @@
 #!/bin/bash
 # Disposable external observer, independent from the Go CLI caller.
 set -euo pipefail
+source /src/tests/ssh/repo_fixture_helpers.sh
 test "${DOT_E3_SSH_FIXTURE:-}" = 1
 test "$(id -u)" = 0
 uid=$(id -u dotfixture)
 gid=$(id -g dotfixture)
 repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='operator-bootstrap-fixture'")
 test -n "$repo"
-root=/client-fs/work/go-approval
+root=/client-fs/work/go-approval/go-approval
 evidence=/client-fs/go-approval-evidence
-runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name go-approval --format json > /fixture/go-approval-strand.json
+fixture_add /client-fs/work/go-approval go-approval > /fixture/go-approval-strand.json
 strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='go-approval'")
 test -n "$strand"
-runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > /fixture/go-approval-checkout.json
+fixture_checkout "$(dirname "$root")" "$(basename "$root")" > /fixture/go-approval-checkout.json
 editor() {
   (cd "$root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
 }
@@ -32,8 +33,8 @@ test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'approved synthetic\\n','UTF8')")" = 1
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'post-freeze edit\\n','UTF8')")" = 0
 rev=$(cat "$evidence/accepted.json")
-runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --revision "$rev" --workspace /client-fs/work/go-approval-pin --format json > /fixture/go-approval-pin.json
-printf 'approved synthetic\n' | cmp - /client-fs/work/go-approval-pin/scratch/customer.csv
+fixture_checkout /client-fs/work/go-approval-pin go-approval --revision "$rev" > /fixture/go-approval-pin.json
+printf 'approved synthetic\n' | cmp - /client-fs/work/go-approval-pin/go-approval/scratch/customer.csv
 printf 'post-freeze edit\n' | cmp - "$root/scratch/customer.csv"
 echo 'GO_CALLER_SQL_ORACLE complete'
 
@@ -42,11 +43,11 @@ echo 'GO_CALLER_SQL_ORACLE complete'
 # and independently computed full expectation with no Context.
 for kind in candidate descriptor manifest; do
   name="go-review-tamper-$kind"
-  root="/client-fs/work/$name"
-  runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+  root="/client-fs/work/$name/$name"
+  fixture_add "$(dirname "$root")" "$name" > "/fixture/$name-create.json"
   strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
   test -n "$strand"
-  runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+  fixture_checkout "$(dirname "$root")" "$(basename "$root")" > "/fixture/$name-checkout.json"
   runuser -u dotfixture -- sh -c 'printf "approved synthetic\n" > "$1/facts.md"' sh "$root"
   editor freeze --format json > "/fixture/$name-freeze.json"
   readarray -t fields < <(python3 - "/fixture/$name-freeze.json" <<'PYTHON'
@@ -94,11 +95,11 @@ done
 # must emit the exact warning before the accepting request, bind the receipt
 # and transfer the previously ignored bytes exactly once.
 name=go-approval-direct-ignore
-root="/client-fs/work/$name"
-runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+root="/client-fs/work/$name/$name"
+fixture_add "$(dirname "$root")" "$name" > "/fixture/$name-create.json"
 strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
 test -n "$strand"
-runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+fixture_checkout "$(dirname "$root")" "$(basename "$root")" > "/fixture/$name-checkout.json"
 runuser -u dotfixture -- sh -c 'printf "scratch/\n" > "$1/.dotignore"; mkdir "$1/scratch"; printf "previously ignored\n" > "$1/scratch/customer.csv"' sh "$root"
 editor commit -m 'ignore baseline' --format json > "/fixture/$name-r1.json"
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'previously ignored\\n','UTF8')")" = 0
@@ -124,14 +125,14 @@ echo 'DIRECT_IGNORE_APPROVAL_WARNING complete'
 # Before-command workspace option value can itself be a command name.
 for alias in status diff log; do
   name="go-route-$alias"
-  root="/client-fs/work/$alias"
-  runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+  root="/client-fs/work/$alias/$name"
+  fixture_add "$(dirname "$root")" "$name" > "/fixture/$name-create.json"
   strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
   test -n "$strand"
-  runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+  fixture_checkout "$(dirname "$root")" "$(basename "$root")" > "/fixture/$name-checkout.json"
   runuser -u dotfixture -- sh -c 'printf "real candidate\n" > "$1/facts.md"' sh "$root"
-  (cd /client-fs/work; runuser -u dotfixture -- /opt/dot/bin/dot --workspace "$alias" freeze --format json) > "/fixture/$name-before.json"
-  (cd /client-fs/work; runuser -u dotfixture -- /opt/dot/bin/dot freeze --workspace "$alias" --format json) > "/fixture/$name-after.json"
+  (cd /client-fs/work; runuser -u dotfixture -- /opt/dot/bin/dot --workspace "$alias/$name" freeze --format json) > "/fixture/$name-before.json"
+  (cd /client-fs/work; runuser -u dotfixture -- /opt/dot/bin/dot freeze --workspace "$alias/$name" --format json) > "/fixture/$name-after.json"
   python3 - "/fixture/$name-before.json" "/fixture/$name-after.json" <<'PYTHON'
 import json, pathlib, sys
 with open(sys.argv[1]) as f: a = json.load(f)
@@ -146,11 +147,11 @@ done
 
 # Complete path semantics reserve .dot only at the asset root, not below it.
 name=go-nested-dot
-root="/client-fs/work/$name"
-runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "$name" --format json > "/fixture/$name-create.json"
+root="/client-fs/work/$name/$name"
+fixture_add "$(dirname "$root")" "$name" > "/fixture/$name-create.json"
 strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='$name'")
 test -n "$strand"
-runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/$name-checkout.json"
+fixture_checkout "$(dirname "$root")" "$(basename "$root")" > "/fixture/$name-checkout.json"
 runuser -u dotfixture -- sh -c 'mkdir -p "$1/sub" "$1/deep/.dot"; printf "nested file\n" > "$1/sub/.dot"; printf "nested directory\n" > "$1/deep/.dot/file"; printf "ordinary nested rule\n" > "$1/sub/.dotignore"; printf "invalid root\n" > "$1/.dot"' sh "$root"
 rc=0
 editor freeze --format json > "/fixture/$name-invalid.json" || rc=$?
@@ -167,8 +168,8 @@ assert (root / 'sub/.dotignore').read_bytes() == b'ordinary nested rule\n'
 PYTHON
 editor commit -m 'nested names' --format json > "/fixture/$name-r1.json"
 grep -F '"sequence":"1"' "/fixture/$name-r1.json"
-other="/client-fs/work/$name-other"
-runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$other" --format json > "/fixture/$name-other.json"
+other="/client-fs/work/$name-other/$name"
+fixture_checkout "$(dirname "$other")" "$(basename "$other")" > "/fixture/$name-other.json"
 printf 'nested file\n' | cmp - "$other/sub/.dot"
 printf 'nested directory\n' | cmp - "$other/deep/.dot/file"
 printf 'ordinary nested rule\n' | cmp - "$other/sub/.dotignore"

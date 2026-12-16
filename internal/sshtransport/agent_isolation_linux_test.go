@@ -72,7 +72,7 @@ func TestIsolatedAgentProbe(t *testing.T) {
 	}
 	t.Logf("trusted preamble closed %d inherited handles before Agent entry", closed)
 	runtime.LockOSThread()
-	if err := unix.Chroot("/client-fs/work/agent-fixture"); err != nil {
+	if err := unix.Chroot("/client-fs/work/agent-fixture/catalog child"); err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Chdir("/"); err != nil {

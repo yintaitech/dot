@@ -120,8 +120,15 @@ def check_tree(root,manifest):
 
 
 def checkout(s,scope,root,label,measured,trial):
-    out=cli(label,['checkout',*scope,'--revision',s['revision'],'--workspace',str(root)],measured=measured,trial=trial)
-    assert out['status']=='OK' and out['local_state']=='READY' and int(out['data']['sequence'])==s['revisions']
+    # Regular smoke now initializes one Repository, then operates on its
+    # exact named Strand. Historical E4 timings are not comparable to this.
+    member=query(f"SELECT name FROM dot.strands WHERE repository_id='{REPO}' AND strand_id='{s['strand']}'")
+    assert member
+    out=cli(label,['clone','dotfixture@127.0.0.1:fixture/operator-bootstrap-fixture.dot',str(root)],measured=measured,trial=trial)
+    assert out['status']=='OK' and out['data']['local_state']=='READY'
+    root=root/member
+    status=cli('checkout_pin',['status'],root=root)
+    assert status['status']=='OK' and status['data']['base_revision_id']==s['revision']
     check_tree(root,s['manifest'])
     return root
 
@@ -165,13 +172,13 @@ def base_trials(n,assets,reps=None):
     for rep in (reps if reps is not None else range(1 if MODE in ('smoke','wire') else 6)):
         trial=f'{n}/{assets}/{MODE if MODE in ("smoke","wire") else "warmup" if rep==0 else rep}'
         s,scope=fixture(n,assets,rep,'one'); root=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-one'; other=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-update'
-        checkout(s,scope,root,'checkout',True,trial); checkout(s,scope,other,'checkout_setup',False,trial)
+        root=checkout(s,scope,root,'checkout',True,trial); other=checkout(s,scope,other,'checkout_setup',False,trial)
         pin(s,scope,trial); expected=commit(s,scope,root,1,trial)
         update=cli('update_one',['update'],root=other,measured=True,trial=trial)
         assert update['status']=='OK' and update['local_state']=='READY' and int(update['data']['sequence'])==n+1
         check_tree(other,expected)
         s,scope=fixture(n,assets,rep,'five'); root=WORK/f'e4-{MODE}-{n}-{assets}-{rep}-five'
-        checkout(s,scope,root,'checkout_setup',False,trial);commit(s,scope,root,5,trial)
+        root=checkout(s,scope,root,'checkout_setup',False,trial);commit(s,scope,root,5,trial)
 
 
 def main():

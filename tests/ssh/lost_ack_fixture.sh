@@ -2,6 +2,7 @@
 # Actual Dot client and authority, disposable keys/DB only. The proxy
 # is external to the product binaries and suppresses genuine wire bytes.
 set -euo pipefail
+source /src/tests/ssh/repo_fixture_helpers.sh
 test "${DOT_E3_SSH_FIXTURE:-}" = 1
 test "$(id -u)" = 0
 uid=$(id -u dotfixture)
@@ -22,11 +23,11 @@ test -n "$repo"
 for mode in before-control after-control partial-input after-descriptor partial-metadata partial-content lost-end truncated-end finalize-read kill-client; do
   restore
   # Dedicated Genesis and independent expected result counts per case.
-  runuser -u dotfixture -- /opt/dot/bin/dot strand create --remote fixture --repository "$repo" --name "fault-$mode" --format json > "/fixture/fault-$mode-create.json"
+  fixture_add "/client-fs/work/fault-$mode" "fault-$mode" > "/fixture/fault-$mode-create.json"
   strand=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$repo' AND name='fault-$mode'")
   test -n "$strand"
-  root="/client-fs/work/fault-$mode"
-  runuser -u dotfixture -- /opt/dot/bin/dot checkout --remote fixture --repository "$repo" --strand "$strand" --workspace "$root" --format json > "/fixture/fault-$mode-checkout.json"
+  root="/client-fs/work/fault-$mode/fault-$mode"
+  fixture_checkout "$(dirname "$root")" "$(basename "$root")" > "/fixture/fault-$mode-checkout.json"
   grep -F '"sequence":"0"' "/fixture/fault-$mode-checkout.json"
   editor() {
     (cd "$root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
@@ -110,12 +111,15 @@ for mode in before-control after-control partial-input after-descriptor partial-
   grep -F "\"request_id\":\"$key\"" "$marker"
   restore
   if test "$mode" = kill-client; then
-    ls -A /client-fs/stage > /fixture/fault-orphan-stage.txt
-    for d in /client-fs/stage/dot-transfer-v1-*; do
+    find /tmp -maxdepth 1 -type d -name "dot-client-*" -uid "$uid" > /fixture/fault-orphan-stage.txt
+    while IFS= read -r d;do
       test -d "$d"
       test "$(stat -c %u "$d")" = "$uid"
-      test "$(ls -A "$d")" = known_hosts
-    done
+      for child in "$d"/dot-transfer-v1-*;do
+        test -d "$child" || continue
+        test "$(ls -A "$child")" = known_hosts
+      done
+    done < /fixture/fault-orphan-stage.txt
   fi
   editor status --format json > "/fixture/fault-$mode-pending.json"
   if test "$mode" = finalize-read; then
