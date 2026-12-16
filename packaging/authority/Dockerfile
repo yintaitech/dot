@@ -2,10 +2,12 @@
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG DOT_VERSION
 ARG DOT_REVISION
+ARG DOT_CLI_SHA256
 LABEL org.opencontainers.image.title="Dot Authority" \
       org.opencontainers.image.source="https://github.com/yintaitech/dot" \
       org.opencontainers.image.version="${DOT_VERSION}" \
       org.opencontainers.image.revision="${DOT_REVISION}" \
+      io.dot.cli.sha256="${DOT_CLI_SHA256}" \
       org.opencontainers.image.licenses="Apache-2.0"
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-server ca-certificates jq \
     && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \

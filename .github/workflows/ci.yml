@@ -10,12 +10,12 @@ on:
 
 permissions:
   contents: read
-concurrency:
-  group: dot-e0-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   foundation:
+    concurrency:
+      group: dot-foundation-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     # Disposable GitHub-hosted Linux VM; ordinary fork PRs also use a
     # read-only token and synthetic data, subject to GitHub approval policy.
     runs-on: ubuntu-24.04
@@ -180,6 +180,9 @@ jobs:
           done
 
   longitudinal:
+    concurrency:
+      group: dot-longitudinal-${{ github.ref }}
+      cancel-in-progress: false
     # Longitudinal acceptance is an explicitly dispatched milestone/release
     # check, never an ordinary PR check (including ready_for_review).
     # The operator selects the candidate branch/ref and verifies its SHA.
@@ -193,6 +196,9 @@ jobs:
 
 
   artifacts:
+    concurrency:
+      group: dot-artifacts-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     # Read-only on PRs; exact same binary is used for the client artifact and image.
     needs: foundation
     runs-on: ubuntu-24.04
@@ -217,6 +223,8 @@ jobs:
             version="0.0.0-dev.${GITHUB_SHA:0:12}"
           fi
           echo "DOT_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Test immutable release decision guards (offline)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/authority -p test_release_guard.py -v
       - name: Build Linux amd64 CLI
         shell: bash
         run: |
@@ -231,13 +239,14 @@ jobs:
           (cd dist; sha256sum dot-linux-amd64 > dot-linux-amd64.sha256)
           cp LICENSE THIRD_PARTY_NOTICES.md dist/
           tar -czf dist/dot-third-party-licenses.tar.gz third_party
-          printf 'commit=%s\nversion=%s\n' "$GITHUB_SHA" "$DOT_VERSION" > dist/source.txt
+          printf 'commit=%s\nversion=%s\ncli_sha256=%s\n' "$GITHUB_SHA" "$DOT_VERSION" "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)" > dist/source.txt
       - name: Build and smoke-test Authority image
         shell: bash
         run: |
           set -euo pipefail
           docker build --platform linux/amd64 -f packaging/authority/Dockerfile \
             --build-arg DOT_VERSION="$DOT_VERSION" --build-arg DOT_REVISION="$GITHUB_SHA" \
+            --build-arg DOT_CLI_SHA256="$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)" \
             -t dot-authority:ci .
           test "$(docker run --rm --network none --entrypoint /opt/dot/bin/dot dot-authority:ci --version)" = "dot $DOT_VERSION"
           test "$(docker run --rm --network none --entrypoint sha256sum dot-authority:ci /opt/dot/bin/dot | cut -d' ' -f1)" = "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)"
@@ -259,64 +268,56 @@ jobs:
 
   publish-image:
     needs: artifacts
-    if: ${{ github.event_name == 'push' && github.repository == 'yintaitech/dot' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    if: ${{ github.event_name == 'push' && github.repository == 'yintaitech/dot' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: dot-publish-main
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
         with:
           name: dot-authority-image
           path: image
-      - name: Publish verified image to GHCR
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd image
-          sha256sum -c dot-authority.tar.sha256
-          docker load -i dot-authority.tar
-          test "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' dot-authority:ci)" = "$GITHUB_SHA"
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-            test "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.version" }}' dot-authority:ci)" = "$GITHUB_REF_NAME"
-            target="$image:$GITHUB_REF_NAME"
-          else
-            target="$image:main-$GITHUB_SHA"
-          fi
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
-          docker tag dot-authority:ci "$target"
-          docker push "$target"
-          if [[ "$GITHUB_REF" == refs/heads/main ]] && [[ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]; then
-            docker tag dot-authority:ci "$image:main"
-            docker push "$image:main"
-          fi
-
-  publish-release:
-    needs: publish-image
-    if: ${{ github.event_name == 'push' && github.repository == 'yintaitech/dot' && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
         with:
           name: dot-linux-amd64
           path: dist
-      - name: Publish tagged GitHub Release
+      - name: Publish verified main preview to GHCR
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          cd dist
-          sha256sum -c dot-linux-amd64.sha256
-          grep -Fx "commit=$GITHUB_SHA" source.txt
-          grep -Fx "version=$GITHUB_REF_NAME" source.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            dot-linux-amd64 dot-linux-amd64.sha256 LICENSE THIRD_PARTY_NOTICES.md dot-third-party-licenses.tar.gz source.txt
+        run: bash packaging/authority/publish.sh main
+
+  publish-release:
+    needs: artifacts
+    if: ${{ github.event_name == 'push' && github.repository == 'yintaitech/dot' && startsWith(github.ref, 'refs/tags/v') }}
+    concurrency:
+      group: dot-publish-formal
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-authority-image
+          path: image
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-linux-amd64
+          path: dist
+      - name: Publish or resume exact formal version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/authority/publish.sh release

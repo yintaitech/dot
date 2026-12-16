@@ -38,6 +38,24 @@ sudo chown 10001:10001 "$root/fs/client" "$root/fs/work"
 sudo chmod 600 "$root/fs/client"; sudo chmod 700 "$root/fs/work"
 # Verify missing config fails before sshd startup.
 rc=0; timeout 10 docker run --rm --network none "$image" >/dev/null 2>&1 || rc=$?; test "$rc" = 3
+# Negative tests use isolated copies of synthetic configuration, never mutate
+# the real mounted config. Require the exact preflight refusal exit code.
+bad_config(){
+ local kind=$1 rc=0 bad="$root/bad-$1" name="$network-bad-$1"
+ sudo cp -a "$root/authority" "$bad"
+ case "$kind" in
+  mode) sudo chmod 660 "$bad/authority.json" ;;
+  host-key) sudo jq '.host_key_sha256="0000000000000000000000000000000000000000000000000000000000000000"' "$bad/authority.json" >"$root/bad-json"
+    sudo install -o root -g 10001 -m 0640 "$root/bad-json" "$bad/authority.json" ;;
+  key-command) sudo sh -c 'cat "$1" >> "$2"' sh "$root/fs/client.pub" "$bad/authorized_keys" ;;
+  *) exit 2 ;;
+ esac
+ timeout 10 docker run --rm --name "$name" --network none -v "$bad:/etc/dot" "$image" >/dev/null 2>&1 || rc=$?
+ docker rm -f "$name" >/dev/null 2>&1 || true
+ test "$rc" = 3
+ echo "DOT_AUTHORITY_IMAGE_NEGATIVE $kind refused"
+}
+for kind in mode host-key key-command;do bad_config "$kind";done
 docker run -d --name "$pg" --network "$network" --network-alias pg -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7 >/dev/null
 ready() { for i in $(seq 1 60); do if docker exec "$pg" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then return 0; fi; sleep 1; done; return 1; }
 ready
@@ -56,6 +74,7 @@ docker exec "$pg" sh -ec '{ printf "hostssl all dot_release_login all scram-sha-
 docker restart --time 30 "$pg" >/dev/null
 ready
 # Real service on isolated bridge, no host port mapping.
+start_authority(){
 docker run -d --init --name "$authority" --network "$network" --network-alias authority -v "$root/authority:/etc/dot" "$image" >/dev/null
 for i in $(seq 1 30); do
   if docker logs "$authority" 2>&1 | grep -q 'Server listening on'; then break; fi
@@ -63,6 +82,8 @@ for i in $(seq 1 30); do
   sleep 1
 done
 docker logs "$authority" 2>&1 | grep -q 'Server listening on'
+}
+start_authority
 docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs" "$image" -ec '
   d=/opt/dot/bin/dot
   printf "[authority]:2222 ssh-ed25519 %s\n" "$(jq -r .host_key /etc/dot/profiles/release.json)" >/tmp/known_hosts
@@ -73,10 +94,42 @@ docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh -v 
   cd /client-fs/work/repo
   mkdir customer; printf "synthetic bytes\n" > customer/facts.md
   "$d" add customer --format json
-  "$d" commit customer -m "release smoke" --format json
+  "$d" commit customer -m "release smoke" --format json >/client-fs/work/original-commit.json
+  grep -F "\"authority_outcome\":\"ACCEPTED\"" /client-fs/work/original-commit.json >/dev/null
   "$d" update customer --format json
   "$d" clone dot@authority:fixture/synthetic.dot /client-fs/work/repo2 --format json
   cmp customer/facts.md /client-fs/work/repo2/customer/facts.md
 '
 docker exec "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM dot.request_results WHERE outcome=1" | grep -qx 1
+# Snapshot exact SQL rows and bindings, replace only the disposable Authority
+# container with the same mount and exact image. Old client/key and request
+# remain usable; no fresh Authority identity, new rows, or history rewrite.
+capture(){
+ local table
+ for table in $(docker exec "$pg" psql -X -U postgres -Atc "SELECT tablename FROM pg_tables WHERE schemaname='dot' ORDER BY tablename COLLATE \"C\"");do
+  echo "$table"
+  docker exec "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "SELECT to_jsonb(t)::text FROM dot.$table t ORDER BY to_jsonb(t)::text COLLATE \"C\""
+ done
+}
+capture > "$root/pre.rows"
+sudo sha256sum "$root/authority/authority.json" "$root/authority/ssh_host_ed25519_key" "$root/authority/authorized_keys" >"$root/pre.binding"
+old_container=$(docker inspect -f '{{.Id}}' "$authority")
+docker rm -f "$authority" >/dev/null
+start_authority
+test "$(docker inspect -f '{{.Id}}' "$authority")" != "$old_container"
+docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs" "$image" -ec '
+ d=/opt/dot/bin/dot
+ r=/client-fs/work/original-commit.json
+ cd /client-fs/work/repo
+ "$d" update customer --format json
+ "$d" result --remote release --authority "$(jq -r .authority_binding "$r")" --repository "$(jq -r .request.repository_id "$r")" --strand "$(jq -r .request.strand_id "$r")" --owner "$(jq -r .request.principal_id "$r")" --request "$(jq -r .request.request_id "$r")" --format json > /tmp/recovered.json
+ jq -S .request "$r" >/tmp/original-key; jq -S .request /tmp/recovered.json >/tmp/recovered-key; cmp /tmp/original-key /tmp/recovered-key
+ jq -S .accepted "$r" >/tmp/original-accepted; jq -S .accepted /tmp/recovered.json >/tmp/recovered-accepted; cmp /tmp/original-accepted /tmp/recovered-accepted
+ test "$(jq -r .authority_binding /tmp/recovered.json)" = "$(jq -r .authority_binding "$r")"
+ printf "synthetic bytes\n"|cmp - customer/facts.md
+'
+capture > "$root/post.rows";cmp "$root/pre.rows" "$root/post.rows"
+sudo sha256sum "$root/authority/authority.json" "$root/authority/ssh_host_ed25519_key" "$root/authority/authorized_keys" >"$root/post.binding"
+cmp "$root/pre.binding" "$root/post.binding"
+echo 'DOT_AUTHORITY_IMAGE_RECREATED same_authority=true old_client=true exact_original_receipt=true original_rows_unchanged=true'
 echo 'DOT_AUTHORITY_IMAGE_PG_SSH_SMOKE complete'
