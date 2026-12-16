@@ -185,6 +185,37 @@ grant_manager() {
 }
 old_enrollment=$(enrolled)
 revocation_guard_refusals=0
+review_lock_snapshot() {
+ # Capture only kernel lock ownership, never process arguments or environment.
+ sudo python3 - "$root/authority/management_authorized_keys.lock" "$race" "$1" <<'PY_REVIEW_LOCK'
+import os
+import sys
+
+path, race, trial = sys.argv[1:]
+st = os.stat(path, follow_symlinks=False)
+identity = (os.major(st.st_dev), os.minor(st.st_dev), st.st_ino)
+holders = 0
+with open("/proc/locks", encoding="ascii") as locks:
+    for line in locks:
+        fields = line.split()
+        if len(fields) < 6 or fields[1] != "FLOCK":
+            continue
+        major, minor, inode = fields[5].split(":")
+        if (int(major, 16), int(minor, 16), int(inode)) != identity:
+            continue
+        holders += 1
+        pid = int(fields[4])
+        process = "unavailable"
+        try:
+            with open(f"/proc/{pid}/status", encoding="ascii") as status:
+                safe = {"Name", "State", "NSpid"}
+                process = " ".join(repr(line.strip()) for line in status if line.split(":", 1)[0] in safe)
+        except OSError:
+            pass
+        print(f"DOT_ARM_C3_REVIEW_LOCK_HOLDER race={race} trial={trial} mode={fields[3]} host_pid={pid} {process}")
+print(f"DOT_ARM_C3_REVIEW_LOCK_SNAPSHOT race={race} trial={trial} holders={holders}")
+PY_REVIEW_LOCK
+}
 revoke_manager_for_race(){
  local rc=0 status trial
  for trial in 1 2 3; do
@@ -197,6 +228,7 @@ revoke_manager_for_race(){
   # retry unknown results or a generic denial in this concurrency oracle.
   [[ "$rc:$status" == 8:RETRYABLE ]] || return 1
   revocation_guard_refusals=$((revocation_guard_refusals+1))
+  review_lock_snapshot "$trial" || echo 'DOT_ARM_C3_REVIEW_LOCK_SNAPSHOT unavailable'
   sleep .1
  done
  return 1
