@@ -5,16 +5,17 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
-concurrency:
-  group: dot-e0-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   foundation:
+    concurrency:
+      group: dot-foundation-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     # Disposable GitHub-hosted Linux VM; ordinary fork PRs also use a
     # read-only token and synthetic data, subject to GitHub approval policy.
     runs-on: ubuntu-24.04
@@ -179,6 +180,9 @@ jobs:
           done
 
   longitudinal:
+    concurrency:
+      group: dot-longitudinal-${{ github.ref }}
+      cancel-in-progress: false
     # Longitudinal acceptance is an explicitly dispatched milestone/release
     # check, never an ordinary PR check (including ready_for_review).
     # The operator selects the candidate branch/ref and verifies its SHA.
@@ -189,3 +193,131 @@ jobs:
     env:
       DOT_E3_LONGITUDINAL: full
     steps: *suite_steps
+
+
+  artifacts:
+    concurrency:
+      group: dot-artifacts-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    # Read-only on PRs; exact same binary is used for the client artifact and image.
+    needs: foundation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select version and source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+            version="$GITHUB_REF_NAME"
+          else
+            version="0.0.0-dev.${GITHUB_SHA:0:12}"
+          fi
+          echo "DOT_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Test immutable release decision guards (offline)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/authority -p 'test_*.py' -v
+      - name: Build Linux amd64 CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/out" -w /src \
+            -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" \
+            -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -e DOT_VERSION="$DOT_VERSION" \
+            golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 \
+            sh -ec 'go mod download; go mod verify; go build -trimpath -ldflags "-s -w -X main.buildVersion=$DOT_VERSION" -o /out/dot-linux-amd64 ./cmd/dot'
+          test "$(dist/dot-linux-amd64 --version)" = "dot $DOT_VERSION"
+          (cd dist; sha256sum dot-linux-amd64 > dot-linux-amd64.sha256)
+          cp LICENSE THIRD_PARTY_NOTICES.md dist/
+          tar -czf dist/dot-third-party-licenses.tar.gz third_party
+          printf 'commit=%s\nversion=%s\ncli_sha256=%s\n' "$GITHUB_SHA" "$DOT_VERSION" "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)" > dist/source.txt
+      - name: Build and smoke-test Authority image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 -f packaging/authority/Dockerfile \
+            --build-arg DOT_VERSION="$DOT_VERSION" --build-arg DOT_REVISION="$GITHUB_SHA" \
+            --build-arg DOT_CLI_SHA256="$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)" \
+            -t dot-authority:ci .
+          test "$(docker run --rm --network none --entrypoint /opt/dot/bin/dot dot-authority:ci --version)" = "dot $DOT_VERSION"
+          test "$(docker run --rm --network none --entrypoint sha256sum dot-authority:ci /opt/dot/bin/dot | cut -d' ' -f1)" = "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)"
+          bash packaging/authority/smoke.sh dot-authority:ci
+          docker save dot-authority:ci -o "$RUNNER_TEMP/dot-authority.tar"
+          (cd "$RUNNER_TEMP"; sha256sum dot-authority.tar > dot-authority.tar.sha256)
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: dot-linux-amd64
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: dot-authority-image
+          path: |
+            ${{ runner.temp }}/dot-authority.tar
+            ${{ runner.temp }}/dot-authority.tar.sha256
+          if-no-files-found: error
+
+  publish-image:
+    needs: artifacts
+    if: ${{ github.event_name == 'push' && github.repository == 'yintaitech/dot' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: dot-publish-main
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-authority-image
+          path: image
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-linux-amd64
+          path: dist
+      - name: Publish verified main preview to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/authority/publish.sh main
+
+  publish-release:
+    needs: artifacts
+    if: ${{ github.event_name == 'push' && github.repository == 'yintaitech/dot' && startsWith(github.ref, 'refs/tags/v') }}
+    concurrency:
+      group: dot-publish-formal
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-authority-image
+          path: image
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-linux-amd64
+          path: dist
+      - name: Publish or resume exact formal version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/authority/publish.sh release

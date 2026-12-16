@@ -1,0 +1,12 @@
+**
+!dist/
+!dist/dot-linux-amd64
+!packaging/
+!packaging/authority/
+!packaging/authority/Dockerfile
+!packaging/authority/entrypoint.sh
+!packaging/authority/sshd_config
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!third_party/
+!third_party/**

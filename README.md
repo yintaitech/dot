@@ -65,6 +65,10 @@ dot commit customer1 -m "Update customer data"
 
 For a new directory in an empty initialized repository, use `dot add customer1` once, then `dot commit customer1 -m "Initial data"`. Add enrolls a Strand; it does not stage individual files or commit data. See the [CLI and SSH contract](docs/dd/DD-02-cli-and-ssh.md), [Repository-local design](docs/dd/Repo-Local-01.md) and [PostgreSQL recovery contract](docs/dd/DD-04-integrity-recovery-and-deployment.md). Use disposable synthetic data during PoC.
 
+## Linux distribution
+
+[Authority container and Linux CLI distribution](packaging/authority/README.md) describes the main preview image and owner-tagged GitHub Release workflow. No stable release is implied.
+
 ## Documentation
 
 - [System definition](DEFINITION.md) — mission, principles, capabilities and scope.
