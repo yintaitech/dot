@@ -372,3 +372,25 @@ has the Principal rows as items with matching begin/complete scope
 `next_after`; it is not a cross-page snapshot. Updates to privileges or
 key files are not part of Principal creation. C2/C3 remain independently
 gated and are not shipped by C1.
+
+Historical Principal records whose display label is explicitly empty remain
+listable with their exact UUID and `display_label: ""`, in strict UUID order.
+Do not omit, fabricate, or migrate them. This read allowance does not
+permit a new empty label. Legacy labels longer than the supported limit
+still use the explicit omission fields.
+
+**ARM-D performance evidence, not a C1 result:** Exercise the 4,096-record
+maximum page in the real PG17/TLS/OpenSSH fixture, with 4,097 total rows
+and 1,024 UTF-8 bytes per returned label chosen to maximize JSON escaping
+(for example repeated U+0001). Compare exact JSON and JSONL identities,
+labels and byte lengths to SQL; verify the exclusive next-page cursor,
+explicit completion and 32 MiB representation bound. Reject a requested
+limit of 4,097 before an accepting send. Use the same isolated environment
+for at least 20 independent fresh pinned CLI/SSH invocations per
+representative 1,000-row and worst-case 4,096-row page. Report p50/p95
+end-to-end verified latency, failed/attempted counts, peak CLI and Authority
+RSS, SSH edge bytes, and actual SQL query count broken down into page
+queries and bounded reauthorization checks. There must be one ordered
+data query with no per-Principal RPC or query, and no silent truncation or
+false successful completion. No latency/RSS or maximum-page measurements
+are asserted for C1.

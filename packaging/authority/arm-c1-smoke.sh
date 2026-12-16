@@ -24,6 +24,12 @@ c1_no_principal(){
 c1_expect 2 "$c1files/disabled" armclient admin principal create --remote release-admin --name disabled-must-not-create --format json
 jq -e '.status=="UNSUPPORTED" and .authority_outcome==null and .data==null' "$c1files/disabled"
 c1_no_principal disabled-must-not-create
+c1_wire(){
+ python3 packaging/authority/arm-c1-drop.py "$network" "$image" "$root" "$principal" "$authority_id" "$activation_id" "$1"
+}
+c1_wire disabled
+c1_no_principal c1-wire-disabled
+
 
 # Independently build the exact merged B source using the same pinned Go
 # image as the normal CLI build; no legacy binary enters dist or the image.
@@ -70,6 +76,9 @@ echo 'DOT_ARM_C1_REAL_B_BINARY_MATRIX complete B_on_B=true C_on_B=true B_on_part
 c1_expect 2 "$c1files/ordinary-denied" armclient admin principal create --remote release --name ordinary-must-not-create --format json
 jq -e '.status=="INVALID_INPUT" and .reason=="MANAGEMENT_PROFILE_REQUIRED" and .authority_outcome==null' "$c1files/ordinary-denied"
 c1_no_principal ordinary-must-not-create
+c1_wire binding
+c1_no_principal c1-wire-binding
+
 
 one=$(armclient admin principal create --remote release-admin --name 'C1 same label' --format json |  jq -er 'select(.status=="OK" and .authority_outcome=="ACCEPTED" and .data.display_label=="C1 same label")|.data.principal_id')
 two=$(armclient admin principal create --remote release-admin --name 'C1 same label' --format jsonl |  jq -ser 'select(length==3 and .[1].type=="item" and .[1].authority_outcome=="ACCEPTED" and .[2].type=="complete")|.[1].data.principal_id')
@@ -79,7 +88,11 @@ test "$(armq "SELECT count(*) FROM dot.repository_grants WHERE principal_id IN (
 
 # Independently insert a legacy display label longer than the new limit.
 legacy=01000000-0000-4000-8000-000000000056
-armq "INSERT INTO dot.principals VALUES('$legacy',repeat('x',1025))"
+legacy_empty=02000000-0000-4000-8000-000000000056
+armq "INSERT INTO dot.principals VALUES('$legacy',repeat('x',1025)),('$legacy_empty','')"
+c1_expect 2 "$c1files/empty-create" armclient admin principal create --remote release-admin --name '' --format json
+jq -e '.status=="INVALID_INPUT" and .data==null' "$c1files/empty-create"
+
 cursor=""
 : >"$c1files/page-ids"
 for i in $(seq 1 20); do
@@ -95,6 +108,11 @@ test -z "$cursor"
 armq 'SELECT principal_id FROM dot.principals ORDER BY principal_id' >"$c1files/sql-ids"
 cmp "$c1files/page-ids" "$c1files/sql-ids"
 armclient admin principal list --remote release-admin --format json |  jq -e --arg id "$legacy" 'any(.data.principals[]; .principal_id==$id and .display_label_omitted and .display_label_bytes==1025 and .display_label=="")'
+armclient admin principal list --remote release-admin --after "$legacy" --limit 1 --format json | \
+ jq -e --arg id "$legacy_empty" '.data.principals==[{"principal_id":$id,"display_label":""}]'
+armclient admin principal list --remote release-admin --after "$legacy" --limit 1 --format jsonl | \
+ jq -se --arg id "$legacy_empty" 'length==3 and .[1].type=="item" and .[1].data=={"principal_id":$id,"display_label":""} and .[2].type=="complete" and .[2].item_count=="1"'
+
 armclient admin principal list --remote release-admin --after ffffffff-ffff-4fff-bfff-ffffffffffff --format jsonl |  jq -se 'length==2 and .[0].type=="begin" and .[1].type=="complete" and .[1].item_count=="0" and .[1].data.next_after==""'
 
 docker exec -i "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
@@ -125,8 +143,8 @@ test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-unconf
 
 # Abandon the real SSH reply at its first result frame; no terminal is
 # consumed and the independent SQL oracle, not the caller, proves one row.
-python3 packaging/authority/arm-c1-drop.py "$network" "$image" "$root" "$principal" "$authority_id" "$activation_id"
-test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-dropped-ssh-reply'")" = 1
+c1_wire dropped-ssh-reply
+test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-wire-dropped-ssh-reply'")" = 1
 
 # Operator deactivation is a stop/verify/restart, not a live toggle.
 disable_c1_auth
@@ -136,4 +154,14 @@ c1_expect 2 "$c1files/disabled-after" armclient admin principal list --remote re
 jq -e '.status=="UNSUPPORTED" and .data==null' "$c1files/disabled-after"
 armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
 test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id IN ('$one','$two')")" = 2
-echo 'DOT_ARM_C1_REAL_NONROOT_PRINCIPAL complete sudo_absent=true default_off=true verified_paging=true exact_insert=true zero_grants=true suppressed_rewritten_rolled_back=true lost_sink_not_success=true dropped_ssh_reply=true stopped_disable=true'
+
+# A malformed protected opt-in fails closed for C while existing B stays usable.
+disable_c1_auth
+printf '%s\n' '{"version":"1","principal_management":true,"principal_management":false}' >"$c1files/malformed-config"
+sudo install -o root -g root -m 0644 "$c1files/malformed-config" "$root/authority/arm-01c.json"
+start_authority
+armclient remote status --remote release-admin --format json | jq -e '.status=="OK" and .data.capabilities==["namespace_management","repository_inventory"]'
+c1_wire malformed
+c1_no_principal c1-wire-malformed
+armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
+echo 'DOT_ARM_C1_REAL_NONROOT_PRINCIPAL complete sudo_absent=true default_off=true verified_paging=true historical_empty_label=true direct_wire_denials=true exact_insert=true zero_grants=true suppressed_rewritten_rolled_back=true lost_sink_not_success=true dropped_ssh_reply=true stopped_disable=true'

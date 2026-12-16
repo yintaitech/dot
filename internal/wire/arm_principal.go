@@ -27,7 +27,13 @@ type ARMPrincipalPage struct {
 }
 
 func ValidARMPrincipalName(name string) bool {
-	return len(name) > 0 && len(name) <= ARMPrincipalNameBytes && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
+	return name != "" && validARMReadLabel(name)
+}
+
+// Older databases may contain an explicitly empty display label. Preserve
+// that exact value and stable UUID on reads, without admitting new empties.
+func validARMReadLabel(name string) bool {
+	return len(name) <= ARMPrincipalNameBytes && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
 }
 
 func (q ARMRequest) Principal() bool {
@@ -71,7 +77,7 @@ func (p ARMPrincipalPage) valid(q ARMRequest) bool {
 			if x.Name != "" || x.LabelBytes <= ARMPrincipalNameBytes || q.Mutation() {
 				return false
 			}
-		} else if !ValidARMPrincipalName(x.Name) || x.LabelBytes != 0 || (q.Mutation() && x.Name != q.Name) {
+		} else if !validARMReadLabel(x.Name) || x.LabelBytes != 0 || (q.Mutation() && (!ValidARMPrincipalName(x.Name) || x.Name != q.Name)) {
 			return false
 		}
 		last = x.PrincipalID

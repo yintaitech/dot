@@ -208,3 +208,8 @@ Use the returned `next_after` for an explicit subsequent page. Empty pages
 and omitted legacy display labels are typed, complete results rather than
 failures. The local host-only Principal and SSH key commands remain
 available with their existing authorization.
+
+Historically empty display labels are returned unchanged on reads; creation
+continues to reject them. The maximum-page escaping and real performance
+evidence is tracked in [DD-02's ARM-D gate](../../docs/dd/DD-02-cli-and-ssh.md#arm-01c1-implementation-slice);
+small C1 regression pages are not scale or latency measurements.

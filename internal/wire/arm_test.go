@@ -115,3 +115,20 @@ func TestARMPrincipalWireAndExactCompatibility(t *testing.T) {
 		t.Fatalf("B request bytes changed: %s %v", f.Payload, err)
 	}
 }
+
+func TestARMHistoricalEmptyPrincipalReadOnly(t *testing.T) {
+	id := Identity{AuthorityID: armA, ActivationID: armB, PrincipalID: armC}
+	q := ARMRequest{Operation: "arm_principal_list", AuthorityID: armA, ActivationID: armB, Limit: "1", After: armA}
+	r := ARMResult{Query: q, Status: "OK", Items: []ARMItem{}, PrincipalPage: &ARMPrincipalPage{
+		Principals: []ARMPrincipal{{PrincipalID: armB, Name: ""}}, NextAfter: armB,
+	}}
+	if !r.valid(q, id) {
+		t.Fatal("an older empty display label made this page unusable")
+	}
+	q.Operation, q.Limit, q.After = "arm_principal_create", "", ""
+	r.Query = q
+	r.PrincipalPage.NextAfter = ""
+	if q.Valid() || r.valid(q, id) {
+		t.Fatal("accepted new Principal with empty display label")
+	}
+}
