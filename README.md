@@ -1,6 +1,6 @@
 # Dot
 
-> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Candidate V0.2: dot init dot@host:yintaitech/customers.dot; dot add customer1; dot commit customer1 -m 'Initial customer data'. Or dot clone dot@host:yintaitech/customers.dot once, dot strand list, dot checkout customer2, dot update customer1, dot commit customer1. Zero Strand legal, same legal name unique per repo and equals directory, .dot local. No whole-Repo Update/batch writes. Not implemented/released yet. See [current candidate](docs/dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
+> **2026-12-16 · Repo-Local-01 V0.3 (implementation Draft).** Current candidate: dot init dot@host:yintaitech/customers.dot; dot add customer1; dot commit customer1 -m 'Initial customer data'. Or dot clone dot@host:yintaitech/customers.dot once, dot strand list, dot checkout customer2, dot update customer1, dot commit customer1. Zero Strand legal, same legal name unique per repo and equals directory, .dot local. No whole-Repo Update/batch writes. Implementation and regular regression are in progress; not released. See [current candidate](docs/dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. Implementation authorized; scale calibration, long acceptance and deployment remain paused.
 
 **Git for code. Dot for state.**
 

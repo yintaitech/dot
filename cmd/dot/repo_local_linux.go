@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -91,20 +92,38 @@ func localFormat(out io.Writer, command, format string, data any, e error, alrea
 			if _, w := fmt.Fprintln(out, data); w != nil {
 				return 7
 			}
-		} else if _, w := fmt.Fprintln(out, e.Error()); w != nil {
+		} else if _, w := fmt.Fprintln(out, status); w != nil {
 			return 7
 		}
 		return code
 	}
 	o := map[string]any{"schema": "dot-cli/1", "command": command, "status": status, "data": data}
-	if e != nil {
-		o["reason"] = e.Error()
-		if errors.Is(e, workspace.ErrGitImport) {
-			o["reason"], o["hint"] = workspace.ErrGitImport.Error(), gitImportHint
+	if r, ok := data.(workspace.CheckoutResult); ok {
+		delete(o, "data")
+		if e == nil {
+			o["scope"] = map[string]string{"repository_id": r.Repository, "strand_id": r.Strand}
+			o["local_state"] = "READY"
+			o["data"] = map[string]any{"workspace_uuid": r.Workspace, "revision_id": r.Revision, "sequence": strconv.FormatUint(r.Sequence, 10), "manifest_digest": r.Manifest, "authority_binding": r.Authority, "principal_id": r.Principal, "count": strconv.FormatUint(r.Count, 10)}
+			if r.GitRules {
+				o["warning"] = "GITIGNORE_NOT_APPLIED"
+			}
 		}
 	}
-	if r, ok := data.(workspace.CheckoutResult); ok && r.GitRules {
-		o["warning"] = "GITIGNORE_NOT_APPLIED"
+	if e != nil {
+		// Output stable reasons; do not expose paths or raw OS/SQL errors.
+		o["reason"] = status
+		switch {
+		case errors.Is(e, workspace.ErrGitImport):
+			o["reason"], o["hint"] = workspace.ErrGitImport.Error(), gitImportHint
+		case errors.Is(e, workspace.ErrNameConflict):
+			o["reason"] = workspace.ErrNameConflict.Error()
+		case errors.Is(e, workspace.ErrUnmanaged):
+			o["reason"] = workspace.ErrUnmanaged.Error()
+		case errors.Is(e, workspace.ErrAddIncomplete):
+			o["reason"] = workspace.ErrAddIncomplete.Error()
+		case errors.Is(e, workspace.ErrPublication):
+			o["reason"] = workspace.ErrPublication.Error()
+		}
 	}
 
 	if format == "jsonl" {

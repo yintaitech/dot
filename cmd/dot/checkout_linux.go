@@ -8,15 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
-	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
 	"github.com/yintaitech/dot/internal/workspace"
@@ -229,74 +226,4 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 		return 7
 	}
 	return code
-}
-
-func runCheckout(args []string) int {
-	o, err := parseCheckoutArgs(args)
-	command := o.Command
-	if command == "" {
-		command = "checkout"
-	}
-	fail := func(err error) int {
-		return writeWorkspaceResult(os.Stdout, command, o.Format, workspace.CheckoutResult{}, err)
-	}
-	if err != nil {
-		return fail(err)
-	}
-	if o.Command == "update" {
-		profile, found, e := hostconfig.LocalCollectionProfile(o.Selection.Root)
-		if e != nil {
-			return fail(e)
-		}
-		if found {
-			return runCollectionUpdate(o, profile)
-		}
-		if o.Refresh || o.Format == "summary" {
-			return fail(store.ErrInvalidInput)
-		}
-	}
-	if o.Command == "update" || o.Command == "checkout" && (o.Implicit || o.Selection.Repository == "" && o.Repository == "") {
-		selection, profile, found, err := hostconfig.LocateRegisteredWorkspace(o.Selection.Root, o.Implicit)
-		if err != nil {
-			return fail(err)
-		}
-		if o.Command == "update" && !found {
-			return fail(workspace.ErrUnsafe)
-		}
-		if found {
-			o.Selection.Root = selection.Root
-			if o.Repository == "" && o.Selection.Repository == "" {
-				o.Selection.Repository, o.Selection.Strand = selection.Repository, selection.Strand
-			}
-			if o.Remote == "" {
-				o.Remote = profile
-			}
-		}
-	}
-	if o.Selection.Repository == "" && o.Repository == "" {
-		return fail(store.ErrInvalidInput)
-	}
-	h, err := hostconfig.LoadCheckoutClient(o.Remote, o.Selection.Root)
-	if err != nil {
-		return fail(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
-	defer cancel()
-	if o.Repository != "" {
-		q := wire.ScopeRequest{AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, Repository: o.Repository, Strand: o.Strand}
-		s, err := sshtransport.ResolveScope(ctx, h.Profile, q, h.StageDir)
-		if err != nil {
-			return fail(store.ErrUnavailable)
-		}
-		o.Selection.Repository, o.Selection.Strand = s.RepositoryID, s.StrandID
-	}
-	var r workspace.CheckoutResult
-	if o.Command == "init" {
-		r, err = workspace.InitExisting(ctx, h, o.Selection)
-	} else if o.Command == "update" {
-		r, err = workspace.UpdateExisting(ctx, h, o.Selection)
-	} else {
-		r, err = workspace.CheckoutInitial(ctx, h, o.Selection)
-	}
-	return writeWorkspaceResult(os.Stdout, command, o.Format, r, err)
 }

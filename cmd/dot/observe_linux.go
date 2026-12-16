@@ -180,10 +180,24 @@ func runObserve(args []string) int {
 				return localFormat(os.Stdout, "status", o.Format, map[string]string{"instance_id": cfg.Instance, "local_state": "INIT_PUBLICATION_UNCERTAIN"}, x, false)
 			}
 			count := 0
+			members := []workspace.LocalOverviewMember{}
+			totalBytes := 0
 			enc := json.NewEncoder(os.Stdout)
 			e = workspace.LocalOverview(ctx, root, func(m workspace.LocalOverviewMember) error {
 				count++
 				if o.Format == "summary" {
+					return nil
+				}
+				if o.Format == "json" {
+					raw, e := json.Marshal(m)
+					if e != nil {
+						return e
+					}
+					totalBytes += len(raw) + 1
+					if totalBytes > maxLogJSON-512 {
+						return history.ErrLimit
+					}
+					members = append(members, m)
 					return nil
 				}
 				if o.Format == "human" {
@@ -197,6 +211,8 @@ func runObserve(args []string) int {
 			}
 			if o.Format == "human" {
 				_, e = fmt.Fprintf(os.Stdout, "READY (%d local entries)\n", count)
+			} else if o.Format == "json" {
+				e = enc.Encode(map[string]any{"schema": "dot-cli/1", "command": "status", "status": "OK", "local_state": "READY", "member_count": count, "data": members})
 			} else {
 				e = enc.Encode(map[string]any{"schema": "dot-cli/1", "type": "complete", "status": "OK", "local_state": "READY", "member_count": count})
 			}

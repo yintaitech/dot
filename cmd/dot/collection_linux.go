@@ -4,17 +4,14 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/yintaitech/dot/internal/history"
-	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
@@ -190,26 +187,4 @@ func writeCollectionResult(w io.Writer, command, format string, r workspace.Coll
 	}
 
 	return code
-}
-func runClone(args []string) int {
-	o, e := parseCloneArgs(args)
-	if e != nil {
-		return writeCollectionResult(os.Stdout, "clone", o.Format, workspace.CollectionResult{}, e)
-	}
-	h, e := hostconfig.LoadCheckoutClient(o.Profile, o.Root)
-	if e != nil {
-		return writeCollectionResult(os.Stdout, "clone", o.Format, workspace.CollectionResult{}, e)
-	}
-	// Each remote exchange retains its existing bounded deadline; the
-	// collection may contain many independent Strand exchanges.
-	r, e := workspace.SyncCollection(context.Background(), h, o.Root, o.Repository, o.Name, true)
-	return writeCollectionResult(os.Stdout, "clone", o.Format, r, e)
-}
-func runCollectionUpdate(o checkoutOptions, profile string) int {
-	h, e := hostconfig.LoadCheckoutClient(profile, o.Selection.Root)
-	if e != nil {
-		return writeCollectionResult(os.Stdout, "update", o.Format, workspace.CollectionResult{}, e)
-	}
-	r, e := workspace.SyncCollection(context.Background(), h, o.Selection.Root, "", "", false, o.Refresh)
-	return writeCollectionResult(os.Stdout, "update", o.Format, r, e)
 }

@@ -202,7 +202,7 @@ assert barrier["authority_outcome"] == "NOT_ACCEPTED" and barrier["reason"] == "
 assert barrier["terminal"]["input_digest"] is None
 assert int(rows(repo, strand)) == int(before) + 1
 # A valid missing pin leaves the selected workspace unchanged.
-missing = call(A_PROFILE, "checkout", "--revision", str(uuid.uuid4()), cwd=root, code=3)
+missing = call(None, "checkout", "--revision", str(uuid.uuid4()), cwd=root, code=3)
 assert missing["status"] == "DENIED_OR_UNAVAILABLE", missing
 assert (root / "permission.txt").read_bytes() == b"two\n"
 assert recover(A_PROFILE, "result", repo, strand, A, akey)["accepted"] == two["accepted"]

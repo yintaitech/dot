@@ -61,3 +61,28 @@ prior checkpoint's Foundation (49699970156) failed on legacy duplicate
 synthetic catalogue fixtures; name fixtures updated. Full Namespace PG/SSH
 validation pending new Foundation; no claim of pass. Legacy CLI fixtures
 remain a known migration task.
+
+
+## 10:25–10:37 implementation and regression updates
+- Owner confirmed `--admin` for repository bootstrap, distinct from
+  `--owner` in detached original request recovery (36a3398).
+- Foundation 49701732941: Go toolchain and Golden vectors, independent
+  Python oracle PASS; PostgreSQL failure was legacy unqualified test
+  locator, repaired. 49702004923: real PostgreSQL + TLS + SSH new
+  Namespace/Repo-Local fixture PASS including duplicate-name rejection
+  and same name in separate namespaces; failed on old global-registry
+  setup, not an overall pass.
+- 49702466276: real historical checkout, Init/Add Git import, status/diff,
+  freeze, detached result/recovery, guarded and ordinary commit, rule
+  transitions and historical detail PASS. Failure in scoped denial
+  classification from Catalog (fixed in 5eb62e6).
+- Independent scenario/permission, approval/lost-ack, optional Agent
+  isolation, and succession fixture paths migrated to Repo instances;
+  pending their full actual run. The old collection continuous Update
+  assertions are replaced by whole clone + independent named operations.
+- Added exact known-head check under higher R7 and concurrent/incorrect
+  publication confirmations; no capacity/longitudinal run. Standard
+  original GitHub CI only. Direct private source sync was not performed.
+- Removed inactive old production CLI invocation and hostconfig global
+  Registry entry points. Legacy isolated low-level recovery tests remain
+  historical regression, not a second client configuration or CLI route.
