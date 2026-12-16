@@ -89,7 +89,9 @@ c3_fixture() (
  # A local response sink failure is never success. Independently reconcile
  # the exact accepted change before revoking through a new operation.
  rc=0
- key_cli add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json >/dev/full || rc=$?
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh \
+   -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" "$image" -ec \
+   'exec /opt/dot/bin/dot admin principal key add --principal "$1" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json >/dev/full' sh "$principal" || rc=$?
  test "$rc" = 5
  expect_key 0 "$c3/reconcile" list --principal "$principal" --remote release-admin --format json
  jq -e --arg fp "$fault_fingerprint" 'any(.data[]; .fingerprint==$fp)' "$c3/reconcile"
@@ -102,6 +104,7 @@ c3_fixture() (
  expect_key 3 "$c3/bad-bootstrap-role" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
  armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
  armq 'REVOKE pg_write_all_data FROM dot_host_bootstrap_login' >/dev/null
+ echo "DOT_ARM_C3_AUTH_RECHECK bootstrap_role_closure=true lost_sink_reconciled=true"
  sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
  # Audit is durable and never logs private data, public blob, enrollment,
  # command arguments, or bootstrap DSN. A bad tail fails closed across restart.
