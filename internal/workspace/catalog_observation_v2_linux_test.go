@@ -252,8 +252,8 @@ func TestCatalogRecoveryCrossSelector(t *testing.T) {
 				source.Query.RepositoryID = ""
 				source.Query.Name = "fixture/customers"
 			} else {
-				wrongRepo, wrongName = "", "different"
-				rightRepo, rightName = "", "customers"
+				wrongRepo, wrongName = "", "fixture/different"
+				rightRepo, rightName = "", "fixture/customers"
 			}
 			o, e := beginV2Observation(ctx, v, scope)
 			if e != nil {
