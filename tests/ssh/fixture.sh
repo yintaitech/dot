@@ -135,6 +135,8 @@ if [ "$1" = run ]; then
   grep -Fx 'E5C_IDENTITY_FIXTURE complete M01=pass M02=pass M03=pass' /fixture/e5-identity.log
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_cli_contract.py | tee /fixture/e5-cli-contract.log
   grep -Fx 'E5C_CLI_CONTRACT complete' /fixture/e5-cli-contract.log
+  PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_file_path_metadata_boundaries.py | tee /fixture/e5-file-path-metadata.log
+  grep -Fx 'E5D_FILE_PATH_METADATA complete' /fixture/e5-file-path-metadata.log
 fi
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = run ]; then bash /src/tests/ssh/principal_fixture.sh; fi
@@ -220,6 +222,10 @@ python3 /src/tests/ssh/e4_history.py smoke | tee /fixture/e4-history-smoke.log
 grep -Fx 'E4_HISTORY_SMOKE complete revisions=20' /fixture/e4-history-smoke.log
 PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_history_10k.py | tee /fixture/e5-history-10k.log
 grep -Fx 'E5C_HISTORY_10K complete revisions=10000 exact_ranges=5000..4901,4900..4801 combined_equivalent=true' /fixture/e5-history-10k.log
+if [ "${DOT_E5_PHYSICAL_LIMITS:-0}" = 1 ]; then
+  bash /src/tests/ssh/e5_local_capacity.sh | tee /fixture/e5-local-capacity.log
+  grep -Fx 'E5D_L09_REPO_LOCAL_CHECKOUT complete exact=100000 excess=100001 assets=8334 ready_unchanged=true authority_unchanged=true' /fixture/e5-local-capacity.log
+fi
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an
