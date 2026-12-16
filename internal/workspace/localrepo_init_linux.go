@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/yintaitech/dot/internal/binding"
@@ -208,6 +209,37 @@ func (r *localRepo) cloneMembers(ctx context.Context, p sshtransport.Profile, st
 	return sessions, nil
 }
 
+// discardPrivateClone is only called for the exact directory this process
+// created, before any publication rename was attempted. Symlinks are not
+// followed, and an unexpected mount or replacement is left untouched.
+func discardPrivateClone(parent, private *Root) {
+	if private.Check() != nil || parent.Check() != nil || filepath.Dir(private.path) != parent.path || !strings.HasPrefix(filepath.Base(private.path), ".dot-init-") {
+		return
+	}
+	if e := filepath.WalkDir(private.path, func(p string, d os.DirEntry, e error) error {
+		if e != nil {
+			return e
+		}
+		if d.IsDir() {
+			id, e := ObserveRoot(p)
+			if e != nil || id.Device != private.id.Device || id.Mount != private.id.Mount {
+				return ErrUnsafe
+			}
+		}
+		return nil
+	}); e != nil {
+		return
+	}
+	if private.Check() != nil || parent.Check() != nil {
+		return
+	}
+	// RemoveAll never follows symlink entries. The private tree is owned by
+	// the trusted editor, and only the known unpublished path is removed.
+	if os.RemoveAll(private.path) == nil {
+		_ = syncDir(parent)
+	}
+}
+
 // InitializeLocal builds a private repository, never a collection of normal
 // checkout transactions. Publication is one no-replace rename.
 func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage, repo, label, target, kind, confirm string) (LocalInitResult, error) {
@@ -288,6 +320,12 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 		return z, e
 	}
 	defer private.Close()
+	publicationAttempted := false
+	defer func() {
+		if !publicationAttempted {
+			discardPrivateClone(parent, private)
+		}
+	}()
 	if kind == "clone" {
 		initialRoot = rootRecord(private.id)
 	}
@@ -322,6 +360,7 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 		if e = parent.Check(); e != nil {
 			return z, e
 		}
+		publicationAttempted = true
 		if e = unix.Renameat2(parent.fd, filepath.Base(tmp), parent.fd, filepath.Base(target), unix.RENAME_NOREPLACE); e != nil {
 			return z, e
 		}
@@ -341,6 +380,7 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 		if e != nil || len(latest.Strands) != 0 {
 			return z, ErrUnsafe
 		}
+		publicationAttempted = true
 		if e = unix.Renameat2(private.fd, ".dot", real.fd, ".dot", unix.RENAME_NOREPLACE); e != nil {
 			return z, e
 		}

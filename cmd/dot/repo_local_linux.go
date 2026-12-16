@@ -10,6 +10,7 @@ import (
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/store"
+	"github.com/yintaitech/dot/internal/wire"
 	"github.com/yintaitech/dot/internal/workspace"
 	"io"
 	"os"
@@ -123,6 +124,13 @@ func localFormat(out io.Writer, command, format string, data any, e error, alrea
 			o["reason"] = workspace.ErrAddIncomplete.Error()
 		case errors.Is(e, workspace.ErrPublication):
 			o["reason"] = workspace.ErrPublication.Error()
+		case errors.Is(e, wire.ErrCommitBindingMismatch):
+			o["reason"] = wire.ErrCommitBindingMismatch.Error()
+		case errors.Is(e, wire.ErrRemoteDenied):
+			o["reason"] = wire.ErrRemoteDenied.Error()
+		case errors.Is(e, wire.ErrRemoteIntegrity):
+			o["reason"] = wire.ErrRemoteIntegrity.Error()
+
 		}
 	}
 

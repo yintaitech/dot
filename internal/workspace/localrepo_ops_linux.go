@@ -250,7 +250,8 @@ func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutRes
 		q.AuthorityID, q.ActivationID = h.Profile.AuthorityID, h.Profile.ActivationID
 		receipt, e := sshtransport.RunAdd(ctx, h.Profile, q, h.StageDir)
 		if e != nil {
-			return z, false, store.ErrUnknown
+			// A diagnostic is not a persisted REJECTED receipt. Keep the exact original intent.
+			return z, false, errors.Join(store.ErrUnknown, e)
 		}
 		if !receipt.Valid(q) {
 			return z, false, store.ErrUnknown

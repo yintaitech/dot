@@ -174,12 +174,23 @@ func (a Authority) ServeAdd(ctx context.Context, in io.Reader, out io.Writer, id
 		return wire.ErrProtocol
 	}
 	repo, _ := history.ParseUUID(q.Repository)
+	g := &responseGuard{w: out}
+	admit := func(ctx context.Context) error { return a.admitRepository(ctx, repo) }
 	r, e := a.AddStrand(ctx, q)
 	if e != nil {
 		// An error is never a definitive creation rejection. On replay the
 		// caller retains its original intent.
-		return e
+		if errors.Is(e, ErrBindingMismatch) {
+			if er := admit(ctx); er != nil {
+				return g.diagnose(ctx, q.Operation, er, admit)
+			}
+			if er := wire.WriteDiagnostic(g, q.Operation, wire.ErrCommitBindingMismatch); er != nil {
+				return er
+			}
+			return e
+		}
+		return g.diagnose(ctx, q.Operation, e, admit)
 	}
-	sender := wire.NewProtectedSender(ctx, out, func(ctx context.Context) error { return a.admitRepository(ctx, repo) })
-	return wire.SendAddReceipt(sender.Send, q, r)
+	sender := wire.NewProtectedSender(ctx, g, admit)
+	return g.diagnose(ctx, q.Operation, wire.SendAddReceipt(sender.Send, q, r), admit)
 }

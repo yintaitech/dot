@@ -104,8 +104,8 @@ func ReadAddReceipt(r io.Reader, q AddRequest) (AddReceipt, error) {
 	if e != nil {
 		return out, e
 	}
-	if f.Type == Error && RequireEOF(r) == nil {
-		return out, ReadCatalogError(f, CatalogRequest{Operation: q.Operation})
+	if f.Type == Error {
+		return out, readDiagnostic(r, f, q.Operation)
 	}
 	if f.Type != End || canonicalDetail(f.Payload, &out) != nil || !out.Valid(q) || RequireEOF(r) != nil {
 		return AddReceipt{}, ErrProtocol

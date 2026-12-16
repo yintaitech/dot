@@ -103,6 +103,48 @@ printf 'retain\n' | cmp - "$empty/existing/profile.md"
 repo=$(psql -X -U postgres -Atc "SELECT r.repository_id FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) WHERE r.name='local-repo-fixture' AND n.name='fixture'")
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo'")" = 3
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND outcome='REJECTED'")" = 1
+# Lost structural-create receipt: exact request persisted server-side,
+# no client terminal. Restore the original endpoint and replay Add.
+(
+  install -m 0755 /fixture/faultproxy /opt/dot/bin/faultproxy
+  install -d -m 0700 -o "$uid" -g "$gid" /client-fs/fault-evidence
+  profile=/etc/dot/profiles/fixture.json
+  cp -p "$profile" /fixture/add-profile-original
+  cp -p /etc/dot/authorized_keys /fixture/add-keys-original
+  restore_add() { cp -p /fixture/add-profile-original "$profile";cp -p /fixture/add-keys-original /etc/dot/authorized_keys; }
+  trap restore_add EXIT
+  install -d -m 0700 -o "$uid" -g "$gid" "$root/lost-add"
+  printf 'existing data\n' > "$root/lost-add/facts.md";chown "$uid:$gid" "$root/lost-add/facts.md"
+  ssh-keygen -q -t ed25519 -N '' -f /fixture/add-fault-key
+  install -m 0600 -o "$uid" -g "$gid" /fixture/add-fault-key /client-fs/add-fault-key
+  printf 'restrict,command="/opt/dot/bin/faultproxy lost-add-end 00000000-0000-4000-8000-000000000003" %s\n' "$(cat /fixture/add-fault-key.pub)" >> /etc/dot/authorized_keys
+  sed -i 's@/client-fs/client"@/client-fs/add-fault-key"@' "$profile"
+  rc=0;(cd "$root";run add lost-add --format json)>/fixture/add-lost.json || rc=$?
+  test "$rc" = 5;grep -F '"status":"UNKNOWN"' /fixture/add-lost.json
+  test -s /client-fs/fault-evidence/lost-add-end
+  restore_add
+  python3 - "$root" <<'PY3'
+import json,sqlite3,sys
+r=json.load(open('/client-fs/fault-evidence/lost-add-end'))
+c=sqlite3.connect(f'file:{sys.argv[1]}/.dot/registry.sqlite?mode=ro',uri=True)
+row=c.execute("select request_id,body from add_intent").fetchone()
+assert row[0]==r['query']['request_id']
+assert json.loads(row[1])['request']['strand_id']==r['query']['strand_id']
+PY3
+  (cd "$root";run add lost-add --format json)>/fixture/add-replayed.json
+  grep -F '"status":"OK"' /fixture/add-replayed.json
+  printf 'existing data\n' | cmp - "$root/lost-add/facts.md"
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo' AND name='lost-add'")" = 1
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND name='lost-add'")" = 1
+  echo 'ADD_LOST_RECEIPT complete'
+)
+install -d -m 0700 -o "$uid" -g "$gid" "$root/concurrent-add"
+(cd "$root";run add concurrent-add --format json)>/fixture/add-a.json & a=$!
+(cd "$root";run add concurrent-add --format json)>/fixture/add-b.json & b=$!
+wait "$a";wait "$b"
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo' AND name='concurrent-add'")" = 1
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND name='concurrent-add'")" = 1
+echo 'ADD_CONCURRENT complete'
 python3 - "$root" "$second-moved" <<'PY'
 import sqlite3,sys
 from pathlib import Path

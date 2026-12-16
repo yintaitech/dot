@@ -14,14 +14,14 @@ var (
 
 func diagnosticOperation(op string) bool {
 	switch op {
-	case "result", "resolve", "snapshot", "init_snapshot", "incremental_snapshot", "snapshot_batch_v1":
+	case "result", "resolve", "snapshot", "init_snapshot", "incremental_snapshot", "snapshot_batch_v1", "strand_add_v1":
 		return true
 	}
 	return false
 }
 
 func WriteDiagnostic(w io.Writer, op string, code error) error {
-	if !diagnosticOperation(op) || (code != ErrRemoteDenied && code != ErrRemoteIntegrity) {
+	if !diagnosticOperation(op) || (code != ErrRemoteDenied && code != ErrRemoteIntegrity && !(op == "strand_add_v1" && code == ErrCommitBindingMismatch)) {
 		return ErrProtocol
 	}
 	p, err := json.Marshal(map[string]string{"operation": op, "status": code.Error()})
@@ -49,6 +49,10 @@ func readDiagnostic(r io.Reader, f Frame, expected string) error {
 		return ErrRemoteDenied
 	case ErrRemoteIntegrity.Error():
 		return ErrRemoteIntegrity
+	case ErrCommitBindingMismatch.Error():
+		if expected == "strand_add_v1" {
+			return ErrCommitBindingMismatch
+		}
 	}
 	return ErrProtocol
 }
