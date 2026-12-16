@@ -52,14 +52,14 @@ func RestoreLocal(ctx context.Context, path string, implicit bool, expected stri
 		if err = finishUpdateCleanup(ctx, d, s); err != nil {
 			return zero, err
 		}
-		return readyCheckoutResult(ctx, d, live)
+		return checkedRestoreResult(ctx, d, live)
 	}
 	if !s.Restoring {
 		if s.Phase != "READY" {
 			return zero, ErrUnsafe
 		}
 		// Preserve unfinished foreign Update and checkout staging.
-		for _, name := range []string{"update", "checkout", "restore"} {
+		for _, name := range []string{"update", "checkout"} {
 			x, e := optionalChild(d.root, name)
 			if e != nil {
 				return zero, e
@@ -69,8 +69,14 @@ func RestoreLocal(ctx context.Context, path string, implicit bool, expected stri
 				return zero, ErrUnsafe
 			}
 		}
-		if err = beginTransition(ctx, d, live, [16]byte{}, 0, [32]byte{}, nil, true); err != nil {
+		recovered, err := recoverStagedTransition(ctx, d, live, s, expected, true)
+		if err != nil {
 			return zero, err
+		}
+		if !recovered {
+			if err = beginTransition(ctx, d, live, [16]byte{}, 0, [32]byte{}, nil, true); err != nil {
+				return zero, err
+			}
 		}
 		s, err = loadSelectedState(d)
 		if err != nil {
@@ -82,5 +88,16 @@ func RestoreLocal(ctx context.Context, path string, implicit bool, expected stri
 			return zero, err
 		}
 	}
-	return readyCheckoutResult(ctx, d, live)
+	return checkedRestoreResult(ctx, d, live)
+}
+
+func checkedRestoreResult(ctx context.Context, d *RecordDir, live *Root) (CheckoutResult, error) {
+	out, e := readyCheckoutResult(ctx, d, live)
+	if e != nil {
+		return CheckoutResult{}, e
+	}
+	if out.Dirty == nil || *out.Dirty {
+		return CheckoutResult{}, ErrUnsafe
+	}
+	return out, nil
 }
