@@ -1,0 +1,240 @@
+"""E5.3C A06/I04: actual CLI, restricted SSH and independent read-only SQL.
+
+Run immediately after repo_local_fixture.sh in its disposable container.
+Its real Add receipt/loss runs are reused, not repeated. No production code,
+provider deployment, PostgreSQL restart case, or real customer data.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import struct
+import subprocess
+
+
+assert os.environ.get("DOT_E3_SSH_FIXTURE") == "1" and os.geteuid() == 0
+assert Path("/.dockerenv").is_file()
+FIXTURE = Path("/fixture")
+WORK = Path("/client-fs/work")
+ROOT = WORK / "e5c-cli"
+STRAND = "e5c-cli-history"
+DOT = "/opt/dot/bin/dot"
+ACTOR = pwd.getpwnam("dotfixture")
+PROFILE = Path("/etc/dot/profiles/fixture.json")
+TABLES = (
+    "asset_versions", "assets", "contents", "namespaces", "principals",
+    "repositories", "repository_grants", "request_results", "revisions",
+    "strand_creation_receipt", "strands",
+)
+
+
+def sql(query):
+    return subprocess.check_output(
+        ["psql", "-X", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", query],
+        text=True, timeout=30,
+    ).strip()
+
+
+def authority_rows():
+    # All current Dot tables, stable row sets rather than counts alone.
+    tables = sql("SELECT tablename FROM pg_tables WHERE schemaname='dot' ORDER BY tablename COLLATE \"C\"")
+    assert tuple(tables.splitlines()) == TABLES, tables
+    return {
+        table: sql(f"SELECT to_jsonb(t)::text FROM dot.{table} t ORDER BY to_jsonb(t)::text COLLATE \"C\"")
+        for table in TABLES
+    }
+
+
+def cli(*args, code=0, cwd=WORK, sink=subprocess.PIPE):
+    p = subprocess.run(
+        ["runuser", "-u", ACTOR.pw_name, "--", DOT, *args],
+        cwd=cwd, stdout=sink, stderr=subprocess.PIPE, timeout=60,
+    )
+    assert p.returncode == code, (args, p.returncode, p.stdout, p.stderr)
+    return p
+
+
+def machine(p, command, status):
+    assert not p.stderr, (command, p.stderr)
+    assert p.stdout.endswith(b"\n") and p.stdout.count(b"\n") == 1, p.stdout
+    d = json.loads(p.stdout)
+    assert (d["schema"], d["command"], d["status"]) == ("dot-cli/1", command, status), d
+    return d
+
+
+def add_evidence(name, status, reason=None, local=None):
+    d = json.loads((FIXTURE / f"{name}.json").read_text())
+    assert (d["schema"], d["command"], d["status"], d.get("reason"), d.get("local_state")) == (
+        "dot-cli/1", "add", status, reason, local,
+    ), d
+    assert d.get("authority_outcome") is None and d.get("accepted") is None, d
+    if local is None:
+        assert d.get("scope") is None and d.get("data") is None, d
+    return d
+
+
+created = add_evidence("local-add", "OK", local="READY")
+repo = created["scope"]["repository_id"]
+add_evidence("local-conflict", "CONFLICT", "NAME_CONFLICT")
+add_evidence("add-lost", "UNKNOWN", "UNKNOWN")
+replayed = add_evidence("add-replayed", "OK", local="READY")
+receipt = json.loads(Path("/client-fs/fault-evidence/lost-add-end").read_text())
+key = receipt["query"]
+assert key["repository_id"] == repo and receipt["outcome"] == "CREATED"
+assert replayed["scope"] == {"repository_id": repo, "strand_id": key["strand_id"]}
+assert replayed["data"]["revision_id"] == receipt["genesis_revision_id"]
+assert replayed["data"]["sequence"] == "0"
+assert sql(f"""SELECT outcome||'|'||proposed_strand_id||'|'||genesis_revision_id
+    FROM dot.strand_creation_receipt WHERE repository_id='{repo}' AND request_id='{key["request_id"]}'""") == (
+    f'CREATED|{key["strand_id"]}|{receipt["genesis_revision_id"]}'
+)
+print("E5C_CLI_ADD_TERMINALS created_ready=true rejected_conflict=true lost_unknown=true original_genesis_replayed=true")
+
+binary_version = cli("--version").stdout.decode().removesuffix("\n")
+assert binary_version.startswith("dot ") and len(binary_version) > 4
+clone = machine(cli("clone", "dotfixture@127.0.0.1:fixture/local-repo-fixture.dot", str(ROOT), "--format", "json"), "clone", "OK")
+assert clone["data"]["repository_id"] == repo and clone["data"]["local_state"] == "READY", clone
+managed = ROOT / STRAND
+managed.mkdir(mode=0o700)
+os.chown(managed, ACTOR.pw_uid, ACTOR.pw_gid)
+new = machine(cli("add", STRAND, "--format", "jsonl", cwd=ROOT), "add", "OK")
+assert new["type"] == "complete" and new["local_state"] == "READY", new
+sid = new["scope"]["strand_id"]
+assert new["scope"]["repository_id"] == repo and new["data"]["sequence"] == "0", new
+genesis = new["data"]["revision_id"]
+binding = new["data"]["authority_binding"]
+owner = new["data"]["principal_id"]
+already = machine(cli("add", STRAND, "--format", "jsonl", cwd=ROOT), "add", "ALREADY_MANAGED")
+assert already["type"] == "complete" and already["scope"] == new["scope"] and already["data"] == new["data"]
+
+# Authorized empty is correctly completed, not a denial or truncated result.
+empty = machine(cli("log", "--format", "json", cwd=managed), "log", "OK")
+assert (empty["item_count"], empty["data"], empty["revision_id"], empty["sequence"]) == ("0", [], genesis, "0")
+pre = authority_rows()
+bad_limit = machine(cli("log", "--limit", "0", "--format", "jsonl", cwd=managed, code=2), "log", "INVALID_INPUT")
+excess = machine(cli("log", "--limit", "100001", "--format", "jsonl", cwd=managed, code=8), "log", "LIMIT_EXCEEDED")
+assert all(d["type"] == "error" and d.get("data") is None for d in (bad_limit, excess))
+assert authority_rows() == pre
+
+# A real Commit can succeed on the authority even when the response sink
+# fails. Treat exit 7 as unusable output, not evidence of rejection. Recover
+# the original exact key (observed independently) and never retry Commit.
+content = managed / "facts.md"
+payload = b"immutable accepted E5C fixture bytes\n"
+content.write_bytes(payload)
+os.chown(content, ACTOR.pw_uid, ACTOR.pw_gid)
+with open("/dev/full", "wb", buffering=0) as full:
+    cli("commit", "-m", "one immutable receipt", "--format", "json", cwd=managed, code=7, sink=full)
+accepted_sql = sql(f"""SELECT x.request_id||'|'||r.revision_id||'|'||r.transaction_id||'|'||encode(x.input_digest,'hex')
+    FROM dot.request_results x JOIN dot.revisions r
+      ON r.repository_id=x.repository_id AND r.strand_id=x.strand_id AND r.seq=x.accepted_seq
+    WHERE x.repository_id='{repo}' AND x.strand_id='{sid}' AND x.owner_principal_id='{owner}' AND x.outcome=1""")
+request, revision, transaction, digest = accepted_sql.split("|")
+result_args = (
+    "result", "--remote", "fixture", "--authority", binding, "--repository", repo,
+    "--strand", sid, "--owner", owner, "--request", request, "--format", "json",
+)
+accepted = machine(cli(*result_args), "result", "ACCEPTED")
+assert accepted["authority_outcome"] == "ACCEPTED" and accepted["local_state"] is None
+assert accepted["request"] == {
+    "repository_id": repo, "strand_id": sid, "principal_id": owner, "request_id": request,
+}
+assert accepted["accepted"] == {
+    "transaction_id": transaction, "revision_id": revision, "base_revision_id": genesis,
+    "sequence": "1", "base_sequence": "0", "input_digest": digest,
+}
+before_read = authority_rows()
+raw_history = ("show", "--remote", "fixture", "--repository", repo, "--strand", sid,
+               "--revision", revision, "--path", "facts.md", "--output", "-")
+raw = cli(*raw_history)
+assert raw.stdout == payload and not raw.stderr
+lines = [json.loads(l) for l in cli("log", "--format", "jsonl", cwd=managed).stdout.splitlines()]
+assert [x["type"] for x in lines] == ["begin", "item", "complete"], lines
+assert lines[1]["data"]["revision_id"] == revision and lines[2]["item_count"] == "1", lines
+with open("/dev/full", "wb", buffering=0) as full:
+    cli("log", "--format", "jsonl", cwd=managed, code=7, sink=full)
+    cli(*raw_history, code=7, sink=full)
+assert machine(cli(*result_args), "result", "ACCEPTED") == accepted
+assert authority_rows() == before_read
+print("E5C_CLI_OUTPUT_CONTRACT empty_complete=true log_complete=true raw_exact=true sink_failure=true original_commit_recovered=true")
+
+# Unsupported governance through both ordinary and catalog command routers:
+# no publication, no scope metadata on invalid responses, no original DB
+# row change. Use an authenticated repo administrator's configured client;
+# existing PG runtime-role tests separately prove no SQL DML privilege.
+for operation in ("purge", "archive", "rename"):
+    direct = cli(operation, "facts.md", "--format", "json", cwd=managed, code=2)
+    assert direct.stdout == b"" and direct.stderr == b"UNSUPPORTED: operation not enabled\n", direct
+    structured = machine(
+        cli("strand", operation, "--remote", "fixture", "--repository", repo, "--strand", sid,
+            "--format", "jsonl", cwd=managed, code=2),
+        f"strand {operation}", "INVALID_INPUT",
+    )
+    assert structured["type"] == "error" and structured.get("scope") is None and structured.get("data") is None
+assert content.read_bytes() == payload
+assert cli(*raw_history).stdout == payload
+assert machine(cli(*result_args), "result", "ACCEPTED") == accepted
+assert authority_rows() == before_read
+print("E5C_CLI_GOVERNANCE unsupported_purge_archive_rename=true no_row_change=true old_bytes_receipt_retained=true")
+
+# Real restricted SSH session with a separately generated version/framing
+# oracle; no protected operation is admitted after an incompatible HELLO.
+profile = json.loads(PROFILE.read_text())
+known = FIXTURE / "e5c-cli-known"
+known.write_text("dot-e5-cli-fixture ssh-ed25519 " + profile["host_key"] + "\n")
+ssh = [
+    "/usr/bin/ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+    "-oHostKeyAlgorithms=ssh-ed25519", "-oHostKeyAlias=dot-e5-cli-fixture",
+    "-oUserKnownHostsFile=" + str(known), "-oGlobalKnownHostsFile=/dev/null",
+    "-oIdentitiesOnly=yes", "-oIdentityAgent=none", "-oControlMaster=no", "-oControlPath=none",
+    "-oConnectTimeout=10", "-i", "/fixture/client", "-p", profile["port"],
+    profile["user"] + "@" + profile["host"], "/opt/dot/bin/dot serve",
+]
+
+
+def frame(typ, raw):
+    return struct.pack(">IB", len(raw), typ) + raw
+
+
+def frames(raw):
+    while raw:
+        n, typ = struct.unpack(">IB", raw[:5])
+        assert 0 < n <= 65536 and len(raw) >= n + 5
+        yield typ, raw[5:n + 5]
+        raw = raw[n + 5:]
+
+
+query = {k: "" for k in ("strand_id", "name", "principal_id", "role")}
+query.update(operation="repository_admit_v1", repository_id=repo,
+             authority_id=profile["authority_id"], activation_id=profile["activation_id"])
+operation = frame(3, json.dumps(query).encode())
+valid = frame(1, b'{"protocol_min":1,"protocol_max":1}')
+p = subprocess.run(ssh, input=valid + operation, capture_output=True, timeout=30)
+assert p.returncode == 0 and not p.stderr, (p.returncode, p.stderr)
+response = list(frames(p.stdout))
+assert [kind for kind, _ in response] == [2, 3, 4, 3, 5], response
+ack, begin, data, close, end = (raw for _, raw in response)
+assert json.loads(ack) == {"protocol": 1, "principal_id": owner,
+                           "authority_id": profile["authority_id"], "activation_id": profile["activation_id"]}, ack
+spec = {"kind": "catalog_result", "length": str(len(data)), "sha256": hashlib.sha256(data).hexdigest()}
+assert json.loads(begin) == dict(spec, operation="stream_begin") and json.loads(close) == {"operation": "stream_end"}, (begin, close)
+assert json.loads(data)["query"] == query
+assert json.loads(end) == {
+    "query": query, "status": "OK", "item_count": "0", "length": spec["length"], "sha256": spec["sha256"],
+}, end
+for bad in (
+    frame(1, b'{"protocol_min":2,"protocol_max":2}') + operation,
+    frame(1, b'{"protocol_min":1,"protocol_max":2}') + operation,
+    frame(1, b'{"protocol_min":"1","protocol_max":1}') + operation,
+    struct.pack(">IB", 65537, 1),
+    struct.pack(">IB", 3, 255) + b"bad",
+    valid[:-1],
+):
+    p = subprocess.run(ssh, input=bad, capture_output=True, timeout=30)
+    assert p.returncode == 5 and p.stdout == b"" and p.stderr == b"INCOMPLETE\n", (
+        p.returncode, p.stdout, p.stderr,
+    )
+assert authority_rows() == before_read
+print("E5C_CLI_WIRE_COMPAT version_reported=true v1_admitted=true incompatible_or_invalid_hello=6 no_protected_output=true")
+print("E5C_CLI_CONTRACT complete")

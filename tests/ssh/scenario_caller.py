@@ -284,6 +284,54 @@ if LONGITUDINAL:
     sys.exit(0)
 
 
+# Reference application policy lives in the caller. These gates precede
+# even Freeze; only a permitted candidate can reach the shared CLI adapter.
+def app_policy(files):
+    return None if json.loads(files["state.json"])["step"] == 2 else "INVALID_TRANSITION"
+
+
+def memory_policy(files):
+    return None if json.loads(files["open-items.json"])["seller"] == "open" else "UNPROVEN_CLOSURE"
+
+
+def knowledge_policy(files):
+    return None if json.loads(files["dataset-001.json"])["item"] == 1 else "CATALOG_KEY_MISMATCH"
+
+
+def apply_policy(root, strand, policy, message, *, accept=approved):
+    candidate = tree(root)
+    rejected = policy(candidate)
+    if rejected is not None:
+        return rejected, None
+    return None, accept(root, strand, candidate, message)
+
+
+def scope_rows(strands):
+    ids = ",".join(f"'{strand}'" for strand in strands)
+    return {
+        table: sql(f"SELECT to_jsonb(t)::text FROM dot.{table} t "
+                   f"WHERE repository_id='{REPO}' AND strand_id IN ({ids}) "
+                   'ORDER BY to_jsonb(t)::text COLLATE "C"')
+        for table in ("strands", "revisions", "assets", "asset_versions", "contents", "request_results")
+    }
+
+
+def refuse_candidate(scenario, root, strand, policy, expected_reason, peers=()):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("caller rejection crossed the Dot acceptance boundary")
+
+    strands = (strand, *peers)
+    rows = scope_rows(strands)
+    before_heads = tuple(head(s) for s in strands)
+    candidate, before_serial = tree(root), serial
+    assert apply_policy(root, strand, policy, scenario, accept=forbidden) == (expected_reason, None)
+    assert serial == before_serial, "rejected candidate invoked Dot"
+    assert tree(root) == candidate, "rejection discarded local bytes"
+    assert tuple(head(s) for s in strands) == before_heads
+    assert scope_rows(strands) == rows, "rejection changed authoritative rows"
+    print(f"SCENARIO_{scenario}_CALLER_REJECT reason={expected_reason} cli_calls=0 rows_unchanged=true local_preserved=true", flush=True)
+
+
 # S1 subset: opaque shared domain identifier, independent Strands and
 # multi-asset acceptance. The caller explicitly chooses domain legitimacy.
 a, ar = new("scenario-app-a")
@@ -303,6 +351,15 @@ verify_pin(a, a1, "scenario-app-a-old", initial)
 verify_pin(a, a2, "scenario-app-a-new", a2map)
 verify_pin(b, b1, "scenario-app-b-old", initial)
 print("SCENARIO_S1_SUBSET complete", flush=True)
+put(ar, "state.json", b'{"id":"shared","step":99}')
+refuse_candidate("S1", ar, a, app_policy, "INVALID_TRANSITION", peers=(b,))
+# Deliberate scoped control: owner explicitly approves the identical bytes
+# in this disposable fixture without the application policy.
+opaque = tree(ar)
+opaque_pin = approved(ar, a, opaque, "explicit opaque-byte control")
+assert opaque_pin and head(a) == 3 and head(b) == 1
+verify_pin(a, opaque_pin, "scenario-app-a-opaque-control", opaque)
+print("SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true", flush=True)
 
 # S2 subset: correction retains open item identity, stale rejection,
 # deletion and historical bytes. Freeze shows unchanged asset identity.
@@ -328,6 +385,10 @@ verify_pin(m, m1, "scenario-memory-r1", m1map)
 verify_pin(m, m2, "scenario-memory-r2", m2map)
 verify_pin(m, m3, "scenario-memory-r3", m3map)
 print("SCENARIO_S2_SUBSET complete", flush=True)
+put(mr, "open-items.json", b'{"seller":"closed"}')
+refuse_candidate("S2", mr, m, memory_policy, "UNPROVEN_CLOSURE")
+put(mr, "open-items.json", m3map["open-items.json"])
+assert tree(mr) == m3map
 
 # S3 subset: exactly 200 deterministic text, JSON and binary assets;
 # independently compare full old/new pinned views and one-asset update.
@@ -352,6 +413,10 @@ assert tree(reader) == k2map
 verify_pin(k, k1, "scenario-knowledge-old", k1map)
 assert head(k) == 2 and k1 != k2
 print("SCENARIO_S3_SUBSET complete count=200", flush=True)
+put(kr, "dataset-001.json", b'{"item":999}')
+refuse_candidate("S3", kr, k, knowledge_policy, "CATALOG_KEY_MISMATCH")
+put(kr, "dataset-001.json", k2map["dataset-001.json"])
+assert tree(kr) == k2map
 
 # S4 short synthetic customer trajectory, not the required long variant.
 c, cr = new("scenario-customer")

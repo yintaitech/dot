@@ -130,6 +130,11 @@ fi
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
 if [ "$1" = run ]; then
   bash /src/tests/ssh/repo_local_fixture.sh
+  # E5.3C only uses existing isolated PG/SSH/Repository-local fixture.
+  PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_identity_caller.py | tee /fixture/e5-identity.log
+  grep -Fx 'E5C_IDENTITY_FIXTURE complete M01=pass M02=pass M03=pass' /fixture/e5-identity.log
+  PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_cli_contract.py | tee /fixture/e5-cli-contract.log
+  grep -Fx 'E5C_CLI_CONTRACT complete' /fixture/e5-cli-contract.log
 fi
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = run ]; then bash /src/tests/ssh/principal_fixture.sh; fi
@@ -185,6 +190,10 @@ python3 /src/tests/ssh/scenario_caller.py | tee /fixture/scenario-caller.log
 for marker in SCENARIO_S1_SUBSET SCENARIO_S2_SUBSET SCENARIO_S3_SUBSET SCENARIO_S4_SHORT_SUBSET; do
   grep -F "$marker complete" /fixture/scenario-caller.log
 done
+for marker in SCENARIO_S1_CALLER_REJECT SCENARIO_S2_CALLER_REJECT SCENARIO_S3_CALLER_REJECT; do
+  grep -E "^$marker reason=[A-Z_]+ cli_calls=0 rows_unchanged=true local_preserved=true$" /fixture/scenario-caller.log
+done
+grep -Fx 'SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true' /fixture/scenario-caller.log
 bash /src/tests/ssh/approval_fixture.sh
 bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
@@ -209,6 +218,8 @@ python3 /src/tests/ssh/e4_caller.py smoke | tee /fixture/e4-smoke.log
 grep -Fx 'E4_SMOKE complete samples=5' /fixture/e4-smoke.log
 python3 /src/tests/ssh/e4_history.py smoke | tee /fixture/e4-history-smoke.log
 grep -Fx 'E4_HISTORY_SMOKE complete revisions=20' /fixture/e4-history-smoke.log
+PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_history_10k.py | tee /fixture/e5-history-10k.log
+grep -Fx 'E5C_HISTORY_10K complete revisions=10000 exact_ranges=5000..4901,4900..4801 combined_equivalent=true' /fixture/e5-history-10k.log
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an
