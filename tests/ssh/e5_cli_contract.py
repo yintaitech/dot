@@ -159,6 +159,15 @@ with open("/dev/full", "wb", buffering=0) as full:
     cli(*raw_history, code=7, sink=full)
 assert machine(cli(*result_args), "result", "ACCEPTED") == accepted
 assert authority_rows() == before_read
+# These detached result writers have a different failure classification
+# from local publication. Verify their real sink errors on the same key.
+resolve_args = ("resolve", *result_args[1:])
+with open("/dev/full", "wb", buffering=0) as full:
+    cli(*result_args, code=5, sink=full)
+    cli(*resolve_args, code=5, sink=full)
+assert machine(cli(*result_args), "result", "ACCEPTED") == accepted
+assert authority_rows() == before_read
+print("E5C_CLI_DETACHED_SINK result_exit5=true resolve_exit5=true exact_original_receipt=true exact_rows=true")
 print("E5C_CLI_OUTPUT_CONTRACT empty_complete=true log_complete=true raw_exact=true sink_failure=true original_commit_recovered=true")
 
 # Unsupported governance through both ordinary and catalog command routers:

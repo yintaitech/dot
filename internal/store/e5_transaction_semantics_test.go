@@ -3,6 +3,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -146,6 +148,114 @@ SELECT outcome,reason,input_digest,accepted_seq
 		}
 	}
 	reader := Reader{Conn: c1}
+	// Exact SQL delta: every original serialized row survives byte-for-byte;
+	// only one head field and the explicitly described new rows may differ.
+	checkDelta := func(w track, before rows, accepted Outcome, request proposal, path string, body []byte, conflict *proposal) {
+		t.Helper()
+		after := state(w.scope)
+		if accepted.Accepted == nil || accepted.Transaction == nil {
+			t.Fatal("missing accepted pin/transaction")
+		}
+		seq := w.base.Sequence + 1
+		decode := func(b string, v any) {
+			t.Helper()
+			if e := json.Unmarshal([]byte(b), v); e != nil {
+				t.Fatal(e)
+			}
+		}
+		marshal := func(v any) []byte {
+			t.Helper()
+			b, e := json.Marshal(v)
+			if e != nil {
+				t.Fatal(e)
+			}
+			return b
+		}
+		type fields = map[string]any
+		var head, actualHead map[string]json.RawMessage
+		decode(before[0], &head)
+		decode(after[0], &actualHead)
+		if string(head["head_seq"]) != string(marshal(w.base.Sequence)) {
+			t.Fatal("oracle pre-state head differs from base")
+		}
+		head["head_seq"] = marshal(seq)
+		if !bytes.Equal(marshal(head), marshal(actualHead)) {
+			t.Fatal("unexpected Strand row delta")
+		}
+		expectedRow := func(col fields) fields {
+			col["repository_id"], col["strand_id"] = wireUUID(w.scope.Repository), wireUUID(w.scope.Strand)
+			return col
+		}
+		pin, e := reader.Snapshot(ctx, w.scope, *accepted.Accepted)
+		entry, ok := pin[path]
+		d := binding.Hash(body)
+		if e != nil || !ok || entry.Content != (history.Content{Digest: d, Length: uint64(len(body))}) {
+			t.Fatalf("accepted snapshot lacks exact intended new asset: %v", e)
+		}
+		toBytea := func(b []byte) string { return "\\x" + hex.EncodeToString(b) }
+		revision := history.Revision{ID: accepted.Accepted.ID, Sequence: seq, Count: 1, Transaction: &history.Transaction{ID: *accepted.Transaction, Owner: owner.Principal, Request: request.key, Base: w.base.Sequence, Input: request.digest, Metadata: metadata}}
+		changeDigest, e := history.Commitment(w.scope, revision, []history.Record{{Asset: entry.Asset, Version: entry.Version, Path: path, Operation: 1, Content: content(body)}})
+		if e != nil {
+			t.Fatal(e)
+		}
+		principal := wireUUID(owner.Principal)
+		additions := [6][]fields{
+			1: {expectedRow(fields{"seq": seq, "revision_id": wireUUID(revision.ID), "base_seq": w.base.Sequence, "transaction_id": wireUUID(*accepted.Transaction), "owner_principal_id": principal, "request_id": wireUUID(request.key), "metadata": toBytea(metadata), "change_count": 1, "change_digest": toBytea(changeDigest[:])})},
+			2: {expectedRow(fields{"asset_id": wireUUID(entry.Asset), "path": path, "created_seq": seq})},
+			3: {expectedRow(fields{"asset_id": wireUUID(entry.Asset), "seq": seq, "version_id": wireUUID(entry.Version), "kind": 1, "digest": toBytea(d[:])})},
+			4: {expectedRow(fields{"digest": toBytea(d[:]), "byte_length": len(body), "bytes": toBytea(body)})},
+			5: {expectedRow(fields{"owner_principal_id": principal, "request_id": wireUUID(request.key), "outcome": 1, "reason": "ACCEPTED", "input_digest": toBytea(request.digest[:]), "base_seq": w.base.Sequence, "accepted_seq": seq, "decided_by": principal})},
+		}
+		if conflict != nil {
+			additions[5] = append(additions[5], expectedRow(fields{"owner_principal_id": principal, "request_id": wireUUID(conflict.key), "outcome": 2, "reason": "CONFLICT", "input_digest": toBytea(conflict.digest[:]), "base_seq": nil, "accepted_seq": nil, "decided_by": principal}))
+		}
+		tables := [6]string{"strands", "revisions", "assets", "asset_versions", "contents", "request_results"}
+		for i := 1; i < len(tables); i++ {
+			var original, current []json.RawMessage
+			decode(before[i], &original)
+			decode(after[i], &current)
+			remaining := map[string]int{}
+			for _, r := range original {
+				remaining[string(r)]++
+			}
+			expected := map[string]int{}
+			for _, r := range additions[i] {
+				expected[string(marshal(r))]++
+			}
+			for _, r := range current {
+				if remaining[string(r)] > 0 {
+					remaining[string(r)]--
+					continue
+				}
+				var newRow map[string]json.RawMessage
+				decode(string(r), &newRow)
+				stamp := map[int]string{1: "accepted_at", 5: "decided_at"}[i]
+				if stamp != "" {
+					var ts string
+					if e := json.Unmarshal(newRow[stamp], &ts); e != nil || ts == "" {
+						t.Fatalf("%s missing %s", tables[i], stamp)
+					}
+					delete(newRow, stamp)
+				}
+				k := string(marshal(newRow))
+				if expected[k] == 0 {
+					t.Fatalf("%s unexpected new or modified row: %s", tables[i], r)
+				}
+				expected[k]--
+			}
+			for r, n := range remaining {
+				if n != 0 {
+					t.Fatalf("%s original row missing: %s", tables[i], r)
+				}
+			}
+			for r, n := range expected {
+				if n != 0 {
+					t.Fatalf("%s expected row missing: %s", tables[i], r)
+				}
+			}
+		}
+	}
+
 	checkBytes := func(s history.Scope, p Pin, path string, want []byte) {
 		t.Helper()
 		if _, got, e := reader.ReadPath(ctx, s, p, path); e != nil || !bytes.Equal(got, want) {
@@ -235,7 +345,7 @@ SELECT outcome,reason,input_digest,accepted_seq
 		old := left.base
 		body1, body2 := []byte("winner candidate A"), []byte("winner candidate B")
 		p1, p2 := add(left, base, "race-a.md", body1), add(left, base, "race-b.md", body2)
-		unrelated := [2]rows{state(right.scope), state(other.scope)}
+		before := all()
 		gate, e := observer.Begin(ctx)
 		if e != nil {
 			t.Fatal(e)
@@ -264,6 +374,7 @@ SELECT outcome,reason,input_digest,accepted_seq
 		checkReceipt(left.scope, wp, 1, "ACCEPTED", &two)
 		checkReceipt(left.scope, lp, 2, "CONFLICT", nil)
 		checkCounts(left.scope, counts{2, 3, 4, 4, 4, 3})
+		checkDelta(left, before[0], win.out, wp, path, body, &lp)
 		left.base = *win.out.Accepted
 		checkBytes(left.scope, left.base, path, body)
 		rechecked, e := reader.Snapshot(ctx, left.scope, old)
@@ -276,10 +387,10 @@ SELECT outcome,reason,input_digest,accepted_seq
 			}
 		}
 		checkBytes(left.scope, old, "z.bin", bin)
-		if state(right.scope) != unrelated[0] || state(other.scope) != unrelated[1] {
+		if state(right.scope) != before[1] || state(other.scope) != before[2] {
 			t.Fatal("competing writes affected an unrelated Strand")
 		}
-		t.Log("E5C_T06 same_base_distinct_assets=true observed_both_waiting=true one_accepted_one_conflict=true old_pin_intact=true")
+		t.Log("E5C_T06 same_base_distinct_assets=true observed_both_waiting=true one_accepted_one_conflict=true old_pin_intact=true exact_sql_delta=true")
 	}
 
 	{
@@ -294,7 +405,7 @@ SELECT outcome,reason,input_digest,accepted_seq
 		leftBody, rightBody := []byte("independent left"), []byte("independent right")
 		lp, rp := add(left, lbase, "independent.md", leftBody), add(right, rbase, "independent.md", rightBody)
 		oldLeft, oldRight := left.base, right.base
-		beforeLeft, beforeOther := state(left.scope), state(other.scope)
+		before := all()
 		gate, e := observer.Begin(ctx)
 		if e != nil {
 			t.Fatal(e)
@@ -331,10 +442,12 @@ SELECT outcome,reason,input_digest,accepted_seq
 		checkBytes(right.scope, *y.out.Accepted, "independent.md", rightBody)
 		checkBytes(left.scope, oldLeft, "z.bin", bin)
 		checkBytes(right.scope, oldRight, "a.json", []byte("{\"sibling\":true}\n"))
-		if state(left.scope) == beforeLeft || state(other.scope) != beforeOther {
+		checkDelta(left, before[0], x.out, lp, "independent.md", leftBody, nil)
+		checkDelta(right, before[1], y.out, rp, "independent.md", rightBody, nil)
+		if state(other.scope) != before[2] {
 			t.Fatal("unexpected Strand mutation after concurrent commits")
 		}
-		t.Log("E5C_T06 independent_same_repository_strands=true second_finished_while_first_locked=true exact_receipts_and_old_bytes=true")
+		t.Log("E5C_T06 independent_same_repository_strands=true second_finished_while_first_locked=true exact_receipts_and_old_bytes=true exact_sql_delta=true")
 	}
 	for _, s := range []history.Scope{left.scope, right.scope, other.scope} {
 		if e := reader.Verify(ctx, s); e != nil {
