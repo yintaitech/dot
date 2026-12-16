@@ -9,6 +9,9 @@ import (
 	"os"
 )
 
+// Set at build time by the release workflow; local engineering builds retain the existing default.
+var buildVersion = "0.0.0-e3"
+
 func measuredExit(code int) { hostconfig.CleanupClientScratch(); e4metrics.Finish(code); os.Exit(code) }
 
 func main() {
@@ -16,7 +19,7 @@ func main() {
 		measuredExit(runServe(os.Args[2:]))
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Println("dot 0.0.0-e3")
+		fmt.Println("dot " + buildVersion)
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--help" ||
