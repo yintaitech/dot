@@ -15,3 +15,5 @@ func Row(string, [][]byte)                            {}
 func TransportReader(r io.ReadCloser) io.ReadCloser   { return r }
 func TransportWriter(w io.WriteCloser) io.WriteCloser { return w }
 func Finish(int)                                      {}
+
+func FinishRole(string, int) {}

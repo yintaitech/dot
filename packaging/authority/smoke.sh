@@ -145,3 +145,8 @@ source packaging/authority/arm-c1-smoke.sh
 source packaging/authority/arm-c2-smoke.sh
 
 source packaging/authority/arm-c3-smoke.sh
+
+# Dedicated ARM-D acceptance only; never runs as a normal main/tag publication.
+if [[ ${DOT_ARM_D_ACCEPTANCE:-0} == 1 || ${GITHUB_HEAD_REF:-} == acceptance/arm-01d ]]; then
+  source packaging/authority/arm-d-smoke.sh
+fi

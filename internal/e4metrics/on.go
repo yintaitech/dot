@@ -25,8 +25,9 @@ var times = map[string]timing{}
 var counters = map[string]uint64{}
 
 type timing struct {
-	Calls       uint64 `json:"calls"`
-	Nanoseconds uint64 `json:"nanoseconds"`
+	Calls       uint64   `json:"calls"`
+	Nanoseconds uint64   `json:"nanoseconds"`
+	SamplesNS   []uint64 `json:"samples_ns,omitempty"`
 }
 type Span struct {
 	name   string
@@ -43,6 +44,9 @@ func (s Span) Done() {
 	v := times[s.name]
 	v.Calls++
 	v.Nanoseconds += uint64(elapsed)
+	if (s.name == "arm_management_guard_held" || s.name == "arm_helper_management_guard_held") && len(v.SamplesNS) < 4096 {
+		v.SamplesNS = append(v.SamplesNS, uint64(elapsed))
+	}
 	times[s.name] = v
 	mu.Unlock()
 }
@@ -81,14 +85,18 @@ func (w transportWriter) Write(p []byte) (int, error) {
 func TransportReader(r io.ReadCloser) io.ReadCloser   { return transportReader{r} }
 func TransportWriter(w io.WriteCloser) io.WriteCloser { return transportWriter{w} }
 func Finish(code int) {
+	label := "client"
+	if len(os.Args) > 1 && (os.Args[1] == "serve" || os.Args[1] == "serve-management") {
+		label = "authority"
+	}
+	FinishRole(label, code)
+}
+
+func FinishRole(label string, code int) {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	var usage syscall.Rusage
 	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &usage)
-	label := "client"
-	if len(os.Args) > 1 && os.Args[1] == "serve" {
-		label = "authority"
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	record := map[string]any{"schema": "dot-e4-metrics/2", "role": label, "exit": code, "pid": os.Getpid(), "wall_ns": time.Since(started).Nanoseconds(), "cpu_user_seconds": float64(usage.Utime.Sec) + float64(usage.Utime.Usec)/1e6, "cpu_system_seconds": float64(usage.Stime.Sec) + float64(usage.Stime.Usec)/1e6, "max_rss_native": usage.Maxrss, "rss_unit": "KiB on Linux; bytes on Darwin", "goos": runtime.GOOS, "allocated_bytes": m.TotalAlloc, "allocations": m.Mallocs, "gc_count": m.NumGC, "gc_pause_ns": m.PauseTotalNs, "spans": times, "counters": counters}

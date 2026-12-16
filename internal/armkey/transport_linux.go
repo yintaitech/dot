@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/hostconfig"
 	"golang.org/x/sys/unix"
 )
@@ -222,6 +223,7 @@ func Launch(ctx context.Context, i hostconfig.ARMKeyIntent) (string, []hostconfi
 	cmd.Stdin = child
 	cmd.Dir = "/var/empty"
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	e4metrics.Count("arm_sudo_helper_launches", 1)
 	if e = cmd.Start(); e != nil {
 		return "", nil, e
 	}
@@ -288,5 +290,6 @@ func PackageReady(ctx context.Context) bool {
 	cmd := exec.CommandContext(ctx, "/usr/bin/sudo", "-n", "-l", "--", hostconfig.ARMKeyHelperExecutable)
 	cmd.Dir = "/var/empty"
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	e4metrics.Count("arm_sudo_policy_checks", 1)
 	return cmd.Run() == nil
 }

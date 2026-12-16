@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/e4metrics"
+	"github.com/yintaitech/dot/internal/history"
 	"golang.org/x/sys/unix"
 )
 
@@ -76,6 +78,7 @@ func ARMKeyEnabled(a, b string) bool {
 	if unix.Fstat(int(f.Fd()), &st) != nil || st.Gid != 0 || st.Mode&07777 != 0755 || st.Size <= 0 || st.Size > 64<<20 {
 		return false
 	}
+	e4metrics.Count("arm_helper_digest_checks", 1)
 	h := sha256.New()
 	n, e := io.Copy(h, io.LimitReader(f, 64<<20+1))
 	return e == nil && n == st.Size && selectedKeyFileAt(dir, "dot-key-helper", st) && hex.EncodeToString(h.Sum(nil)) == digest
@@ -176,6 +179,7 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 		return denied, nil
 	}
 	defer management.Close()
+	defer e4metrics.Start("arm_helper_management_guard_held").Done()
 	ordinary, e := waitARMOrdinaryLock(guardCtx, dir)
 	if errors.Is(e, ErrManagementBusy) {
 		return "RETRYABLE", nil
@@ -228,6 +232,9 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 	next, keys, e := editAuthorizedKeys(original, i.Operation, i.Target, key, i.Fingerprint)
 	if errors.Is(e, ErrKeyConflict) {
 		return "CONFLICT", nil
+	}
+	if errors.Is(e, history.ErrLimit) {
+		return "LIMIT_EXCEEDED", nil
 	}
 	if e != nil {
 		return denied, nil

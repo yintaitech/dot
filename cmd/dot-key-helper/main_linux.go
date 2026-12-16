@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/yintaitech/dot/internal/armkey"
+	"github.com/yintaitech/dot/internal/e4metrics"
 )
 
-func main() { os.Exit(armkey.Serve()) }
+func main() { code := armkey.Serve(); e4metrics.FinishRole("key-helper", code); os.Exit(code) }

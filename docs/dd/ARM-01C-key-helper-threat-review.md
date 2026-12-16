@@ -198,7 +198,7 @@ ineligible helper but cannot claim C ready on file existence alone.
    `/etc/dot/authorized_keys` remains the sole write target; the helper
    never edits any management enrollment or lock inode. Before an add,
    reject fingerprint present in management file or bound to another
-   ordinary identity. Exact already-bound key does not change bytes.
+   ordinary identity. Exact already-bound key does not change bytes. The shared ordinary key editor checks the 100 active keys per Principal before admitting a new distinct key; it never truncates or auto-revokes historic over-cap bindings. A new distinct key is allowed only when the count is below 100; there is no new global or management-key limit.
    A revoke refuses a fingerprint bound to another ordinary identity;
    absent means desired absence only, not proof of a prior binding.
 4. Reuse the existing ordinary key parser, exact fingerprint logic,
