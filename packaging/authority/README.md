@@ -213,3 +213,37 @@ Historically empty display labels are returned unchanged on reads; creation
 continues to reject them. The maximum-page escaping and real performance
 evidence is tracked in [DD-02's ARM-D gate](../../docs/dd/DD-02-cli-and-ssh.md#arm-01c1-implementation-slice);
 small C1 regression pages are not scale or latency measurements.
+
+### Optional ARM-01C ordinary-key helper image
+
+The default Authority image does not contain sudo or a privileged Dot helper.
+C3 uses the separate, explicitly selected `Dockerfile.keys` variant. Build
+`./cmd/dot-key-helper` as a static Linux binary from the exact selected Dot
+source; place only the binary named `dot-key-helper` in that build context.
+Use the exact existing Authority image as `AUTHORITY_IMAGE`. The derivative
+adds Bookworm sudo with one pinned, no-argument, no-PTY/no-I/O-proxy rule.
+Do not layer other sudo grants, mount configuration over that policy, or run
+the Authority container privileged. The standard publisher does not publish
+this optional variant. No new listener or login account is added.
+
+With management stopped and all old SSH/dispatcher/sudo/helper/DB sessions
+drained, provision a persistent private root-owned `/var/log/dot` directory
+bind (0700), with an initially empty `arm-key-audit.jsonl` (root:root 0600).
+Keep the existing root-owned key files and both locks in `/etc/dot`.
+Independently configure the protected bootstrap and exact ARM DB witness,
+then opt in with `ordinary_key_management: true` and the SHA256 of the
+packaged helper in `/etc/dot/arm-01c.json`. The Principal flag is separate.
+The active capability allows a new attempt, not a promise of successful
+audit admission or a reservation. Check CLI/Authority compatibility first;
+do not publish or enable the variant by copying it into the standard image.
+
+If the log is full, damaged or contains an incomplete/uncertain pair, or
+if the empty `.arm-key-audit-inflight` custody fence remains, keep the
+service stopped and prove the old helper cannot publish. Preserve the
+exact log and fence together, reconcile the actual key file and current
+enrollment independently, and record the outcome. Install and sync the new
+empty log and directory before re-enable. Never silently clear a fence or
+truncate rejected evidence. The fence has no operation data and is removed
+only after a durable terminal; it avoids assuming an apparently complete
+append persisted after an fsync failure. Host-local emergency key revoke
+does not use the audit log or helper. See ARM-01C §5 for restore fencing.

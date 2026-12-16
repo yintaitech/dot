@@ -266,7 +266,13 @@ the key might have published, return UNKNOWN and stop further remote helper
 admission rather than reporting accepted or rolled back.
 
 A partial line, malformed/mismatched pair or full admission missing a
-terminal is an **unresolved tail**; never silently truncate, fill it with a
+terminal is an **unresolved tail**. A single empty root-only custody fence
+in the same persistent bind is durably selected before admitting key
+publication and cleared only after a durable, known terminal. It is
+necessary because an apparently complete append can be readable even when
+its final fsync failed. It stores no identifiers, receipts, or replay data
+and follows the same offline archive/reconcile/re-enable procedure as a tail.
+For either condition, never silently truncate, fill it with a
 guessed outcome, or accept new key operations. Root fences/drains the
 helper (§5.1), preserves and archives the exact previous file, independently
 reconciles the selected ordinary key file and current authorization, records

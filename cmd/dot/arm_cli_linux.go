@@ -31,6 +31,10 @@ func armRoute(args []string) int {
 		return 2
 	}
 	if len(args) >= 3 && args[0] == "admin" {
+		if len(args) >= 4 && args[1] == "principal" && args[2] == "key" &&
+			(args[3] == "add" || args[3] == "list" || args[3] == "revoke") && hasOption(args[4:], "--remote") {
+			return 4
+		}
 		if args[1] == "authority" {
 			return 3
 		}
@@ -87,17 +91,20 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 		}
 	}
 	allowed := map[string][]string{
-		"remote status":           {"--remote"},
-		"repository catalog":      {"--remote", "--repository", "--name"},
-		"admin namespace create":  {"--remote", "--name"},
-		"admin namespace list":    {"--remote"},
-		"admin repository create": {"--remote", "--name", "--admin"},
-		"admin repository list":   {"--remote", "--namespace"},
-		"admin principal create":  {"--remote", "--name"},
-		"admin principal list":    {"--remote", "--limit", "--after"},
-		"admin authority grant":   {"--principal", "--key-file"},
-		"admin authority list":    {},
-		"admin authority revoke":  {"--principal", "--fingerprint"},
+		"remote status":              {"--remote"},
+		"repository catalog":         {"--remote", "--repository", "--name"},
+		"admin namespace create":     {"--remote", "--name"},
+		"admin namespace list":       {"--remote"},
+		"admin repository create":    {"--remote", "--name", "--admin"},
+		"admin repository list":      {"--remote", "--namespace"},
+		"admin principal create":     {"--remote", "--name"},
+		"admin principal list":       {"--remote", "--limit", "--after"},
+		"admin principal key add":    {"--remote", "--principal", "--key-file"},
+		"admin principal key list":   {"--remote", "--principal"},
+		"admin principal key revoke": {"--remote", "--principal", "--fingerprint"},
+		"admin authority grant":      {"--principal", "--key-file"},
+		"admin authority list":       {},
+		"admin authority revoke":     {"--principal", "--fingerprint"},
 	}
 	if _, ok := allowed[o.command]; !ok || (form != "" && form != "human" && form != "json" && form != "jsonl") {
 		return o, store.ErrInvalidInput
@@ -126,6 +133,11 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 	case "repository catalog":
 		if (o.name == "") == (o.repository == "") || (o.name != "" && !wire.ValidRepositoryLocator(o.name)) ||
 			(o.repository != "" && !exactARMUUID(o.repository)) {
+			return o, store.ErrInvalidInput
+		}
+	case "admin principal key add", "admin principal key list", "admin principal key revoke":
+		if !exactARMUUID(o.principal) || o.command == "admin principal key add" && o.key == "" ||
+			o.command == "admin principal key revoke" && !hostconfig.ValidKeyFingerprint(o.fingerprint) {
 			return o, store.ErrInvalidInput
 		}
 	case "admin principal create":
@@ -312,6 +324,7 @@ func runARM(args []string, n int) int {
 		"admin namespace list": "arm_namespace_list", "admin namespace create": "arm_namespace_create",
 		"admin repository list": "arm_repository_list", "admin repository create": "arm_repository_create",
 		"admin principal list": "arm_principal_list", "admin principal create": "arm_principal_create",
+		"admin principal key add": "arm_key_add", "admin principal key list": "arm_key_list", "admin principal key revoke": "arm_key_revoke",
 	}[o.command]
 	management := p.User == "dot-admin"
 	if op != "arm_status" && !management {
@@ -319,7 +332,18 @@ func runARM(args []string, n int) int {
 		return finish(nil, nil)
 	}
 	q := wire.ARMRequest{Operation: op, AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, Name: o.name, Admin: o.admin, Limit: o.limit, After: o.after}
-	if q.Principal() {
+	if q.Key() {
+		q.TargetPrincipal, q.Fingerprint = o.principal, o.fingerprint
+		if op == "arm_key_add" {
+			k, x := hostconfig.ReadPrincipalPublicKey(o.key)
+			if x != nil {
+				e.Status, e.Reason = "INVALID_INPUT", nil
+				return finish(nil, nil)
+			}
+			q.PublicKey = k.PublicBlob()
+		}
+	}
+	if q.Principal() || q.Key() {
 		probe := wire.ARMRequest{Operation: "arm_status", AuthorityID: p.AuthorityID, ActivationID: p.ActivationID}
 		r, _, err := sshtransport.RunARM(ctx, p, probe, stage, true)
 		if err != nil {
@@ -330,8 +354,12 @@ func runARM(args []string, n int) int {
 			e.Status, e.Reason = r.Status, nil
 			return finish(nil, nil)
 		}
-		if r.Remote == nil || !slices.Contains(r.Remote.Capabilities, wire.ARMPrincipalCapability) {
-			e.Status, e.Reason = "UNSUPPORTED", "PRINCIPAL_MANAGEMENT_NOT_ADVERTISED"
+		capability, reason := wire.ARMPrincipalCapability, "PRINCIPAL_MANAGEMENT_NOT_ADVERTISED"
+		if q.Key() {
+			capability, reason = wire.ARMKeyCapability, "ORDINARY_KEY_MANAGEMENT_NOT_ADVERTISED"
+		}
+		if r.Remote == nil || !slices.Contains(r.Remote.Capabilities, capability) {
+			e.Status, e.Reason = "UNSUPPORTED", reason
 			return finish(nil, nil)
 		}
 	}
@@ -375,6 +403,10 @@ func runARM(args []string, n int) int {
 			meta = map[string]string{"next_after": page.NextAfter}
 		}
 		return finish(armItems(page.Principals), meta)
+	}
+	if r.Keys != nil {
+		e.Data = *r.Keys
+		return finish(armItems(*r.Keys), map[string]string{"principal_id": q.TargetPrincipal})
 	}
 	scope := map[string]string{}
 	if op == "arm_repository_list" && o.name != "" {
