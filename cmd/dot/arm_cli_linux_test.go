@@ -50,3 +50,11 @@ func TestARMNoDeliverySuccessOnBrokenOutput(t *testing.T) {
 		t.Fatal("failure reported as complete")
 	}
 }
+
+func TestARMReviewedFailureExitCodes(t *testing.T) {
+	for status, want := range map[string]int{"CONFLICT": 4, "UNKNOWN": 5, "INTEGRITY_ERROR": 6, "RETRYABLE": 8} {
+		if got := armStatusCode(status); got != want {
+			t.Fatalf("%s returned %d", status, got)
+		}
+	}
+}

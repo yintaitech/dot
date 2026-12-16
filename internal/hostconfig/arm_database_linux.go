@@ -90,12 +90,20 @@ func (b ARMBinding) Verify(ctx context.Context, conn *pgx.Conn, role string) err
 	var safeLogin bool
 	err := conn.QueryRow(ctx, `SELECT current_user, pg_catalog.current_database(),
 		c.system_identifier::text, d.oid::text,
-		NOT r.rolsuper AND NOT r.rolcreaterole AND NOT r.rolcreatedb AND NOT r.rolreplication AND NOT r.rolbypassrls
-		AND NOT pg_catalog.pg_has_role(session_user, d.datdba, 'MEMBER')
-		AND NOT pg_catalog.pg_has_role(session_user, CASE WHEN $1='dot_runtime' THEN 'dot_bootstrap' ELSE 'dot_runtime' END::name, 'MEMBER')
+		l.rolcanlogin AND NOT x.rolcanlogin AND NOT l.rolinherit AND NOT x.rolinherit
+		AND NOT (l.rolsuper OR l.rolcreaterole OR l.rolcreatedb OR l.rolreplication OR l.rolbypassrls)
+		AND NOT (x.rolsuper OR x.rolcreaterole OR x.rolcreatedb OR x.rolreplication OR x.rolbypassrls)
+		AND NOT pg_catalog.pg_has_role(l.oid, d.datdba, 'MEMBER')
+		AND (SELECT count(*) FROM pg_catalog.pg_auth_members m WHERE m.member=l.oid)=1
+		AND EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+			WHERE m.member=l.oid AND m.roleid=x.oid
+			AND NOT m.admin_option AND NOT m.inherit_option AND m.set_option)
+		AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member=x.oid)
 		FROM pg_catalog.pg_control_system() c
-		JOIN pg_catalog.pg_database d ON d.datname = pg_catalog.current_database()
-		JOIN pg_catalog.pg_roles r ON r.rolname=session_user`, role).Scan(&actualRole, &db, &system, &oid, &safeLogin)
+		JOIN pg_catalog.pg_database d ON d.datname=pg_catalog.current_database()
+		JOIN pg_catalog.pg_roles l ON l.rolname=session_user
+		JOIN pg_catalog.pg_roles x ON x.rolname=$1`, role).Scan(&actualRole, &db, &system, &oid, &safeLogin)
+
 	if err != nil || !safeLogin || actualRole != role || db != b.Database || system != b.SystemID || oid != strconv.FormatUint(uint64(b.OID), 10) {
 		return ErrConfig
 	}

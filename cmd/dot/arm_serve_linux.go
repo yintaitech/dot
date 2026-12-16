@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -61,7 +62,7 @@ func runServeManagement(args []string) int {
 		return 3
 	}
 	admit := func(ctx context.Context, f func() error) error {
-		return hostconfig.WithManagementEnrollment(c.Identity.PrincipalID, c.Fingerprint, c.Enrollment, func() error {
+		e := hostconfig.WithManagementEnrollment(ctx, c.Identity.PrincipalID, c.Fingerprint, c.Enrollment, func() error {
 			b, e := hostconfig.LoadARMBinding(c.Identity.AuthorityID, c.Identity.ActivationID)
 			if e != nil || b == nil || *b != c.Binding {
 				return hostconfig.ErrConfig
@@ -71,6 +72,10 @@ func runServeManagement(args []string) int {
 			}
 			return f()
 		})
+		if errors.Is(e, hostconfig.ErrManagementBusy) {
+			return store.ErrARMContention
+		}
+		return e
 	}
 	if e = store.ServeManagementSession(ctx, idle.Reader(e4metrics.TransportReader(in)), idle.Writer(e4metrics.TransportWriter(out)), c.Identity, conn, admit); e != nil {
 		return 5

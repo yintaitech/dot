@@ -334,3 +334,10 @@ The verified stream and SSH exit must both complete before the CLI exposes
 success. A complete empty authorized list is distinct from a missing scope, a
 denial, or an interrupted exchange. A failed output sink exits 5; a mutation
 with uncertain execution requires reconciliation, not automatic retry.
+
+A verified local guard refusal before mutation is `RETRYABLE` (exit 8), with
+`authority_outcome=NOT_ACCEPTED` only after reauthenticating the terminal
+diagnostic. A silently suppressed SQL insert with confirmed rollback is
+`INTEGRITY_ERROR` (exit 6) and also `NOT_ACCEPTED`. Neither status is produced
+after a potentially accepted mutation whose terminal result could not be
+verified.

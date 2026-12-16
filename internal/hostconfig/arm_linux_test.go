@@ -4,7 +4,12 @@ package hostconfig
 
 import (
 	"bytes"
+	"errors"
+	"golang.org/x/sys/unix"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestARMBindingStrictWitness(t *testing.T) {
@@ -23,4 +28,42 @@ func TestARMBindingStrictWitness(t *testing.T) {
 			t.Fatal("invalid witness accepted")
 		}
 	}
+}
+
+func TestARMGuardRealFileContention(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("trusted fixture requires root-owned file")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, managementLock), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	d, e := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer unix.Close(d)
+	lock, e := lockManagementAt(d, true, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer lock.Close()
+	start := time.Now()
+	if f, e := lockManagementAt(d, false, true); !errors.Is(e, ErrManagementBusy) {
+		if f != nil {
+			f.Close()
+		}
+		t.Fatalf("guard admitted during exclusive lock: %v", e)
+	}
+	if time.Since(start) < 150*time.Millisecond {
+		t.Fatal("guard did not wait within its bound")
+	}
+	if e = lock.Close(); e != nil {
+		t.Fatal(e)
+	}
+	f, e := lockManagementAt(d, false, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer f.Close()
 }

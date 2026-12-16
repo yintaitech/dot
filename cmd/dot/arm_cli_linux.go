@@ -303,7 +303,7 @@ func runARM(args []string, n int) int {
 		switch r.Status {
 		case "OK":
 			e.Outcome = "ACCEPTED"
-		case "CONFLICT", "DENIED_OR_UNAVAILABLE", "LIMIT_EXCEEDED", "RETRYABLE":
+		case "CONFLICT", "DENIED_OR_UNAVAILABLE", "LIMIT_EXCEEDED", "RETRYABLE", "INTEGRITY_ERROR":
 			e.Outcome = "NOT_ACCEPTED"
 		default:
 			e.Outcome = "UNKNOWN"

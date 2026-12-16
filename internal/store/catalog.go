@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
 )
 
@@ -41,13 +43,22 @@ func bootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner
 	if e != nil {
 		return history.UUID{}, e
 	}
-	if tag, err := tx.Exec(ctx, "INSERT INTO dot.repositories(repository_id,name,namespace_id) SELECT $1,$2,namespace_id FROM dot.namespaces WHERE name=$3", sqlID(id), name, namespace); err != nil {
+	var namespaceID pgtype.UUID
+	if e = tx.QueryRow(ctx, "SELECT namespace_id FROM dot.namespaces WHERE name=$1", namespace).Scan(&namespaceID); e != nil {
+		if errors.Is(e, pgx.ErrNoRows) {
+			return history.UUID{}, ErrUnavailable
+		}
+		return history.UUID{}, e
+	}
+	if tag, err := tx.Exec(ctx, "INSERT INTO dot.repositories(repository_id,name,namespace_id) VALUES($1,$2,$3)", sqlID(id), name, namespaceID); err != nil {
 		return history.UUID{}, err
 	} else if tag.RowsAffected() != 1 {
-		return history.UUID{}, ErrUnavailable
+		return history.UUID{}, bootstrapNoChange(ctx, tx)
 	}
-	if _, e = tx.Exec(ctx, "INSERT INTO dot.repository_grants(repository_id,principal_id,role) VALUES($1,$2,3)", sqlID(id), sqlID(owner)); e != nil {
+	if tag, e := tx.Exec(ctx, "INSERT INTO dot.repository_grants(repository_id,principal_id,role) VALUES($1,$2,3)", sqlID(id), sqlID(owner)); e != nil {
 		return history.UUID{}, e
+	} else if tag.RowsAffected() != 1 {
+		return history.UUID{}, bootstrapNoChange(ctx, tx)
 	}
 	if e = tx.Commit(ctx); e != nil {
 		return history.UUID{}, disclosureError(e)
@@ -125,13 +136,25 @@ func bootstrapNamespace(ctx context.Context, conn *pgx.Conn, name string, begin 
 		return history.UUID{}, e
 	}
 	defer tx.Rollback(ctx)
-	_, e = tx.Exec(ctx, "INSERT INTO dot.namespaces(namespace_id,name) VALUES($1,$2)", sqlID(id), name)
+	tag, e := tx.Exec(ctx, "INSERT INTO dot.namespaces(namespace_id,name) VALUES($1,$2)", sqlID(id), name)
 	if e != nil {
 		return history.UUID{}, e
+	}
+	if tag.RowsAffected() != 1 {
+		return history.UUID{}, bootstrapNoChange(ctx, tx)
 	}
 	if e = tx.Commit(ctx); e != nil {
 		return history.UUID{}, disclosureError(e)
 	}
 
 	return id, nil
+}
+
+// Distinguish a verified rollback of a silently suppressed write from an
+// indeterminate transaction. A UUID allocation is never proof of a mutation.
+func bootstrapNoChange(ctx context.Context, tx pgx.Tx) error {
+	if err := tx.Rollback(ctx); err != nil {
+		return ErrUnknown
+	}
+	return history.ErrIntegrity
 }

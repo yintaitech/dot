@@ -4,10 +4,12 @@ package hostconfig
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/yintaitech/dot/internal/history"
 	"golang.org/x/sys/unix"
@@ -88,6 +90,13 @@ func readManagementAt(dir int) ([]ManagementKey, error) {
 	return parseManagementKeys(raw)
 }
 func lockManagementAt(dir int, exclusive, required bool) (*os.File, error) {
+	return waitManagementAt(context.Background(), dir, exclusive, required)
+}
+
+func waitManagementAt(ctx context.Context, dir int, exclusive, required bool) (*os.File, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	fd, e := unix.Openat(dir, managementLock, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 	if e == unix.ENOENT && !required {
 		var st unix.Stat_t
@@ -109,27 +118,41 @@ func lockManagementAt(dir int, exclusive, required bool) (*os.File, error) {
 	if exclusive {
 		mode = unix.LOCK_EX
 	}
-	e = unix.Flock(fd, mode|unix.LOCK_NB)
-	if e != nil {
-		f.Close()
-		if e == unix.EWOULDBLOCK {
-			return nil, ErrManagementBusy
+	wait, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel()
+	for {
+		e = unix.Flock(fd, mode|unix.LOCK_NB)
+		if e == nil {
+			break
 		}
-		return nil, ErrConfig
+		if e != unix.EWOULDBLOCK && e != unix.EINTR {
+			f.Close()
+			return nil, ErrConfig
+		}
+		select {
+		case <-wait.Done():
+			f.Close()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, ErrManagementBusy
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
+
 	if unix.Fstatat(dir, managementLock, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || current.Dev != locked.Dev || current.Ino != locked.Ino {
 		f.Close()
 		return nil, ErrConfig
 	}
 	return f, nil
 }
-func WithManagementEnrollment(principal, fingerprint, enrollment string, f func() error) error {
+func WithManagementEnrollment(ctx context.Context, principal, fingerprint, enrollment string, f func() error) error {
 	dir, e := openRootDir("/etc/dot")
 	if e != nil {
 		return e
 	}
 	defer unix.Close(dir)
-	lock, e := lockManagementAt(dir, false, true)
+	lock, e := waitManagementAt(ctx, dir, false, true)
 	if e != nil {
 		return e
 	}
@@ -140,6 +163,9 @@ func WithManagementEnrollment(principal, fingerprint, enrollment string, f func(
 	}
 	for _, x := range entries {
 		if x.Principal == principal && x.Fingerprint == fingerprint && x.Enrollment == enrollment {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return f()
 		}
 	}

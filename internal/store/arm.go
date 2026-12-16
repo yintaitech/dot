@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,6 +16,10 @@ import (
 // ARMAdmission serializes a bounded local observation or mutation against
 // credential revocation. It must never wrap client input or output.
 type ARMAdmission func(context.Context, func() error) error
+
+// ErrARMContention can only be raised by admission before the operation
+// closure runs. No database result may masquerade as a guard refusal.
+var ErrARMContention = errors.New("management admission guard busy")
 
 func VerifyARMRole(ctx context.Context, c *pgx.Conn, role string, actor history.UUID) error {
 	var ok bool
@@ -138,6 +143,8 @@ func armCreate(ctx context.Context, c *pgx.Conn, q wire.ARMRequest) (wire.ARMIte
 func armKnownStatus(e error) string {
 	var pg *pgconn.PgError
 	switch {
+	case errors.Is(e, ErrARMContention):
+		return "RETRYABLE"
 	case errors.Is(e, ErrUnavailable):
 		return "DENIED_OR_UNAVAILABLE"
 	case errors.Is(e, history.ErrIntegrity):
@@ -199,7 +206,23 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 		}
 		result.Status, result.Items, result.Remote = status, []wire.ARMItem{}, nil
 	}
-	protect := wire.NewProtectedSender(ctx, w, func(ctx context.Context) error { return admit(ctx, func() error { return nil }) })
+	protect := wire.NewProtectedSender(ctx, w, func(ctx context.Context) error {
+		check := func() error { return admit(ctx, func() error { return nil }) }
+		err := check()
+		if result.Status != "RETRYABLE" || !errors.Is(err, ErrARMContention) {
+			return err
+		}
+		// The accepting closure never ran. Wait at most once within a
+		// separate short response budget to freshly authenticate this
+		// sanitized refusal. If revocation wins or the guard stays
+		// contended, no complete diagnostic is possible: fail UNKNOWN.
+		limit, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		for errors.Is(err, ErrARMContention) && limit.Err() == nil {
+			err = admit(limit, func() error { return nil })
+		}
+		return err
+	})
 	err := wire.SendARMResult(protect.Send, result, q, id)
 	// The sender checks this limit before admitting any response frames.
 	// Reads over the bounded result budget receive an explicit refusal, not

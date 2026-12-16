@@ -84,7 +84,12 @@ sidecar, shell, migration, helper, or runtime role grant is added.
 Provision off-line, with the Authority stopped. Create distinct, nonowner
 NOINHERIT PostgreSQL LOGINs for runtime, remote management and local bootstrap.
 Runtime can SET ROLE dot_runtime but not dot_bootstrap; each bootstrap login
-can SET ROLE dot_bootstrap but not dot_runtime. The database operator grants
+can SET ROLE dot_bootstrap but not dot_runtime. These roles must have exactly
+the single approved PostgreSQL 17 membership with `ADMIN FALSE`, `INHERIT FALSE`,
+and `SET TRUE`, and neither execution role may itself belong to any role.
+Both login and execution roles must be non-superuser, nonowner, NOINHERIT and
+lack CREATE ROLE, CREATE DATABASE, BYPASSRLS and replication attributes. The
+database operator grants
 only this extra built-in function privilege to the two execution roles:
 
 ```sql
@@ -146,7 +151,11 @@ authorizing a new invocation. Never replay a create automatically.
 Both local key writers take the management guard before any ordinary-key lock.
 Management admission checks the exact key and enrollment UUID under its local
 guard immediately before database work and each protected frame. No guard is
-held during a network client read/write. A bounded rejected revoke is not
+held during a network client read/write. Admission waits at most 200 ms for the
+local guard. After a pre-mutation admission refusal, a verified RETRYABLE
+response is possible only if the same credential can freshly authenticate within
+the diagnostic budget; that path never retries the mutation. Revoked or
+interrupted response delivery cannot certify a refusal. A bounded rejected revoke is not
 effective: retry after active work or fence the lane. Locally revoking the last
 manager needs no database and preserves ordinary access. OS root and an already
 compromised management UID are outside untrusted client isolation.

@@ -5,6 +5,7 @@ armclient() {
  docker run --rm --network "$network" --user 10001:10001 --entrypoint /opt/dot/bin/dot \
    -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs" "$image" "$@"
 }
+vectors="$root/arm-contract"; mkdir "$vectors"
 armq() { docker exec "$pg" psql -X -v ON_ERROR_STOP=1 -U postgres -Atc "$1"; }
 # Authenticate and validate the actual ordinary role and schema, pre-ARM.
 armclient remote status --remote release --format json | jq -e '.status=="OK" and .data.lane=="ordinary" and .data.database=="AVAILABLE"'
@@ -42,8 +43,8 @@ printf '{"version":"1","authority_id":"%s","activation_id":"%s","host":"pg","por
  "$authority_id" "$activation_id" "$system" "$oid" >"$root/binding"
 sudo install -o root -g root -m 0644 "$root/binding" "$root/authority/database-binding.json"
 docker rm -f "$authority" >/dev/null; start_authority
-armclient remote status --remote release-admin --format jsonl | jq -se 'length==3 and .[0].item_count=="1" and .[1].data.lane=="management" and .[1].data.capabilities==["namespace_management","repository_inventory"] and .[2].type=="complete"'
-armclient remote status --remote release --format json | jq -e --arg p "$principal" '.status=="OK" and .data.lane=="ordinary" and .data.principal_id==$p'
+armclient remote status --remote release-admin --format jsonl | tee "$vectors/status-management.jsonl" | jq -se 'length==3 and .[0].item_count=="1" and .[1].data.lane=="management" and .[1].data.capabilities==["namespace_management","repository_inventory"] and .[2].type=="complete"'
+armclient remote status --remote release --format json | tee "$vectors/status-ordinary.json" | jq -e --arg p "$principal" '.status=="OK" and .data.lane=="ordinary" and .data.principal_id==$p'
 docker exec --user 10001:10001 "$authority" sh -ec 'test ! -r /etc/dot/management.json'
 docker exec --user 10002:10002 "$authority" sh -ec 'test ! -r /etc/dot/authority.json; test ! -r /etc/dot/bootstrap.json; test ! -w /etc/dot/management_authorized_keys'
 # Root-local enrollment checks both key registries in either direction.
@@ -53,17 +54,17 @@ test "$rc" = 4; jq -e '.status=="CONFLICT"' "$root/collision"
 rc=0; dot_auth admin principal key add --principal "$principal" --key-file /etc/dot/manager.pub --format json >"$root/ordinary-collision" || rc=$?
 test "$rc" = 3
 armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK" and any(.data[]; .name=="fixture")'
-ns=$(armclient admin namespace create --remote release-admin --name smoke --format json | jq -er 'select(.authority_outcome=="ACCEPTED")|.data.namespace_id')
-armclient admin repository list --remote release-admin --namespace smoke --format json | jq -e '.status=="OK" and .data==[]'
+ns=$(armclient admin namespace create --remote release-admin --name smoke --format json | tee "$vectors/create-namespace.json" | jq -er 'select(.authority_outcome=="ACCEPTED")|.data.namespace_id')
+armclient admin repository list --remote release-admin --namespace smoke --format json | tee "$vectors/list-empty.json" | jq -e '.status=="OK" and .data==[]'
 rc=0; armclient admin repository list --remote release-admin --namespace nonexistent --format json >"$root/missing" || rc=$?
 test "$rc" = 3; jq -e '.data==null and .authority_outcome==null' "$root/missing"
-repo=$(armclient admin repository create --remote release-admin --name smoke/customers --admin "$principal" --format json | jq -er --arg ns "$ns" --arg p "$principal" 'select(.authority_outcome=="ACCEPTED" and .data.namespace_id==$ns and .data.admin==$p)|.data.repository_id')
+repo=$(armclient admin repository create --remote release-admin --name smoke/customers --admin "$principal" --format json | tee "$vectors/create-repository.json" | jq -er --arg ns "$ns" --arg p "$principal" 'select(.authority_outcome=="ACCEPTED" and .data.namespace_id==$ns and .data.admin==$p)|.data.repository_id')
 test "$(armq "SELECT count(*) FROM dot.repositories r JOIN dot.repository_grants g USING(repository_id) WHERE r.repository_id='$repo' AND g.principal_id='$principal' AND g.role=3")" = 1
-armclient admin repository list --remote release-admin --namespace smoke --format json | jq -e --arg r "$repo" '(.data|length)==1 and .data[0].repository_id==$r and .data[0].effective_role=="admin"'
+armclient admin repository list --remote release-admin --namespace smoke --format json | tee "$vectors/list-admin.json" | jq -e --arg r "$repo" '(.data|length)==1 and .data[0].repository_id==$r and .data[0].effective_role=="admin"'
 armclient repository catalog --remote release --repository "$repo" --format json | jq -e --arg r "$repo" '.data.repository.repository_id==$r and .data.strands==[]'
-armclient repository catalog --remote release --name smoke/customers --format jsonl | jq -se --arg r "$repo" 'length==2 and .[0].data.repository_id==$r and .[1].type=="complete"'
-rc=0; armclient admin repository create --remote release-admin --name smoke/customers --admin "$principal" --format json >"$root/duplicate" || rc=$?
-test "$rc" = 4; jq -e '.status=="CONFLICT" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$root/duplicate"
+armclient repository catalog --remote release --name smoke/customers --format jsonl | tee "$vectors/catalog-empty.jsonl" | jq -se --arg r "$repo" 'length==2 and .[0].data.repository_id==$r and .[1].type=="complete"'
+rc=0; armclient admin repository create --remote release-admin --name smoke/customers --admin "$principal" --format json >"$vectors/conflict.json" || rc=$?
+test "$rc" = 4; jq -e '.status=="CONFLICT" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$vectors/conflict.json"
 rc=0; armclient admin namespace create --remote release --name must-not-exist --format json >"$root/refused" || rc=$?
 test "$rc" = 2; test "$(armq "SELECT count(*) FROM dot.namespaces WHERE name='must-not-exist'")" = 0
 # A root-enrolled management credential grants only management operations.
@@ -81,10 +82,13 @@ done
 dot_auth admin authority grant --principal "$ungranted" --key-file /etc/dot/noaccess-admin.pub --format json | jq -e '.status=="OK"'
 dot_auth admin principal key add --principal "$ungranted" --key-file /etc/dot/noaccess.pub --format json | jq -e '.status=="OK"'
 armclient remote status --remote noaccess --format json | jq -e --arg p "$ungranted" '.status=="OK" and .data.principal_id==$p'
-armclient admin repository list --remote noaccess-admin --namespace smoke --format json | jq -e '.data[0].effective_role=="none"'
-rc=0; armclient repository catalog --remote noaccess --repository "$repo" --format json >"$root/noaccess-read" || rc=$?
-test "$rc" = 3; jq -e '.status=="DENIED_OR_UNAVAILABLE" and .data==null' "$root/noaccess-read"
+armclient admin repository list --remote noaccess-admin --namespace smoke --format json | tee "$vectors/list-none.json" | jq -e '.data[0].effective_role=="none"'
+rc=0; armclient repository catalog --remote noaccess --repository "$repo" --format json >"$vectors/denied.json" || rc=$?
+test "$rc" = 3; jq -e '.status=="DENIED_OR_UNAVAILABLE" and .data==null' "$vectors/denied.json"
 test "$(armq "SELECT count(*) FROM dot.repository_grants WHERE principal_id='$ungranted'")" = 0
+armq "INSERT INTO dot.repository_grants VALUES('$repo','$ungranted',2)"
+armclient admin repository list --remote noaccess-admin --namespace smoke --format json | tee "$vectors/list-operator.json" | jq -e '.data[0].effective_role=="operator"'
+
 # A matching trust root and endpoint do not substitute for the witnessed identity.
 jq --arg x "$((oid+1))" '.database_oid=$x' "$root/binding" >"$root/bad-binding"
 sudo install -o root -g root -m 0644 "$root/bad-binding" "$root/authority/database-binding.json"
@@ -104,6 +108,39 @@ rc=0; armclient remote status --remote release-admin --format json >"$root/wrong
 test "$rc" = 5; jq -e '.status=="UNKNOWN" and .data==null' "$root/wrong-role"
 armclient remote status --remote release --format json | jq -e '.status=="OK"'
 armq 'REVOKE dot_runtime FROM dot_management_login'
+denied_binding(){
+ local alias=$1 rc=0
+ armclient remote status --remote "$alias" --format json >"$root/role-negative" || rc=$?
+ test "$rc" = 5
+ jq -e '.status=="UNKNOWN" and .data==null' "$root/role-negative"
+}
+armq 'GRANT pg_write_all_data TO dot_management_login'
+denied_binding release-admin
+armq 'REVOKE pg_write_all_data FROM dot_management_login'
+armq 'ALTER ROLE dot_release_login INHERIT'
+denied_binding release
+armq 'ALTER ROLE dot_release_login NOINHERIT'
+armq 'ALTER ROLE dot_bootstrap CREATEDB'
+denied_binding release-admin
+rc=0; dot_auth admin namespace create --name unsafe-local-bootstrap >"$root/local-role-negative" || rc=$?
+test "$rc" = 3
+test "$(armq "SELECT count(*) FROM dot.namespaces WHERE name='unsafe-local-bootstrap'")" = 0
+armq 'ALTER ROLE dot_bootstrap NOCREATEDB'
+armq 'CREATE ROLE arm_indirect NOLOGIN NOINHERIT; GRANT pg_write_all_data TO arm_indirect; GRANT arm_indirect TO dot_runtime'
+denied_binding release
+armq 'REVOKE arm_indirect FROM dot_runtime; DROP ROLE arm_indirect'
+armq 'GRANT dot_bootstrap TO dot_management_login WITH INHERIT TRUE'
+denied_binding release-admin
+armq 'GRANT dot_bootstrap TO dot_management_login WITH INHERIT FALSE'
+armq 'GRANT dot_bootstrap TO dot_management_login WITH SET FALSE'
+denied_binding release-admin
+armq 'GRANT dot_bootstrap TO dot_management_login WITH SET TRUE'
+armq 'GRANT dot_bootstrap TO dot_management_login WITH ADMIN TRUE'
+denied_binding release-admin
+armq 'REVOKE ADMIN OPTION FOR dot_bootstrap FROM dot_management_login'
+armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
+armclient remote status --remote release --format json | jq -e '.status=="OK"'
+
 # A confirmed database failure after repository insertion but before its
 # grant commits must leave neither partial repository nor ACL rows.
 docker exec -i "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
@@ -116,11 +153,33 @@ END $$;
 CREATE TRIGGER arm_test_abort_grant BEFORE INSERT ON dot.repository_grants
 FOR EACH ROW EXECUTE FUNCTION public.arm_test_abort_grant();
 SQL
-rc=0; armclient admin repository create --remote release-admin --name smoke/blocked --admin "$principal" --format json >"$root/atomic" || rc=$?
-test "$rc" = 5; jq -e '.status=="UNKNOWN" and .authority_outcome=="UNKNOWN" and .data==null' "$root/atomic"
+rc=0; armclient admin repository create --remote release-admin --name smoke/blocked --admin "$principal" --format json >"$vectors/unknown.json" || rc=$?
+test "$rc" = 5; jq -e '.status=="UNKNOWN" and .authority_outcome=="UNKNOWN" and .data==null' "$vectors/unknown.json"
 test "$(armq "SELECT count(*) FROM dot.repositories WHERE name='blocked'")" = 0
 armq 'DROP TRIGGER arm_test_abort_grant ON dot.repository_grants; DROP FUNCTION public.arm_test_abort_grant()'
 test "$(armq "SELECT count(*) FROM dot.repository_grants g LEFT JOIN dot.repositories r USING(repository_id) WHERE r.repository_id IS NULL")" = 0
+
+# A BEFORE INSERT trigger can suppress a row with no SQL error. Prove that
+# suppression is integrity failure, not successful UUID allocation.
+docker exec -i "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+CREATE FUNCTION public.arm_test_suppress() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_TABLE_NAME = 'namespaces' OR TG_TABLE_NAME = 'repository_grants' THEN RETURN NULL; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER arm_test_no_namespace BEFORE INSERT ON dot.namespaces
+FOR EACH ROW EXECUTE FUNCTION public.arm_test_suppress();
+CREATE TRIGGER arm_test_no_grant BEFORE INSERT ON dot.repository_grants
+FOR EACH ROW EXECUTE FUNCTION public.arm_test_suppress();
+SQL
+rc=0; armclient admin namespace create --remote release-admin --name silent-ns --format json >"$vectors/integrity.json" || rc=$?
+test "$rc" = 6; jq -e '.status=="INTEGRITY_ERROR" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$vectors/integrity.json"
+rc=0; armclient admin repository create --remote release-admin --name smoke/silent-repo --admin "$principal" --format json >"$root/silent-repo" || rc=$?
+test "$rc" = 6; jq -e '.status=="INTEGRITY_ERROR" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$root/silent-repo"
+test "$(armq "SELECT count(*) FROM dot.namespaces WHERE name='silent-ns'")" = 0
+test "$(armq "SELECT count(*) FROM dot.repositories WHERE name='silent-repo'")" = 0
+armq 'DROP TRIGGER arm_test_no_namespace ON dot.namespaces; DROP TRIGGER arm_test_no_grant ON dot.repository_grants; DROP FUNCTION public.arm_test_suppress()'
+python3 packaging/authority/arm-contract.py "$vectors"
 
 # Hold a real authenticated SSH session across local revocation and same-key
 # re-enrollment. Its old enrollment cannot authorize a later mutation.
@@ -137,4 +196,4 @@ armclient repository catalog --remote release --repository "$repo" --format json
 reenrolled=$(dot_auth admin authority grant --principal "$principal" --key-file /etc/dot/manager.pub --format json | jq -er '.data[0].enrollment_id')
 test "$first" != "$reenrolled"
 armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
-echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true retired_live_session_refused=true exact_rows=true atomic_rollback=true output_failure_unconfirmed=true wrong_role_refused=true ungranted_catalog_refused=true catalog=true'
+echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true retired_live_session_refused=true exact_rows=true atomic_rollback=true output_failure_unconfirmed=true role_closure_refused=true suppressed_writes_rejected=true ungranted_catalog_refused=true contract_vectors=true catalog=true'
