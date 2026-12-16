@@ -2,7 +2,8 @@
 # Ordinary restart of the SAME disposable PG17 cluster and Authority.
 # Seed and verify run on separate SSH sessions; CI restarts this exact container
 # between phases. No database restore, new lineage or external endpoint.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "E5B_FAILED phase=${1:-unknown} line=$LINENO" >&2' ERR
 test "${DOT_E3_SSH_FIXTURE:-}" = 1
 test "${DOT_E5_PG_RESTART_FIXTURE:-}" = 1
 test "$(id -u)" = 0

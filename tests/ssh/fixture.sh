@@ -67,7 +67,7 @@ chmod 0640 /etc/dot/authority.json
   # postmaster and all backends start with the configured TLS context.
   exit 0
   ;;
-tls-probe|run|e4|scale|repo-local|repo-local-calibration|e5-recovery)
+tls-probe|run|e4|scale|repo-local|repo-local-calibration|e5-recovery|e5-restart-seed|e5-restart-verify)
   ;;
 *)
   exit 2
