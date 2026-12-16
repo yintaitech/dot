@@ -39,7 +39,7 @@ q postgres <<SQL
 SET ROLE dot_bootstrap;
 INSERT INTO dot.principals VALUES ('$revoked','e5-revocable-synthetic');
 INSERT INTO dot.repositories(repository_id,name,namespace_id) VALUES ('00000000-0000-4000-8000-0000000000e8','e5-withheld','00000000-0000-4000-8000-0000000000f1');
-INSERT INTO dot.repository_grants VALUES ('00000000-0000-4000-8000-0000000000e8','$owner',3);
+INSERT INTO dot.repository_grants VALUES ('00000000-0000-4000-8000-0000000000e8','$owner',3), ('00000000-0000-4000-8000-0000000000e8','$revoked',2);
 RESET ROLE;
 SQL
 run admin grant --remote fixture --repository "$repo" --principal "$revoked" --role operator --format json > "$out/grant.json"
@@ -103,6 +103,11 @@ PY
  chmod 0600 /etc/dot/offline-verify.json
 }
 verify() { /opt/dot/bin/dot verify --authority --format json > "$out/$1.verify";grep -F '"integrity":"VERIFIED"' "$out/$1.verify";grep -F '"continuity_verified":false' "$out/$1.verify"; }
+# Disable admission without fencing: offline verifier must still refuse.
+config postgres "$old_authority" "$old_activation" "$old_hash"
+rc=0;/opt/dot/bin/dot verify --authority --format json > "$out/unfenced.verify" || rc=$?
+test "$rc" = 3;grep -F '"status":"MAINTENANCE_REQUIRED"' "$out/unfenced.verify"
+echo 'E5_UNFENCED_RESTORE denied'
 fence postgres "$old_pid"
 config postgres "$old_authority" "$old_activation" "$old_hash";verify source
 capture postgres > "$out/final.rows";pg_dump -U postgres -d postgres --format=custom --file="$out/final.dump"
@@ -123,7 +128,20 @@ test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.repository_grants WHERE repo
 # The read-only verifier grant was created after stale backup; re-establish
 # just this maintenance grant before verification (not business access).
 q dot_e5_stale -c 'GRANT USAGE ON SCHEMA dot TO dot_fixture_verify; GRANT SELECT ON ALL TABLES IN SCHEMA dot TO dot_fixture_verify;'
-config dot_e5_stale "$old_authority" "$old_activation" "$old_hash";verify stale
+config dot_e5_stale "$old_authority" "$old_activation" "$old_hash"
+# Corruption injected only into the disposable stale restore, never into
+# the source or a complete recovery candidate. Valid shape, changed bytes.
+test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'early accepted\\n','UTF8')")" = 1
+q dot_e5_stale -c "UPDATE dot.contents SET bytes=convert_to(E'Early accepted\\n','UTF8') WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'early accepted\\n','UTF8')"
+rc=0;/opt/dot/bin/dot verify --authority --format json > "$out/corrupt.verify" || rc=$?
+test "$rc" = 6;grep -F '"status":"INTEGRITY_ERROR"' "$out/corrupt.verify"
+test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.contents WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'Early accepted\\n','UTF8')")" = 1
+# Recreate this one deliberately modified fixture byte string from the
+# independent known early input, and verify exact full rows again.
+q dot_e5_stale -c "UPDATE dot.contents SET bytes=convert_to(E'early accepted\\n','UTF8') WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'Early accepted\\n','UTF8')"
+capture dot_e5_stale > "$out/stale-repaired.rows";cmp "$out/early.rows" "$out/stale-repaired.rows"
+echo 'E5_CORRUPT_RESTORE rejected_without_repair'
+verify stale
 config dot_e5_complete "$old_authority" "$old_activation" "$old_hash";verify complete
 printf 'E5_COMPLETE_RESTORE exact_tables=all accepted_X=present barrier_Y=present revoked_grant=absent\n'
 printf 'E5_STALE_RESTORE internally_valid=true continuity=false accepted_X=missing barrier_Y=missing stale_grant=present\n'

@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +15,8 @@ concurrency:
 
 jobs:
   foundation:
-    # Disposable GitHub-hosted Linux VM; no dependency on private runners.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Disposable GitHub-hosted Linux VM; ordinary fork PRs also use a
+    # read-only token and synthetic data, subject to GitHub approval policy.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
