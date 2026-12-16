@@ -308,6 +308,9 @@ func LocateLocalWorkspace(ctx context.Context, path string, implicit bool) (Chec
 	}
 	return CheckoutSelection{Root: filepath.Join(root, w.Name), Repository: r.config.Repository, Strand: w.Strand}, r.config, root, nil
 }
+func (r *localRepo) matchesLocalState(s stateRecord, w registrydb.WorkspaceRow, live *Root) bool {
+	return s.Version == 2 && s.Workspace == w.ID && s.Strand == w.Strand && s.Repository == r.config.Repository && s.Profile == r.config.Profile && s.Principal == r.config.Principal && s.Authority == r.config.Authority && s.matchesLive(live)
+}
 func (r *localRepo) openRecord(w registrydb.WorkspaceRow, live *Root, exclusive bool) (*RecordDir, stateRecord, error) {
 	var s stateRecord
 	var anchor diskRoot
@@ -329,7 +332,7 @@ func (r *localRepo) openRecord(w registrydb.WorkspaceRow, live *Root, exclusive 
 		return fail(e)
 	}
 	s, e = decodeState(raw)
-	if e != nil || s.Version != 2 || s.Workspace != w.ID || s.Strand != w.Strand || s.Repository != r.config.Repository || s.Profile != r.config.Profile || s.Principal != r.config.Principal || s.Authority != r.config.Authority || !s.matchesLive(live) {
+	if e != nil || !r.matchesLocalState(s, w, live) {
 		return fail(ErrUnsafe)
 	}
 	if exclusive {

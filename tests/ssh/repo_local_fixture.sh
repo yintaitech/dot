@@ -54,6 +54,21 @@ edit add customer1 --format json | grep -F ALREADY_MANAGED
 printf 'first customer\n' | cmp - "$root/customer1/profile.md"
 edit commit customer1 -m 'Initial data' --format json | tee /fixture/local-commit.json
 grep -F 'ACCEPTED' /fixture/local-commit.json
+# Two fully independent first-clone attempts target the same pathname.
+# A definite no-replace loser must not leave a full private Repo behind.
+race=/client-fs/work/clone-race
+find /client-fs/work -maxdepth 1 -type d -name '.dot-init-*' -printf '%f\n' | sort > /fixture/clone-race-before
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$race" --format json > /fixture/clone-race-a.json)& a=$!
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$race" --format json > /fixture/clone-race-b.json)& b=$!
+ra=0;wait "$a" || ra=$?
+rb=0;wait "$b" || rb=$?
+test "$(( (ra==0) + (rb==0) ))" = 1
+find /client-fs/work -maxdepth 1 -type d -name '.dot-init-*' -printf '%f\n' | sort > /fixture/clone-race-after
+cmp /fixture/clone-race-before /fixture/clone-race-after
+cmp "$root/customer1/profile.md" "$race/customer1/profile.md"
+(cd "$race";run status customer1 --format json)
+echo 'CLONE_NO_REPLACE_LOSER_CLEANUP complete'
+
 edit status customer1 --format json
 edit freeze customer1 --format json
 edit log customer1 --format json

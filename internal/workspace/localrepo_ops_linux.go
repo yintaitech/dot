@@ -125,6 +125,72 @@ func readLocalState(d *RecordDir) (stateRecord, []byte, error) {
 	return s, raw, e
 }
 
+// reserveLocalAdd scans only for a new claim and never under the Repo's
+// structural lock. Re-read the row after taking the short lock, and verify
+// the exact open directory identity before persisting the intent.
+func (r *localRepo) reserveLocalAdd(ctx context.Context, h CheckoutHost, name string, live *Root, scan func() error) (registrydb.WorkspaceRow, error) {
+	scanned := false
+	for {
+		w, e := r.db.Workspace(ctx, name)
+		if errors.Is(e, sql.ErrNoRows) && !scanned {
+			if e = checkLocalProfile(r.config, h); e != nil {
+				return registrydb.WorkspaceRow{}, e
+			}
+			if e = scan(); e != nil {
+				return registrydb.WorkspaceRow{}, e
+			}
+			scanned = true
+		} else if e != nil && !errors.Is(e, sql.ErrNoRows) {
+			return registrydb.WorkspaceRow{}, e
+		}
+		unlock, e := r.lock(ctx, "structure", true)
+		if e != nil {
+			return registrydb.WorkspaceRow{}, e
+		}
+		if e = live.Check(); e != nil {
+			unlock()
+			return registrydb.WorkspaceRow{}, e
+		}
+		w, e = r.db.Workspace(ctx, name)
+		if errors.Is(e, sql.ErrNoRows) {
+			if !scanned {
+				unlock()
+				continue
+			}
+			uid, e := history.AllocateUUID()
+			if e != nil {
+				unlock()
+				return registrydb.WorkspaceRow{}, e
+			}
+			sid, e := history.AllocateUUID()
+			if e != nil {
+				unlock()
+				return registrydb.WorkspaceRow{}, e
+			}
+			rid, e := history.AllocateUUID()
+			if e != nil {
+				unlock()
+				return registrydb.WorkspaceRow{}, e
+			}
+			anchor, _ := json.Marshal(rootRecord(live.id))
+			w = registrydb.WorkspaceRow{ID: uuidText(uid), Name: name, Strand: uuidText(sid), Phase: "ADD_INTENT", Root: anchor}
+			intent := localAddIntent{Request: wire.AddRequest{Operation: "strand_add_v1", AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, Original: r.config.Authority, Repository: r.config.Repository, Strand: w.Strand, Owner: r.config.Principal, Request: uuidText(rid), Name: name}}
+			b, _ := json.Marshal(intent)
+			e = r.db.Write(ctx, func(tx *sql.Tx) error {
+				if e := registrydb.ReserveLocal(ctx, tx, w); e != nil {
+					return e
+				}
+				_, e := tx.ExecContext(ctx, "INSERT INTO add_intent VALUES(?,?,?)", w.ID, intent.Request.Request, b)
+				return e
+			})
+			unlock()
+			return w, e
+		}
+		unlock()
+		return w, e
+	}
+}
+
 func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutResult, already bool, err error) {
 	stage := "open"
 	defer func() {
@@ -148,50 +214,11 @@ func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutRes
 	}
 	defer live.Close()
 	stage = "reserve"
-	unlock, e := r.lock(ctx, "structure", true)
-	if e != nil {
-		return z, false, e
-	}
-	w, e := r.db.Workspace(ctx, name)
-	if errors.Is(e, sql.ErrNoRows) {
-		if e = checkLocalProfile(r.config, h); e != nil {
-			unlock()
-			return z, false, e
-		}
-		// No eligible file is changed; reject unsafe/nonrepresentable imports
-		// before sending any creation request.
-		if _, e = live.scanForImport(ctx, map[string]store.File{}, []string{}, nil); e != nil {
-			unlock()
-			return z, false, e
-		}
-		uid, e := history.AllocateUUID()
-		if e != nil {
-			unlock()
-			return z, false, e
-		}
-		sid, e := history.AllocateUUID()
-		if e != nil {
-			unlock()
-			return z, false, e
-		}
-		rid, e := history.AllocateUUID()
-		if e != nil {
-			unlock()
-			return z, false, e
-		}
-		anchor, _ := json.Marshal(rootRecord(live.id))
-		w = registrydb.WorkspaceRow{ID: uuidText(uid), Name: name, Strand: uuidText(sid), Phase: "ADD_INTENT", Root: anchor}
-		intent := localAddIntent{Request: wire.AddRequest{Operation: "strand_add_v1", AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, Original: r.config.Authority, Repository: r.config.Repository, Strand: w.Strand, Owner: r.config.Principal, Request: uuidText(rid), Name: name}}
-		b, _ := json.Marshal(intent)
-		e = r.db.Write(ctx, func(tx *sql.Tx) error {
-			if e := registrydb.ReserveLocal(ctx, tx, w); e != nil {
-				return e
-			}
-			_, e := tx.ExecContext(ctx, "INSERT INTO add_intent VALUES(?,?,?)", w.ID, intent.Request.Request, b)
-			return e
-		})
-	}
-	unlock()
+	w, e := r.reserveLocalAdd(ctx, h, name, live, func() error {
+		// Reject unsafe/nonrepresentable imports before any remote create.
+		_, err := live.scanForImport(ctx, map[string]store.File{}, []string{}, nil)
+		return err
+	})
 	if e != nil {
 		return z, false, e
 	}
@@ -222,7 +249,7 @@ func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutRes
 	}
 	if w.Phase == "REGISTERED" {
 		s, _, e := readLocalState(d)
-		if e != nil || !s.matchesLive(live) {
+		if e != nil || !r.matchesLocalState(s, w, live) {
 			return z, false, ErrUnsafe
 		}
 		return resultState(s), true, nil
@@ -325,7 +352,7 @@ func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutRes
 		s, b, e = readLocalState(d)
 	}
 	stage = "state-check"
-	if e != nil || s.Workspace != w.ID || s.Strand != w.Strand || !s.matchesLive(live) {
+	if e != nil || !r.matchesLocalState(s, w, live) {
 		return z, false, ErrUnsafe
 	}
 	var gitRules bool
@@ -436,7 +463,13 @@ func (r *localRepo) checkoutRoot(ctx context.Context, w registrydb.WorkspaceRow)
 	return live, w, e
 }
 func LocalCheckout(ctx context.Context, h CheckoutHost, name, revision string, update bool) (CheckoutResult, error) {
+	return localCheckout(ctx, h, name, revision, update, sshtransport.RunSnapshot)
+}
+func localCheckout(ctx context.Context, h CheckoutHost, name, revision string, update bool, fetch snapshotFetch) (CheckoutResult, error) {
 	var z CheckoutResult
+	if fetch == nil {
+		return z, store.ErrInvalidInput
+	}
 	if !history.ValidStrandName(name) || revision != "" && !validUUID(revision) || update && revision != "" {
 		return z, store.ErrInvalidInput
 	}
@@ -541,7 +574,7 @@ func LocalCheckout(ctx context.Context, h CheckoutHost, name, revision string, u
 		if e = localWriteInitial(d, s); e != nil {
 			return z, e
 		}
-	} else if e != nil || !s.matchesLive(live) || s.Strand != w.Strand {
+	} else if e != nil || !r.matchesLocalState(s, w, live) {
 		return z, ErrUnsafe
 	}
 	if s.Phase == "INITIALIZING" {
@@ -553,8 +586,11 @@ func LocalCheckout(ctx context.Context, h CheckoutHost, name, revision string, u
 			if _, e = live.List(".", 0); e != nil {
 				return z, ErrUnsafe
 			}
-			req := wire.SnapshotRequest{AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, RepositoryID: r.config.Repository, StrandID: w.Strand, RevisionID: in.Selected, CheckHead: true}
-			snap, e := sshtransport.RunSnapshot(ctx, h.Profile, r.config.Authority, req, h.StageDir)
+			req := wire.SnapshotRequest{AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, RepositoryID: r.config.Repository, StrandID: w.Strand, RevisionID: in.Selected}
+			// An interrupted first checkout may already have persisted a
+			// checked head, even before any base or staged journal exists.
+			s.checkedRequest(&req)
+			snap, e := fetch(ctx, h.Profile, r.config.Authority, req, h.StageDir)
 			if e != nil {
 				return z, e
 			}

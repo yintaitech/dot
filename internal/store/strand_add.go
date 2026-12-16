@@ -143,12 +143,33 @@ func (a Authority) AddStrand(ctx context.Context, q wire.AddRequest) (wire.AddRe
 	if !r.Valid(q) {
 		return z, history.ErrIntegrity
 	}
-	if _, e = tx.Exec(ctx, `INSERT INTO dot.strand_creation_receipt(repository_id,owner_principal_id,request_id,request_digest,original_authority_binding,proposed_strand_id,name,outcome,genesis_revision_id,rejected_reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, sqlID(repo), sqlID(a.Actor.Principal), sqlID(request), hash, q.Original, sqlID(sid), q.Name, r.Outcome, genesisID, reasonValue); e != nil {
+	args := []any{sqlID(repo), sqlID(a.Actor.Principal), sqlID(request), hash, q.Original, sqlID(sid), q.Name, r.Outcome, genesisID, reasonValue}
+	tag, e := tx.Exec(ctx, `INSERT INTO dot.strand_creation_receipt(repository_id,owner_principal_id,request_id,request_digest,original_authority_binding,proposed_strand_id,name,outcome,genesis_revision_id,rejected_reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, args...)
+	if e != nil {
 		return z, e
+	}
+	if tag.RowsAffected() != 1 {
+		return z, corrupt("Add terminal insert cardinality")
 	}
 	if _, e = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); e != nil {
 		return z, e
 	}
+	// No success or definitive rejection without the exact independently
+	// read back barrier, including nullable Genesis and rejection reason.
+	var matches bool
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dot.strand_creation_receipt
+      WHERE repository_id=$1 AND owner_principal_id=$2 AND request_id=$3
+      AND request_digest=$4 AND original_authority_binding=$5
+      AND proposed_strand_id=$6 AND name=$7 AND outcome=$8
+      AND genesis_revision_id IS NOT DISTINCT FROM $9::uuid
+      AND rejected_reason IS NOT DISTINCT FROM $10::text)`, args...).Scan(&matches)
+	if e != nil {
+		return z, e
+	}
+	if !matches {
+		return z, corrupt("Add terminal readback mismatch")
+	}
+
 	if e = tx.Commit(ctx); e != nil {
 		return z, e
 	}

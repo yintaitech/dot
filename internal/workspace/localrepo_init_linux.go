@@ -240,6 +240,15 @@ func discardPrivateClone(parent, private *Root) {
 	}
 }
 
+// localPublishRename reports whether publication happened or cannot be
+// ruled out. Linux RENAME_NOREPLACE returning EEXIST is a definitive
+// nonpublication: only there may the already verified private stage be
+// discarded after this attempt. Any other failure remains conservative.
+func localPublishRename(source *Root, oldName string, target *Root, newName string) (bool, error) {
+	e := unix.Renameat2(source.fd, oldName, target.fd, newName, unix.RENAME_NOREPLACE)
+	return !errors.Is(e, unix.EEXIST), e
+}
+
 // InitializeLocal builds a private repository, never a collection of normal
 // checkout transactions. Publication is one no-replace rename.
 func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage, repo, label, target, kind, confirm string) (LocalInitResult, error) {
@@ -360,8 +369,7 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 		if e = parent.Check(); e != nil {
 			return z, e
 		}
-		publicationAttempted = true
-		if e = unix.Renameat2(parent.fd, filepath.Base(tmp), parent.fd, filepath.Base(target), unix.RENAME_NOREPLACE); e != nil {
+		if publicationAttempted, e = localPublishRename(parent, filepath.Base(tmp), parent, filepath.Base(target)); e != nil {
 			return z, e
 		}
 		if e = syncDir(parent); e != nil {
@@ -380,8 +388,7 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 		if e != nil || len(latest.Strands) != 0 {
 			return z, ErrUnsafe
 		}
-		publicationAttempted = true
-		if e = unix.Renameat2(private.fd, ".dot", real.fd, ".dot", unix.RENAME_NOREPLACE); e != nil {
+		if publicationAttempted, e = localPublishRename(private, ".dot", real, ".dot"); e != nil {
 			return z, e
 		}
 		if e = syncDir(real); e != nil {
