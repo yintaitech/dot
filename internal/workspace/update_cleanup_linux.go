@@ -29,8 +29,8 @@ func (c *updateCleanup) valid(s stateRecord) bool {
 		return true
 	}
 	return s.Phase == "READY" && s.Base != nil && c.Journal.valid() && c.Journal.ID == s.Base.Generation.ID &&
-		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && c.Retired.valid() && c.Progress.valid() && (c.Progress == nil || c.Kind == "checkout") &&
-		(c.Kind == "checkout" && c.Old == nil && c.Retired == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
+		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && (s.Deferred == nil || c.Kind == "restore") && c.Retired.valid() && c.Progress.valid() && (c.Progress == nil || c.Kind == "checkout") &&
+		(c.Kind == "restore" && c.Old == nil || c.Kind == "checkout" && c.Old == nil && c.Retired == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
 			c.Old.Generation.ID != s.Base.Generation.ID)
 }
 
@@ -168,6 +168,13 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 					!sameUpdateJSON(in.Target, *s.Base) || !sameJSON(in.Retired, c.Retired) || in.Root != s.Root || in.Workspace != s.Workspace {
 					return ErrUnsafe
 				}
+			} else if c.Kind == "restore" {
+				var in updateIntent
+				if decodeStrictJSON(payload, &in) != nil || !in.Restore || !sameUpdateJSON(in.Old, *s.Base) ||
+					!sameUpdateJSON(in.Target, *s.Base) || !sameJSON(in.Retired, c.Retired) ||
+					in.Root != s.Root || in.Workspace != s.Workspace {
+					return ErrUnsafe
+				}
 			} else {
 				var in checkoutIntent
 				if decodeStrictJSON(payload, &in) != nil || !sameUpdateJSON(in.Target, *s.Base) ||
@@ -207,8 +214,10 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 				return ErrUnsafe
 			}
 			old := s
-			old.Base = c.Old
-			files, err := syncTarget(ctx, d, old, *c.Old)
+			if c.Old != nil {
+				old.Base = c.Old
+			}
+			files, err := syncTarget(ctx, d, old, *old.Base)
 			if err != nil {
 				return err
 			}

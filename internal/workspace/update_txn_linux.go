@@ -18,6 +18,7 @@ import (
 
 type updateIntent struct {
 	Version   int
+	Restore   bool `json:",omitempty"`
 	Workspace string
 	Root      diskRoot
 	Old       baseRef
@@ -285,6 +286,10 @@ func stageUpdateTarget(ctx context.Context, d *RecordDir, s stateRecord, ref *ba
 // canonical operations before any live mutation. The target is a verified
 // remote result, never inferred from a local file or a later head.
 func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID, sequence uint64, digest binding.Digest, target map[string]store.File) error {
+	return beginTransition(ctx, d, live, pin, sequence, digest, target, false)
+}
+
+func beginTransition(ctx context.Context, d *RecordDir, live *Root, pin history.UUID, sequence uint64, digest binding.Digest, target map[string]store.File, restore bool) error {
 	if d.lock < 0 || !d.exclusive || d.uncertain {
 		return ErrUnsafe
 	}
@@ -305,7 +310,16 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	if err := verifyFreezeSlot(ctx, d, s, base); err != nil {
 		return err
 	}
-	plan, err := planUpdate(ctx, live, base, target, s.Carry, deferredBytes(s))
+	var plan *updatePlan
+	if restore {
+		target = base
+		plan, err = planRestore(ctx, live, s, base)
+		if err == nil && len(plan.Actions) == 0 && updateRetired(s) == nil {
+			return nil
+		}
+	} else {
+		plan, err = planUpdate(ctx, live, base, target, s.Carry, deferredBytes(s))
+	}
 	if err != nil {
 		return err
 	}
@@ -313,9 +327,13 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	// generation. Only the directory identities of MKDIR actions are
 	// unknown: each decimal uint64 has at most 20 digits. Keep the real
 	// target identity and all other bytes exact, never persist placeholders.
-	ref, manifest, err := prepareBase(s, pin, sequence, digest, target)
-	if err != nil {
-		return err
+	ref := s.Base
+	var manifest []byte
+	if !restore {
+		ref, manifest, err = prepareBase(s, pin, sequence, digest, target)
+		if err != nil {
+			return err
+		}
 	}
 	upper := *plan
 	upper.Actions = append([]updateAction{}, plan.Actions...)
@@ -325,13 +343,13 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 			upper.Actions[i].Dir = &diskRoot{Device: max, Inode: max, Mount: max}
 		}
 	}
-	in := updateIntent{Version: 1, Workspace: s.Workspace, Root: s.Root, Old: *s.Base, Target: *ref, Plan: upper,
+	in := updateIntent{Version: 1, Restore: restore, Workspace: s.Workspace, Root: s.Root, Old: *s.Base, Target: *ref, Plan: upper,
 		Retired: updateRetired(s), OldCarry: s.Carry, OldRule: s.DeferredRule}
 	bound, err := json.Marshal(in)
 	if err != nil || len(bound) > history.MaxAssetBytes {
 		return history.ErrLimit
 	}
-	if err := checkUpdateProjection(in, base, target); err != nil {
+	if err := checkTransitionProjection(in, base, target); err != nil {
 		return err
 	}
 	nodes, err := updateExpected(in, 0)
@@ -364,14 +382,15 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	if err := preflightProtected(ctx, d, budget, liveBudget); err != nil {
 		return err
 	}
-	stage, err := mkdirGeneration(d.root, "update")
+	stage, err := mkdirGeneration(d.root, transitionDirectory(restore))
 	if err != nil {
 		return err
 	}
 	defer stage.Close()
-	_, err = stageUpdateTarget(ctx, d, s, ref, manifest, target)
-	if err != nil {
-		return err
+	if !restore {
+		if _, err = stageUpdateTarget(ctx, d, s, ref, manifest, target); err != nil {
+			return err
+		}
 	}
 	// Stage directory identities in protected storage before publishing
 	// any plan. Crash replay can prove the exact no-replace rename.
@@ -393,7 +412,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		a.Dir = &id
 	}
 	in.Plan = *plan
-	if err := checkUpdateProjection(in, base, target); err != nil {
+	if err := checkTransitionProjection(in, base, target); err != nil {
 		return err
 	}
 	nodes, err = updateExpected(in, 0)
@@ -417,6 +436,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 		return err
 	}
 	s.Phase = "MATERIALIZING"
+	s.Restoring = restore
 	s.Package, s.Rejected = nil, nil
 	s.Transition = &artifactRef{ref.Generation.ID, digestText(raw)}
 	cursor := "0"
@@ -443,7 +463,7 @@ func loadUpdate(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *Ro
 		s.UpdateCursor == nil || !s.matchesLive(live) {
 		return fail(ErrUnsafe)
 	}
-	stage, err := openChild(d.root, "update")
+	stage, err := openChild(d.root, transitionDirectory(s.Restoring))
 	if err != nil {
 		return fail(err)
 	}
@@ -459,7 +479,7 @@ func loadUpdate(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *Ro
 		return bad(err)
 	}
 	canonical, err := json.Marshal(in)
-	if err != nil || !bytes.Equal(canonical, raw) || in.Version != 1 ||
+	if err != nil || !bytes.Equal(canonical, raw) || in.Version != 1 || in.Restore != s.Restoring ||
 		in.Workspace != s.Workspace || in.Root != s.Root || !sameUpdateJSON(in.Old, *s.Base) ||
 		!in.Target.valid() || in.Target.Generation.ID != s.Transition.ID || !in.Retired.valid() ||
 		!sameJSON(in.OldCarry, s.Carry) || !sameJSON(in.OldRule, s.DeferredRule) {
@@ -476,7 +496,7 @@ func loadUpdate(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *Ro
 	if err := verifyUpdateRetired(ctx, d, s, in.Retired, base); err != nil {
 		return bad(err)
 	}
-	if err := checkUpdateProjection(in, base, target); err != nil {
+	if err := checkTransitionProjection(in, base, target); err != nil {
 		return bad(err)
 	}
 	if err := syncFileBytes(stage, "intent", raw); err != nil {
@@ -615,6 +635,10 @@ func applyUpdateAction(live, stage *Root, nodes map[string]updateNode, a updateA
 // reopen, accept exactly the recorded prefix or one complete in-flight
 // effect. Any other topology or content is a recovery block.
 func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (bool, error) {
+	return resumeTransition(ctx, d, live, limit, false)
+}
+
+func resumeTransition(ctx context.Context, d *RecordDir, live *Root, limit int, restore bool) (bool, error) {
 	if d.lock < 0 || !d.exclusive || d.uncertain || limit < -1 {
 		return false, ErrUnsafe
 	}
@@ -623,6 +647,9 @@ func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (boo
 		return false, err
 	}
 	defer stage.Close()
+	if s.Restoring != restore {
+		return false, ErrUnsafe
+	}
 	n, ok := parseDecimal(*s.UpdateCursor)
 	if !ok || n > uint64(len(in.Plan.Actions)) {
 		return false, ErrUnsafe
@@ -669,7 +696,11 @@ func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (boo
 	if err := verifyUpdateTree(ctx, live, nodes); err != nil {
 		return false, err
 	}
-	scan, err := live.Scan(ctx, target, in.Plan.Carry, nil)
+	carry, deferred := in.Plan.Carry, []byte(nil)
+	if restore {
+		carry, deferred = s.Carry, deferredBytes(s)
+	}
+	scan, err := live.Scan(ctx, target, carry, deferred)
 	if err != nil || len(scan.Changes) != len(in.Plan.Visible) {
 		return false, ErrUnsafe
 	}
@@ -685,9 +716,14 @@ func resumeUpdate(ctx context.Context, d *RecordDir, live *Root, limit int) (boo
 	}
 	s.Phase = "READY"
 	s.Base = &in.Target
-	s.Carry = in.Plan.Carry
-	s.Deferred, s.DeferredRule = nil, nil
-	s.Cleanup = &updateCleanup{Kind: "update", Journal: *s.Transition, Old: &in.Old, Retired: in.Retired}
+	if restore {
+		s.Cleanup = &updateCleanup{Kind: "restore", Journal: *s.Transition, Retired: in.Retired}
+	} else {
+		s.Carry = in.Plan.Carry
+		s.Deferred, s.DeferredRule = nil, nil
+		s.Cleanup = &updateCleanup{Kind: "update", Journal: *s.Transition, Old: &in.Old, Retired: in.Retired}
+	}
+	s.Restoring = false
 	s.Transition, s.UpdateCursor = nil, nil
 	raw, err := encodeState(s)
 	if err != nil {

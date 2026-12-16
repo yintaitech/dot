@@ -52,8 +52,34 @@ edit add customer1 --format json | tee /fixture/local-add.json
 grep -F '"status":"OK"' /fixture/local-add.json
 edit add customer1 --format json | grep -F ALREADY_MANAGED
 printf 'first customer\n' | cmp - "$root/customer1/profile.md"
+printf '*.tmp\n' > "$root/customer1/.dotignore"
+printf 'tracked deleted\n' > "$root/customer1/removed.md"
+chown "$uid:$gid" "$root/customer1/.dotignore" "$root/customer1/removed.md"
 edit commit customer1 -m 'Initial data' --format json | tee /fixture/local-commit.json
 grep -F 'ACCEPTED' /fixture/local-commit.json
+# Discard a synthetic abandoned run without remote credentials or history.
+expected=$(edit status customer1 --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["base_revision_id"])')
+printf 'dirty profile\n' > "$root/customer1/profile.md"
+printf 'new draft\n' > "$root/customer1/draft.md"
+printf 'retained ignored\n' > "$root/customer1/local.tmp"
+rm "$root/customer1/removed.md"
+chown "$uid:$gid" "$root/customer1/draft.md" "$root/customer1/local.tmp"
+edit freeze customer1 --format json > /fixture/restore-freeze.json
+rc=0;edit restore customer1 --expect-base 00000000-0000-4000-8000-000000000099 --format json || rc=$?;test "$rc" = 4
+printf 'dirty profile\n' | cmp - "$root/customer1/profile.md"
+(
+  mv /etc/dot/client.json /etc/dot/client.restore-fixture.json
+  trap 'mv /etc/dot/client.restore-fixture.json /etc/dot/client.json' EXIT
+  edit restore customer1 --expect-base "$expected" --format json > /fixture/restore-success.json
+  (cd "$root/customer1";run restore --expect-base "$expected" --format json)
+)
+grep -F '"status":"OK"' /fixture/restore-success.json
+printf 'first customer\n' | cmp - "$root/customer1/profile.md"
+printf 'tracked deleted\n' | cmp - "$root/customer1/removed.md"
+printf 'retained ignored\n' | cmp - "$root/customer1/local.tmp"
+test ! -e "$root/customer1/draft.md"
+edit status customer1 --format json | grep -F '"dirty":false'
+echo 'RESTORE_LOCAL_CLI complete exact_base=true remote_config_absent=true ignored_preserved=true'
 # Two fully independent first-clone attempts target the same pathname.
 # A definite no-replace loser must not leave a full private Repo behind.
 race=/client-fs/work/clone-race

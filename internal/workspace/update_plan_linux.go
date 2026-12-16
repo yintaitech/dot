@@ -96,6 +96,10 @@ func validateUpdateFiles(files map[string]store.File) error {
 // rule sets may be pruned only when no base or target path needs it.
 // Carry entries under a pruned branch are retained conservatively.
 func planUpdate(ctx context.Context, live *Root, base, target map[string]store.File, carry []string, deferred []byte) (*updatePlan, error) {
+	return planTransition(ctx, live, base, target, carry, deferred, false)
+}
+
+func planTransition(ctx context.Context, live *Root, base, target map[string]store.File, carry []string, deferred []byte, restore bool) (*updatePlan, error) {
 	if err := validateUpdateFiles(base); err != nil {
 		return nil, err
 	}
@@ -105,12 +109,14 @@ func planUpdate(ctx context.Context, live *Root, base, target map[string]store.F
 	if carry == nil {
 		carry = []string{}
 	}
-	clean, err := live.Scan(ctx, base, carry, deferred)
-	if err != nil {
-		return nil, err
-	}
-	if len(clean.Changes) != 0 {
-		return nil, ErrUnsafe
+	if !restore {
+		clean, err := live.Scan(ctx, base, carry, deferred)
+		if err != nil {
+			return nil, err
+		}
+		if len(clean.Changes) != 0 {
+			return nil, ErrUnsafe
+		}
 	}
 	oldRules, err := store.ParseIgnore(base[".dotignore"].Bytes)
 	if err != nil {

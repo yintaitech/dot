@@ -137,6 +137,7 @@ type stateRecord struct {
 	Deferred       *artifactRef       `json:"deferred"`
 	Checkout       *checkoutProgress  `json:"checkout"`
 	InitTarget     *baseRef           `json:"init_target"`
+	Restoring      bool               `json:"restoring,omitempty"`
 	UpdateCursor   *string            `json:"update_cursor"`
 	Cleanup        *updateCleanup     `json:"cleanup"`
 	RetiredPackage *artifactRef       `json:"retired_package"`
@@ -148,6 +149,9 @@ type stateRecord struct {
 }
 
 func (s stateRecord) valid() bool {
+	if s.Restoring && (s.Version != 2 || s.Phase != "MATERIALIZING" || s.UpdateCursor == nil || s.Checkout != nil) {
+		return false
+	}
 	if !validCommitState(s) {
 		return false
 	}
