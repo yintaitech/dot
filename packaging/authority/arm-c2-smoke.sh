@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends sudo && rm -rf 
 COPY --chmod=0755 inert-helper launcher /opt/dot/c2/
 RUN install -d -m 0755 /fixture /var/empty && cp /opt/dot/c2/inert-helper /opt/dot/c2/other-helper && touch /fixture/extra-fd \
  && digest="$(sha256sum /opt/dot/c2/inert-helper | cut -d " " -f1)" \
- && printf 'Defaults:dot-admin env_reset,!use_pty,!log_input,!log_output,fdexec=always,closefrom=3\ndot-admin ALL=(root:root) CWD=/var/empty NOPASSWD:NOSETENV: sha256:%s /opt/dot/c2/inert-helper ""\n' "$digest" >/etc/sudoers.d/dot-c2 \
+ && printf 'Defaults:dot-admin env_reset,!use_pty,!log_input,!log_output,fdexec=always,closefrom=3\ndot-admin ALL=(root:root) CWD=/var/empty TIMEOUT=12s NOPASSWD:NOSETENV: sha256:%s /opt/dot/c2/inert-helper ""\n' "$digest" >/etc/sudoers.d/dot-c2 \
  && chmod 0440 /etc/sudoers.d/dot-c2 && visudo -c
 DOCKER
  docker build --build-arg "AUTHORITY_IMAGE=$image" -t "$proof_image" "$c2"
@@ -93,7 +93,7 @@ DOCKER
  grep -Eq '^0 +/opt/dot/c2/inert-helper$' <<<"$processes"
  dispatcher="$(sed -n 's/^C2_CANCEL_WAIT sudo_pid=[0-9]* dispatcher_pid=\([0-9]*\)$/\1/p' "$c2/death.out")"
  test -n "$dispatcher"
- docker exec -u 10002:10002 "$node" /bin/kill -KILL "$dispatcher"
+ docker exec -u 10002:10002 "$node" /bin/sh -ec 'kill -KILL "$1"' sh "$dispatcher"
  exec {c2_fd}>&-
  if wait "$death_job"; then return 1; fi
  for _ in $(seq 1 50); do

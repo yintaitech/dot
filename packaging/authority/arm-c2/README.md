@@ -20,6 +20,8 @@ Check the artifact job for the exact `DOT_ARM_C2_INERT_BOUNDARY` marker.
 An unsuccessful or missing marker is not a passed gate. The cancellation case
 observes a real root helper independently before closing the caller's SSH
 stdin, and then requires the sudo process to be reaped and no residual helper.
-The timeout also requires supervised reaping. Abrupt process loss is bounded
-by the helper socket timeout; a later real writer cannot assume any interrupted
+A sudo policy timeout ensures sudo keeps a supervisor even without a PTY.
+The shorter launcher timeout also requires reaping. A separate SIGKILL
+case checks that abrupt dispatcher death leaves neither sudo nor helper;
+the helper has its own absolute socket deadline. Nonetheless, a later real writer cannot assume any interrupted
 mutation was rejected. Do not start C3 without independent acceptance.
