@@ -200,5 +200,13 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 		result.Status, result.Items, result.Remote = status, []wire.ARMItem{}, nil
 	}
 	protect := wire.NewProtectedSender(ctx, w, func(ctx context.Context) error { return admit(ctx, func() error { return nil }) })
-	return wire.SendARMResult(protect.Send, result, q, id)
+	err := wire.SendARMResult(protect.Send, result, q, id)
+	// The sender checks this limit before admitting any response frames.
+	// Reads over the bounded result budget receive an explicit refusal, not
+	// a fictitious empty list or an unexplained transport failure.
+	if !q.Mutation() && errors.Is(err, history.ErrLimit) {
+		refusal := wire.ARMResult{Query: q, Status: "LIMIT_EXCEEDED", Items: []wire.ARMItem{}}
+		return wire.SendARMResult(protect.Send, refusal, q, id)
+	}
+	return err
 }

@@ -137,7 +137,9 @@ independently verify Principal and capabilities, and never fall back to another
 account or database. Management lists return the authenticated manager's own
 effective Repository role, not authorization for another profile. Only existing
 ordinary grants authorize the ordinary catalogue. A valid empty list is not a
-denied or interrupted query. Failed output, lost terminal replies and uncertain
+denied or interrupted query. Inventory is limited to 100,000 rows and 128 MiB
+per verified response in B (32 MiB for JSON aggregation); use JSONL where
+JSON aggregation alone exceeds its cap. Failed output, lost terminal replies and uncertain
 mutation transport return non-success; reconcile authoritative inventory before
 authorizing a new invocation. Never replay a create automatically.
 

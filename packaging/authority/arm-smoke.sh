@@ -66,6 +66,25 @@ rc=0; armclient admin repository create --remote release-admin --name smoke/cust
 test "$rc" = 4; jq -e '.status=="CONFLICT" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$root/duplicate"
 rc=0; armclient admin namespace create --remote release --name must-not-exist --format json >"$root/refused" || rc=$?
 test "$rc" = 2; test "$(armq "SELECT count(*) FROM dot.namespaces WHERE name='must-not-exist'")" = 0
+# A root-enrolled management credential grants only management operations.
+# A separately authenticated ordinary profile of this same Principal still
+# cannot read a Repository without its own Repository grant.
+ungranted=$(dot_auth admin principal create --name "ARM ungranted fixture" --format json | jq -er '.data.principal_id')
+for alias in noaccess noaccess-admin; do
+ ssh-keygen -q -t ed25519 -N '' -f "$root/$alias"
+ sudo install -o 10001 -g 10001 -m 0600 "$root/$alias" "$root/fs/$alias"
+ sudo install -o root -g root -m 0644 "$root/$alias.pub" "$root/authority/$alias.pub"
+ user=dot; if [ "$alias" = noaccess-admin ]; then user=dot-admin; fi
+ jq --arg p "$ungranted" --arg u "$user" --arg f "/client-fs/$alias"    '.principal_id=$p|.user=$u|.identity_file=$f' "$root/manager-profile" >"$root/$alias-profile"
+ sudo install -o root -g 10001 -m 0640 "$root/$alias-profile" "$root/client/profiles/$alias.json"
+done
+dot_auth admin authority grant --principal "$ungranted" --key-file /etc/dot/noaccess-admin.pub --format json | jq -e '.status=="OK"'
+dot_auth admin principal key add --principal "$ungranted" --key-file /etc/dot/noaccess.pub --format json | jq -e '.status=="OK"'
+armclient remote status --remote noaccess --format json | jq -e --arg p "$ungranted" '.status=="OK" and .data.principal_id==$p'
+armclient admin repository list --remote noaccess-admin --namespace smoke --format json | jq -e '.data[0].effective_role=="none"'
+rc=0; armclient repository catalog --remote noaccess --repository "$repo" --format json >"$root/noaccess-read" || rc=$?
+test "$rc" = 3; jq -e '.status=="DENIED_OR_UNAVAILABLE" and .data==null' "$root/noaccess-read"
+test "$(armq "SELECT count(*) FROM dot.repository_grants WHERE principal_id='$ungranted'")" = 0
 # A matching trust root and endpoint do not substitute for the witnessed identity.
 jq --arg x "$((oid+1))" '.database_oid=$x' "$root/binding" >"$root/bad-binding"
 sudo install -o root -g root -m 0644 "$root/bad-binding" "$root/authority/database-binding.json"
@@ -118,4 +137,4 @@ armclient repository catalog --remote release --repository "$repo" --format json
 reenrolled=$(dot_auth admin authority grant --principal "$principal" --key-file /etc/dot/manager.pub --format json | jq -er '.data[0].enrollment_id')
 test "$first" != "$reenrolled"
 armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
-echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true retired_live_session_refused=true exact_rows=true atomic_rollback=true output_failure_unconfirmed=true wrong_role_refused=true catalog=true'
+echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true retired_live_session_refused=true exact_rows=true atomic_rollback=true output_failure_unconfirmed=true wrong_role_refused=true ungranted_catalog_refused=true catalog=true'
