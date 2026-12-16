@@ -21,7 +21,9 @@ import (
 // to reach the exact machine aggregate limit.
 func TestE5CatalogMachineAggregateBoundary(t *testing.T) {
 	const capBytes = 33554432 // Includes final newline.
-	const count = 60000
+	// The 255-byte Strand name cap requires enough legal rows to fill
+	// the 32 MiB aggregate; 80k remains below the 100k catalog limit.
+	const count = 80000
 	if maxLogJSON != capBytes {
 		t.Fatal("32 MiB test contract changed", maxLogJSON)
 	}
