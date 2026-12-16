@@ -104,6 +104,10 @@ for i in $(seq 1 50); do
   sleep 0.1
 done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
+if [ "$1" = e5-restart-seed ] || [ "$1" = e5-restart-verify ]; then
+  bash /src/tests/ssh/e5_pg_restart_fixture.sh "${1#e5-restart-}"
+  exit 0
+fi
 if [ "$1" = e5-recovery ]; then
   bash /src/tests/ssh/e5_recovery_fixture.sh
   exit 0
