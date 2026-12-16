@@ -58,3 +58,24 @@ func TestARMReviewedFailureExitCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestARMPrincipalExplicitRemoteOnly(t *testing.T) {
+	a := []string{"admin", "principal", "create", "--remote", "production-admin", "--name", "Sales"}
+	if armRoute(a) != 3 {
+		t.Fatal("explicit remote Principal create was not routed")
+	}
+	if _, e := parseARMOptions(a, 3); e != nil {
+		t.Fatal(e)
+	}
+	if armRoute([]string{"admin", "principal", "create", "--name", "Sales"}) != 0 {
+		t.Fatal("local Principal path was shadowed")
+	}
+	if armRoute([]string{"admin", "principal", "key", "add", "--remote", "production-admin"}) != 0 {
+		t.Fatal("C1 unexpectedly added the C3 key path")
+	}
+	a = []string{"admin", "principal", "list", "--remote", "production-admin", "--limit", "4097", "--format", "json"}
+	o, e := parseARMOptions(a, 3)
+	if e == nil || o.format != "json" {
+		t.Fatal("invalid page limit did not preserve machine format")
+	}
+}

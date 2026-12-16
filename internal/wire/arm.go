@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
-	"slices"
 
 	"github.com/yintaitech/dot/internal/history"
 )
@@ -20,13 +19,21 @@ type ARMRequest struct {
 	ActivationID string `json:"activation_id"`
 	Name         string `json:"name"`
 	Admin        string `json:"admin"`
+	Limit        string `json:"principal_limit,omitempty"`
+	After        string `json:"principal_after,omitempty"`
 }
 
 func (q ARMRequest) Mutation() bool {
-	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create"
+	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create" || q.Operation == "arm_principal_create"
 }
 func (q ARMRequest) Valid() bool {
 	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) {
+		return false
+	}
+	if q.Principal() {
+		return q.validPrincipal()
+	}
+	if q.Limit != "" || q.After != "" {
 		return false
 	}
 	switch q.Operation {
@@ -88,10 +95,11 @@ type ARMItem struct {
 	Role          string `json:"effective_role,omitempty"`
 }
 type ARMResult struct {
-	Query  ARMRequest `json:"query"`
-	Status string     `json:"status"`
-	Items  []ARMItem  `json:"items"`
-	Remote *ARMStatus `json:"remote"`
+	Query         ARMRequest        `json:"query"`
+	Status        string            `json:"status"`
+	Items         []ARMItem         `json:"items"`
+	Remote        *ARMStatus        `json:"remote"`
+	PrincipalPage *ARMPrincipalPage `json:"principal_page,omitempty"`
 }
 
 func (r ARMResult) valid(q ARMRequest, id Identity) bool {
@@ -105,16 +113,22 @@ func (r ARMResult) valid(q ARMRequest, id Identity) bool {
 		}
 		fallthrough
 	case "DENIED_OR_UNAVAILABLE", "LIMIT_EXCEEDED", "RETRYABLE", "INTEGRITY_ERROR":
-		return len(r.Items) == 0 && r.Remote == nil
+		return len(r.Items) == 0 && r.Remote == nil && r.PrincipalPage == nil
 	case "OK":
 	default:
+		return false
+	}
+	if q.Principal() {
+		return len(r.Items) == 0 && r.Remote == nil && r.PrincipalPage != nil && r.PrincipalPage.valid(q)
+	}
+	if r.PrincipalPage != nil {
 		return false
 	}
 	if q.Operation == "arm_status" {
 		s := r.Remote
 		return s != nil && len(r.Items) == 0 && s.AuthorityID == id.AuthorityID && s.ActivationID == id.ActivationID &&
 			s.PrincipalID == id.PrincipalID && (s.Lane == "ordinary" || s.Lane == "management") && s.Protocol == "1" &&
-			s.Database == "AVAILABLE" && slices.Equal(s.Capabilities, ARMCapabilities(s.Lane))
+			s.Database == "AVAILABLE" && validARMCapabilities(s.Lane, s.Capabilities)
 	}
 	if r.Remote != nil || (q.Mutation() && len(r.Items) != 1) {
 		return false
@@ -159,7 +173,7 @@ func SendARMResult(send func(Frame) error, r ARMResult, q ARMRequest, id Identit
 	if e != nil {
 		return e
 	}
-	if len(raw) > MaxARMResult {
+	if len(raw) > armResultLimit(q) {
 		return history.ErrLimit
 	}
 	sum := sha256.Sum256(raw)
@@ -172,7 +186,7 @@ func SendARMResult(send func(Frame) error, r ARMResult, q ARMRequest, id Identit
 func ReceiveARMResult(source io.Reader, q ARMRequest, id Identity) (ARMResult, error) {
 	var buf bytes.Buffer
 	var r ARMResult
-	s, e := ReceiveStream(source, &buf, "arm_result", MaxARMResult)
+	s, e := ReceiveStream(source, &buf, "arm_result", uint64(armResultLimit(q)))
 	if e != nil {
 		return r, e
 	}
@@ -182,4 +196,11 @@ func ReceiveARMResult(source io.Reader, q ARMRequest, id Identity) (ARMResult, e
 		return ARMResult{}, ErrProtocol
 	}
 	return r, nil
+}
+
+func armResultLimit(q ARMRequest) int {
+	if q.Principal() {
+		return 32 << 20
+	}
+	return MaxARMResult
 }

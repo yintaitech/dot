@@ -49,7 +49,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 				return err
 			}
 			return f()
-		})
+		}, nil)
 	case "commit":
 		if len(servingBinding) < 1 {
 			return wire.ErrProtocol

@@ -63,3 +63,72 @@ func TestARMResultScopeAndMutation(t *testing.T) {
 		t.Fatal("verified refusal rejected")
 	}
 }
+
+func TestARMPrincipalWireAndExactCompatibility(t *testing.T) {
+	id := Identity{AuthorityID: armA, ActivationID: armB, PrincipalID: armC}
+	q := ARMRequest{Operation: "arm_principal_list", AuthorityID: armA, ActivationID: armB, Limit: "1", After: armA}
+	r := ARMResult{Query: q, Status: "OK", Items: []ARMItem{}, PrincipalPage: &ARMPrincipalPage{
+		Principals: []ARMPrincipal{{PrincipalID: armB, Name: "Customer"}},
+		NextAfter:  armB,
+	}}
+	if !r.valid(q, id) {
+		t.Fatal("valid principal page refused")
+	}
+	r.PrincipalPage.NextAfter = armC
+	if r.valid(q, id) {
+		t.Fatal("wrong cursor accepted")
+	}
+	r.PrincipalPage.NextAfter = armB
+	r.PrincipalPage.Principals[0].PrincipalID = armA
+	if r.valid(q, id) {
+		t.Fatal("nonexclusive cursor accepted")
+	}
+	r.PrincipalPage.Principals[0].PrincipalID = armB
+	r.Status = "DENIED_OR_UNAVAILABLE"
+	if r.valid(q, id) {
+		t.Fatal("refusal disclosed principal data")
+	}
+	for _, l := range []string{"00", "-1", "+1", "4097"} {
+		q.Limit = l
+		if q.Valid() {
+			t.Fatalf("accepted invalid limit %q", l)
+		}
+	}
+	for _, p := range []bool{false, true} {
+		for _, k := range []bool{false, true} {
+			if !validARMCapabilities("management", ARMFeatureCapabilities("management", p, k)) {
+				t.Fatal("known exact capability set refused")
+			}
+		}
+	}
+	if validARMCapabilities("ordinary", ARMFeatureCapabilities("management", true, false)) ||
+		validARMCapabilities("management", []string{"namespace_management", "principal_management", "repository_inventory", "unknown"}) {
+		t.Fatal("misplaced or unknown capability accepted")
+	}
+	var b bytes.Buffer
+	base := ARMRequest{Operation: "arm_status", AuthorityID: armA, ActivationID: armB}
+	if err := WriteARMRequest(&b, base); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ReadFrame(&b)
+	if err != nil || string(f.Payload) != `{"operation":"arm_status","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","name":"","admin":""}` {
+		t.Fatalf("B request bytes changed: %s %v", f.Payload, err)
+	}
+}
+
+func TestARMHistoricalEmptyPrincipalReadOnly(t *testing.T) {
+	id := Identity{AuthorityID: armA, ActivationID: armB, PrincipalID: armC}
+	q := ARMRequest{Operation: "arm_principal_list", AuthorityID: armA, ActivationID: armB, Limit: "1", After: armA}
+	r := ARMResult{Query: q, Status: "OK", Items: []ARMItem{}, PrincipalPage: &ARMPrincipalPage{
+		Principals: []ARMPrincipal{{PrincipalID: armB, Name: ""}}, NextAfter: armB,
+	}}
+	if !r.valid(q, id) {
+		t.Fatal("an older empty display label made this page unusable")
+	}
+	q.Operation, q.Limit, q.After = "arm_principal_create", "", ""
+	r.Query = q
+	r.PrincipalPage.NextAfter = ""
+	if q.Valid() || r.valid(q, id) {
+		t.Fatal("accepted new Principal with empty display label")
+	}
+}

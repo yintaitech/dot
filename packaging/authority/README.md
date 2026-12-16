@@ -170,3 +170,46 @@ fenced restore procedure and explicitly enroll current approved keys, obtaining
 fresh enrollment IDs. Re-witness all connections and enable only after proving
 no old live sessions remain. Copied cluster identity is not proof of database
 freshness. No automatic restore or same-fingerprint resurrection.
+
+### Optional nonroot Principal management (ARM-01C1)
+
+C1 implements only Principal creation and UUID cursor paging on the existing
+pinned management profile. It does not add a helper, sudo, remote key
+management, or any PostgreSQL roles, grants or tables beyond the ARM-01B
+provisioning already required. Principal creation itself grants no
+Repository access. The CLI verifies the current management status
+advertises `principal_management` before dispatch; a verified absent
+capability is `UNSUPPORTED`, never a fallback to local commands. Unknown
+creation requires reconciliation through authorized paging, not retry or
+inference by label.
+
+To opt in, stop the Authority and verify all old sessions and work are
+gone, provision a root:root 0644 `/etc/dot/arm-01c.json`, and restart. Use
+the actual configured Authority/Activation UUIDs:
+
+```json
+{"version":"1","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","principal_management":true,"ordinary_key_management":false}
+```
+
+Keep the file absent for B-only deployments. Install a compatible C1
+management CLI before enabling Principal, because an old B CLI intentionally
+validates only the B management status array. The ordinary status and
+existing repository commands remain unchanged. Neither C1 nor a key-mode
+boolean can enable the unimplemented key helper. Do not hot-toggle the gate:
+stop, verify drain, update or remove the opt-in file, restart, then check
+the actual remote status using the pinned management profile.
+
+```sh
+dot admin principal create --remote production-admin --name "Sales agent" --format json
+dot admin principal list --remote production-admin --limit 1000 --format jsonl
+```
+
+Use the returned `next_after` for an explicit subsequent page. Empty pages
+and omitted legacy display labels are typed, complete results rather than
+failures. The local host-only Principal and SSH key commands remain
+available with their existing authorization.
+
+Historically empty display labels are returned unchanged on reads; creation
+continues to reject them. The maximum-page escaping and real performance
+evidence is tracked in [DD-02's ARM-D gate](../../docs/dd/DD-02-cli-and-ssh.md#arm-01c1-implementation-slice);
+small C1 regression pages are not scale or latency measurements.

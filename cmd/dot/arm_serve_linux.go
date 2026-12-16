@@ -77,7 +77,7 @@ func runServeManagement(args []string) int {
 		}
 		return e
 	}
-	if e = store.ServeManagementSession(ctx, idle.Reader(e4metrics.TransportReader(in)), idle.Writer(e4metrics.TransportWriter(out)), c.Identity, conn, admit); e != nil {
+	if e = store.ServeManagementSession(ctx, idle.Reader(e4metrics.TransportReader(in)), idle.Writer(e4metrics.TransportWriter(out)), c.Identity, conn, admit, func() bool { return hostconfig.ARMPrincipalEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) }); e != nil {
 		return 5
 	}
 	if idle.Finish() != nil {

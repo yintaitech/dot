@@ -2,32 +2,33 @@ package store
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 const (
-	PrincipalNameMaxBytes = 1024
-	PrincipalDefaultPage  = 1000
-	PrincipalMaxPage      = 4096
+	PrincipalNameMaxBytes = wire.ARMPrincipalNameBytes
+	PrincipalDefaultPage  = wire.ARMPrincipalDefaultPage
+	PrincipalMaxPage      = wire.ARMPrincipalMaxPage
 )
 
-type PrincipalRecord struct {
-	PrincipalID  string `json:"principal_id"`
-	Name         string `json:"display_label"`
-	LabelOmitted bool   `json:"display_label_omitted,omitempty"`
-	LabelBytes   int32  `json:"display_label_bytes,omitempty"`
-}
+type PrincipalRecord = wire.ARMPrincipal
+type PrincipalPage = wire.ARMPrincipalPage
 
 // BootstrapPrincipal uses the existing dedicated bootstrap connection.
 // Principal identity is never recycled, deleted, or granted by creation.
 func BootstrapPrincipal(ctx context.Context, conn *pgx.Conn, name string) (PrincipalRecord, error) {
+	return bootstrapPrincipal(ctx, conn, name, beginAuthority)
+}
+func bootstrapPrincipal(ctx context.Context, conn *pgx.Conn, name string, begin bootstrapBegin) (PrincipalRecord, error) {
 	var zero PrincipalRecord
-	if !validLabel(name) || len(name) > PrincipalNameMaxBytes {
+	if !wire.ValidARMPrincipalName(name) {
 		return zero, ErrInvalidInput
 	}
-	tx, err := beginAuthority(ctx, conn)
+	tx, err := begin(ctx, conn)
 	if err != nil {
 		return zero, err
 	}
@@ -36,14 +37,25 @@ func BootstrapPrincipal(ctx context.Context, conn *pgx.Conn, name string) (Princ
 	if err != nil {
 		return zero, err
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO dot.principals(principal_id,display_label) VALUES($1,$2)", sqlID(id), name); err != nil {
+	var actual pgtype.UUID
+	var label string
+	err = tx.QueryRow(ctx, `INSERT INTO dot.principals(principal_id,display_label) VALUES($1,$2)
+		RETURNING principal_id,display_label`, sqlID(id), name).Scan(&actual, &label)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return zero, bootstrapNoChange(ctx, tx)
+	}
+	if err != nil {
 		return zero, err
+	}
+	if !actual.Valid || uuid(actual) != id || label != name {
+		return zero, bootstrapNoChange(ctx, tx)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return zero, disclosureError(err)
 	}
-	return PrincipalRecord{PrincipalID: wireUUID(id), Name: name}, nil
+	return PrincipalRecord{PrincipalID: wireUUID(id), Name: label}, nil
 }
+
 func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
 	var exists bool
 	if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)", sqlID(id)).Scan(&exists); err != nil {
@@ -57,11 +69,6 @@ func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UU
 
 // PrincipalPage is a bounded administrative read, not a snapshot spanning
 // multiple requests. next_after is the final emitted UUID, or empty at end.
-type PrincipalPage struct {
-	Principals []PrincipalRecord `json:"principals"`
-	NextAfter  string            `json:"next_after"`
-}
-
 func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *history.UUID) (PrincipalPage, error) {
 	zero := PrincipalPage{}
 	if limit < 1 || limit > PrincipalMaxPage {

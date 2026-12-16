@@ -75,7 +75,11 @@ docker restart --time 30 "$pg" >/dev/null
 ready
 # Real service on isolated bridge, no host port mapping.
 start_authority(){
-docker run -d --init --name "$authority" --network "$network" --network-alias authority -v "$root/authority:/etc/dot" "$image" >/dev/null
+local binary_flags=()
+if [[ -n ${arm_fixture_b_authority:-} ]]; then
+  binary_flags=(-v "$arm_fixture_b_authority:/opt/dot/bin/dot:ro")
+fi
+docker run -d --init --name "$authority" --network "$network" --network-alias authority -v "$root/authority:/etc/dot" "${binary_flags[@]}" "$image" >/dev/null
 for i in $(seq 1 30); do
   if docker logs "$authority" 2>&1 | grep -q 'Server listening on'; then break; fi
   test "$(docker inspect -f '{{.State.Running}}' "$authority")" = true
@@ -135,3 +139,5 @@ echo 'DOT_AUTHORITY_IMAGE_RECREATED same_authority=true old_client=true exact_or
 echo 'DOT_AUTHORITY_IMAGE_PG_SSH_SMOKE complete'
 
 source packaging/authority/arm-smoke.sh
+
+source packaging/authority/arm-c1-smoke.sh
