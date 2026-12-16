@@ -240,7 +240,8 @@ func TestRestorePlanRejectsUnsafeCollisions(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Do not rely on any external file or repository.
-			original := filepath.Join(t.TempDir(), "original")
+			peerPath, _ := fixtureRoot(t) // same ext4 fixture, not the runner /tmp mount
+			original := filepath.Join(peerPath, "original")
 			if err := os.WriteFile(original, []byte("preserve"), 0600); err != nil {
 				t.Fatal(err)
 			}
