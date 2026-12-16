@@ -43,6 +43,7 @@ rc=0; measured admin principal key list --principal ffffffff-ffff-4fff-8fff-0000
 test "$rc" = 2
 jq -e '.status=="UNSUPPORTED"' "$d/missing-audit"
 echo 'DOT_ARM_D_MISSING_AUDIT complete actual_optional_image=true ordinary_key_capability_hidden=true principal_management_usable=true'
+source packaging/authority/arm-d-key-cap.sh
 for key_size in empty representative upper audit; do
  docker rm -f "$authority" >/dev/null
  sudo python3 packaging/authority/arm-d-measure.py "$d" "$pg" "$measure_client" "$authority" "$principal" "prepare-$key_size"

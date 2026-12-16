@@ -19,6 +19,10 @@ import (
 
 const authorizedKeysName = "authorized_keys"
 const maxAuthorizedKeys = 16 * 1024 * 1024
+
+// MaxPrincipalOrdinaryKeys limits new ordinary bindings only. It does not
+// restrict read/revoke of historical files or Authority management keys.
+const MaxPrincipalOrdinaryKeys = 100
 const maxPublicKey = 8192
 const forcedKeyPrefix = `restrict,command="/opt/dot/bin/dot serve --principal `
 
@@ -157,6 +161,13 @@ func editAuthorizedKeys(raw []byte, op, principal string, key PrincipalKey, fp s
 				}
 				return raw, []PrincipalKey{*l.key}, nil
 			}
+		}
+		// The caller holds the stable ordinary publication lock across the
+		// selected-file read, this count, and atomic publication. Check only
+		// after existing-fingerprint cases so exact retries keep durability
+		// semantics at/over capacity and foreign conflicts do not change.
+		if len(list) >= MaxPrincipalOrdinaryKeys {
+			return nil, nil, history.ErrLimit
 		}
 		key.Principal = principal
 		line := []byte(forcedKeyPrefix + principal + `" ` + key.Algorithm + " " + key.blob + "\n")

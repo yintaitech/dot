@@ -394,3 +394,23 @@ queries and bounded reauthorization checks. There must be one ordered
 data query with no per-Principal RPC or query, and no silent truncation or
 false successful completion. No latency/RSS or maximum-page measurements
 are asserted for C1.
+
+#### Ordinary SSH key capacity (ARM-D)
+
+Each Principal may hold up to **100 active ordinary SSH public keys**.
+The trusted host-local and authorized remote ordinary-key add commands
+enforce the same per-Principal limit under the existing verified registry
+lock. An exact repeat of a key already bound to that Principal remains
+idempotent and re-establishes the normal durability guarantees, even at
+or above the limit. A key bound to another identity still conflicts;
+neither operation silently changes owner. A distinct key at capacity is
+rejected before publication as **LIMIT_EXCEEDED, exit 8**; the verified
+remote result additionally reports **authority_outcome=NOT_ACCEPTED**.
+
+Existing over-cap ordinary keys are neither truncated from list results nor
+automatically removed. They can still be read and revoked; adding a new
+distinct key requires the active count to be below 100. For example, a
+historic 101-key Principal may revoke to 100 but must revoke one more to
+admit a new distinct key. The cap is not an Authority-wide count or a
+management enrollment limit. The ordinary registry's independent physical
+and output bounds are unchanged.

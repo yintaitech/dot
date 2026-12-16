@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"github.com/yintaitech/dot/internal/history"
 	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
@@ -151,5 +152,60 @@ func TestPrincipalKeyRevokeDurabilityRecovery(t *testing.T) {
 	disk, e = os.ReadFile(target)
 	if e != nil || !bytes.Equal(disk, reassigned) {
 		t.Fatal("wrong binding altered file", e)
+	}
+}
+
+func TestPrincipalOrdinaryKeyCapHistoricAndIndependent(t *testing.T) {
+	key := func(n byte) PrincipalKey {
+		t.Helper()
+		k, e := ParsePrincipalPublicKey(syntheticPublicKey(n))
+		if e != nil {
+			t.Fatal(e)
+		}
+		return k
+	}
+	// Model a historic registry on disk without calling the new creation cap.
+	var historic bytes.Buffer
+	for n := byte(1); n <= 101; n++ {
+		k := key(n)
+		historic.WriteString(forcedKeyPrefix + p1 + `" ssh-ed25519 ` + k.blob + "\n")
+	}
+	raw := historic.Bytes()
+	_, legacy, e := editAuthorizedKeys(raw, "list", p1, PrincipalKey{}, "")
+	if e != nil || len(legacy) != 101 {
+		t.Fatal(len(legacy), e)
+	}
+	equal, _, e := editAuthorizedKeys(raw, "add", p1, key(101), "")
+	if e != nil || !bytes.Equal(raw, equal) {
+		t.Fatal("legacy exact repeat", e)
+	}
+	if _, _, e = editAuthorizedKeys(raw, "add", p1, key(102), ""); !errors.Is(e, history.ErrLimit) {
+		t.Fatal("legacy growth", e)
+	}
+	if _, _, e = editAuthorizedKeys(raw, "add", p2, key(101), ""); !errors.Is(e, ErrKeyConflict) {
+		t.Fatal("cross identity collision", e)
+	}
+	withOther, _, e := editAuthorizedKeys(raw, "add", p2, key(103), "")
+	if e != nil || !bytes.HasPrefix(withOther, raw) {
+		t.Fatal("independent capacity", e)
+	}
+	at100, _, e := editAuthorizedKeys(withOther, "revoke", p1, PrincipalKey{}, key(101).Fingerprint)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e = editAuthorizedKeys(at100, "add", p1, key(102), ""); !errors.Is(e, history.ErrLimit) {
+		t.Fatal("at cap", e)
+	}
+	at99, _, e := editAuthorizedKeys(at100, "revoke", p1, PrincipalKey{}, key(100).Fingerprint)
+	if e != nil {
+		t.Fatal(e)
+	}
+	filled, _, e := editAuthorizedKeys(at99, "add", p1, key(102), "")
+	if e != nil {
+		t.Fatal("99 to 100", e)
+	}
+	_, scoped, e := editAuthorizedKeys(filled, "list", p1, PrincipalKey{}, "")
+	if e != nil || len(scoped) != 100 {
+		t.Fatal(len(scoped), e)
 	}
 }

@@ -1,4 +1,6 @@
-# ARM-01D joint acceptance results
+# ARM-01D joint acceptance results: historical pre-cap run
+
+This archived run preceded the 100-active-ordinary-keys-per-Principal admission rule. Its 512- and 97,539-key single-Principal registries were synthetic read-only profiles; those key counts cannot be newly admitted for one Principal under the current contract. The later re-review report records cap-compliant results.
 
 **Result: measured scope passed; ready for independent review.** The
 measurements are from immutable PR code commit

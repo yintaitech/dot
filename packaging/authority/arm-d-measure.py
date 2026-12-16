@@ -324,16 +324,24 @@ def seed_keys(kind):
     # SSH blobs provide regular rows but do not confer any runnable credential.
     line_prefix=f'restrict,command="/opt/dot/bin/dot serve --principal {TARGET}" ssh-ed25519 '.encode()
     prefix_blob=b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20"
-    n={"empty":0,"representative":512,"upper":(CAP-len(raw))//(len(line_prefix)+69),"audit":0}[kind]
+    n={"empty":0,"representative":100,"upper":(CAP-len(raw))//(len(line_prefix)+69),
+       "audit":0,"cap99":99,"legacy101":101}[kind]
+    target_n=min(n,100) if kind=="upper" else n
+    if kind=="upper":
+        owner_rows=math.ceil((n-target_n)/100)
+        sql(f"""INSERT INTO dot.principals(principal_id,display_label)
+          SELECT ('fa110000-0000-4000-8000-'||lpad(to_hex(i),12,'0'))::uuid,'ARM-D global key fixture'
+          FROM generate_series(1,{owner_rows}) i ON CONFLICT DO NOTHING""")
     expected=[]
-    for i in range(n):
+    for i in range(target_n):
         b=prefix_blob+hashlib.sha256(f"arm-d synthetic key {i}".encode()).digest()
         expected.append({"principal_id":TARGET,"fingerprint":"SHA256:"+base64.b64encode(hashlib.sha256(b).digest()).decode().rstrip("="),"algorithm":"ssh-ed25519"})
     with authorized.open("wb") as f:
         f.write(raw)
         for i in range(n):
             blob=prefix_blob+hashlib.sha256(f"arm-d synthetic key {i}".encode()).digest()
-            f.write(line_prefix+base64.b64encode(blob)+b"\n")
+            owner=TARGET if i<target_n else f"fa110000-0000-4000-8000-{1+(i-target_n)//100:012x}"
+            f.write(line_prefix.replace(TARGET.encode(),owner.encode())+base64.b64encode(blob)+b"\n")
     (root/"expected-keys.json").write_text(json.dumps(expected))
     proof={"attempt_id":"fa100000-0000-4000-9000-000000000001","utc":"2026-12-16T00:00:00Z",
            "actor_principal_id":principal,"target_principal_id":TARGET,"operation":"list","disposition":"ADMITTED"}
@@ -342,7 +350,7 @@ def seed_keys(kind):
     pair=(a+json.dumps(proof,separators=(",",":"))+"\n").encode()
     payload=pair*((CAP-65536)//len(pair)) if kind=="audit" else b""
     AUDIT_NAME.write_bytes(payload)
-    print(f"DOT_ARM_D_KEY_FIXTURE type={kind} key_rows={n} key_file_bytes={authorized.stat().st_size} starting_audit_bytes={len(payload)}",flush=True)
+    print(f"DOT_ARM_D_KEY_FIXTURE type={kind} target_key_rows={target_n} total_synthetic_key_rows={n} key_file_bytes={authorized.stat().st_size} starting_audit_bytes={len(payload)}",flush=True)
 
 
 def key_trials(kind):

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yintaitech/dot/internal/e4metrics"
+	"github.com/yintaitech/dot/internal/history"
 	"golang.org/x/sys/unix"
 )
 
@@ -231,6 +232,9 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 	next, keys, e := editAuthorizedKeys(original, i.Operation, i.Target, key, i.Fingerprint)
 	if errors.Is(e, ErrKeyConflict) {
 		return "CONFLICT", nil
+	}
+	if errors.Is(e, history.ErrLimit) {
+		return "LIMIT_EXCEEDED", nil
 	}
 	if e != nil {
 		return denied, nil

@@ -29,11 +29,14 @@ image is published by the draft PR. No 120k or Longitudinal is run.
   tail. Audit complete JSON and JSONL outputs, matching cursor and SQL,
   separately from the inventory samples.
 * C3: real optional package, missing audit bind negative, empty /
-  representative / near-limit ordinary registries and near-16-MiB healthy
+  representative / near-limit ordinary registries with the 100-active-keys
+  per-Principal rule, and near-16-MiB healthy
   audit log; record exact SHA-256 digest and sudo child counts, individual
   guard waits excluded from measured lock holds, list latency/peak RSS,
   audit scanning and backing reservation. Historic C3 fsync/termination
-  proofs are rerun by the normal fixture. No cache or weakened gate.
+  proofs are rerun by the normal fixture. No cache or weakened gate. The preceding
+  same-Principal near-100k read-only series is preserved as historical
+  pre-cap evidence, not a newly admitted key population.
 * Consumer pin: independently compile the actual DW-02 upstream B CLI at
   `4d2f2a83ee2fe8e0c226d97cf5a3393924506d17` and test consumer-facing
   inventory and catalog machine output with C Authority. As specified, B
