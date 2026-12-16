@@ -243,6 +243,13 @@ func logFailure(w io.Writer, format string, err error) int {
 func runLog(args []string) int {
 	o, err := parseLogArgs(args)
 	if err != nil {
+		// A typed parser can reject an earlier option before reaching a
+		// valid trailing --format. Preserve machine diagnostics using the
+		// same argument-aware format discovery as positional errors.
+		format, _ := invalidArgEnvelope(args)
+		if format == "json" || format == "jsonl" {
+			o.Format = format
+		}
 		return logFailure(os.Stdout, o.Format, err)
 	}
 	p, stage, original, repository, strand, err := hostconfig.LoadHistoryClient(o.Path, o.Remote, o.Implicit, o.Query.RepositoryID, o.Query.StrandID)
