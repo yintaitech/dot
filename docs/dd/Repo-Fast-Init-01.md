@@ -1,6 +1,6 @@
 # Repo-Fast-Init-01 — first whole-Repository clone performance design
 
-**Status: REVIEW CANDIDATE, not authorized for implementation.** Owner decision 2026-12-16: an initial repository clone is a one-time initialization, restarting it after failure is acceptable, and speed is the first performance priority. At 08:00 formal 120k/200k acceptance was explicitly suspended; at 08:08 owner selected detailed design review before implementation. This document extends PR #21 without revising reviewed product code or changing historical results. See [actual calibration and bottleneck report](../engineering/Repo-Scale-02-calibration.md).
+**Status: SUPERSEDED / PAUSED (2026-12-16 09:06 UTC+08). Not an implementation candidate.** See [Repo-Local-01](Repo-Local-01.md); do not implement the global bootstrap table, global reservations or Slot promotion in this historical alternative. Owner decision 2026-12-16: an initial repository clone is a one-time initialization, restarting it after failure is acceptable, and speed is the first performance priority. At 08:00 formal 120k/200k acceptance was explicitly suspended; at 08:08 owner selected detailed design review before implementation. This document extends PR #21 without revising reviewed product code or changing historical results. See [actual calibration and bottleneck report](../engineering/Repo-Scale-02-calibration.md).
 
 ## 1. Why a separate initial path
 

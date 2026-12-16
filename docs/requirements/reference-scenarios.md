@@ -1,5 +1,7 @@
 # Dot · Reference Scenarios
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** New synthetic lifecycle and failure scenarios replace the old creation/location commands with Repo clone/init and explicit single directory add; accepted-history S1–S4 oracle unchanged. See T01–24 and RLA-25..35; all pending. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Version: V0.9 — Approved initial CLI scope (unexecuted)
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Dot query alone. Each case uses the same six core concepts.
 

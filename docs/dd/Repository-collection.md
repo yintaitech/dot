@@ -1,5 +1,7 @@
 # Repository collection clone/update — implementation candidate
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Local collection layout, global registration/reservation and old CLI are superseded implementation candidates by Repository-local design. Preserve complete catalog/batch and independent version pin semantics, nonempty unmanaged collision refusal and monotonic refreshed observations. See [Repo-Local-01](Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Owner decision 2026-12-15: all customers' current accepted files must be available locally for Agent customer discovery. Repository remains authorization and collection scope; Strand remains independent workspace, history and atomic transaction scope. No Repository Revision, cross-Strand commit, automatic merge, complete history clone, index or DotHub API.
 
 ## Interface

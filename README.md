@@ -1,5 +1,7 @@
 # Dot
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Proposed new interface: dot init production:customers, dot add customer1, dot commit customer1 -m 'Initial customer data'. Empty Repo is valid; each local clone owns its .dot/SQLite, no global workspace registry. This is a design review candidate only, not the currently implemented CLI or a released product. See [Repo-Local-01](docs/dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 **Git for code. Dot for state.**
 
 The name is inspired by Steve Jobs’s idea of “connecting the dots”: an accepted change is a point in the history of state, and Dot connects those points into a continuous, trustworthy history. This is a brand metaphor, not a seventh core concept.

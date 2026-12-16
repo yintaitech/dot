@@ -1,5 +1,7 @@
 # DD-02 · CLI and restricted SSH protocol
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** D02-01 and §§2, final CLI amendment: replace standalone Genesis-only init and ordinary strand create. New grammar clone PROFILE:REPO [DIR], init PROFILE:REPO [DIR], add DIRECTORY, checkout existing authorized Strand, [DIRECTORY] for single-Strand operations; root no-target only status/update. Root Commit requires one managed directory; does not implicitly create; no batch writes or file staging. Detached exact result/resolve and historical selectors remain. Distinct strand_add_v1 request/receipt negotiation, no legacy creating fallback; original business digest/keys/outputs unchanged. §4 and §6 normal SSH and existing codes preserved; new reason mapping in Repo-Local-01 §10. See [Repo-Local-01](Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Version: V0.8 — Repository authorization amendment candidate (2026-12-15)
 Revision baseline: DD-02 V0.3 frozen at `ba1c8033d72632cab5814c4e010103550835d7ca`; V0.4 supersedes V0.3 following owner approval; prior versions retained in history.
 Baseline: `d6ab95fe87d5221dae855bb0238ff2d0069fa32c` — DD-01 V0.3 frozen; Definition V1.1 / SRS V0.9 / HLD V0.3 approved. G-DD OPEN.
@@ -9,7 +11,7 @@ Scope: external CLI, machine-readable outputs, trusted identity, canonical froze
 
 | ID | Candidate decision |
 |---|---|
-| D02-01 | One `dot` executable; 14 public command families (add independent freeze); no add/rm, visible staging/index, separate push or SDK/API. |
+| D02-01 | One `dot` executable; Repo-local command families including directory Add and independent freeze; no file-level add/rm, visible staging/index, separate push or SDK/API. |
 | D02-02 | Noninteractive CLI, versioned JSON/JSONL outputs and stable exit status; raw file output is explicit. |
 | D02-03 | Restricted SSH, explicit absolute remote executable, server-derived stable principal and pinned authority activation with verified succession; one command/session, no resident service. |
 | D02-04 | Versioned binary frames with bounded payload; UTF-8 JSON control and opaque byte streams; authorization on every output admission. |
@@ -27,15 +29,16 @@ Global options: `--format human|json|jsonl` (default human); `--workspace PATH` 
 
 | Command family | Proposed syntax and semantics |
 |---|---|
-| init | `dot init REMOTE:REPOSITORY/STRAND [DIRECTORY]`: explicitly register an existing local directory, including a nonempty ordinary-file tree, against the already-existing authorized Strand whose current HEAD is Genesis. Default directory is physical CWD. Preserve all files; no remote creation or accepting send. UUID form: `dot init --remote PROFILE --repository R --strand S [--workspace PATH]`. |
-| strand | `dot strand list [--repository REPOSITORY_ID]`; `dot strand create --repository REPOSITORY_ID --name NAME` (Repository Operator/Admin); discovery lists only effective authorized scope and current Revision identity. Without repository filter list authorized strands grouped by repository. |
-| checkout | `dot checkout REMOTE:REPOSITORY/STRAND [DIRECTORY] [--revision REVISION_ID]`; exact UUID flags remain supported, `--workspace` optional. Initial default physical CWD; existing managed CWD resolves its unique registered root. Without a locator, `dot checkout [--revision REVISION_ID]` uses that registered scope only. Default pin head, no clone, no nonempty adoption. |
-| clone | `dot clone PROFILE:REPOSITORY DIR`: complete current Strand snapshots under an independently pinned Repository collection; see [Repository collection](Repository-collection.md). |
-| update | `dot update`: clean complete Strand workspace, pin current head, fetch needed bytes; at collection root, synchronize independent pins; dirty/pending reject, no auto merge or stash. |
-| status | `dot status`: local base, complete scan state, pending/recovery status, all effective changes and ignore expansion; no authority call. |
+| init | Repo-Local-01 candidate: `dot init PROFILE:REPO [DIRECTORY]` binds existing ordinary directory to an empty authorized Repository, initializes .dot only, preserves files, creates no Strand. |
+| strand | `dot strand list [--repository REPOSITORY_ID]` remains authorized read. Ordinary strand create retired in candidate. |
+| add | `dot add DIRECTORY`: one existing first-level directory; durable idempotent create and Genesis binding, no business Commit or staging. |
+| checkout | Repo-Local-01 candidate: exact existing Strand in selected Repo; `dot checkout [DIRECTORY] [--revision ID]` for bound directory; explicit remote Strand locator and eligible directory for an unbound known Strand. No remote creation/implicit import. |
+| clone | `dot clone PROFILE:REPOSITORY [DIR]`: complete authorized fixed-pin snapshots, including zero members; private build and one durable no-replace directory publication. |
+| update | `dot update [DIRECTORY]`: clean complete Strand workspace, pin current head, fetch needed bytes; at collection root, synchronize independent pins; dirty/pending reject, no auto merge or stash. |
+| status | `dot status [DIRECTORY]`: local base, complete scan state, pending/recovery status, all effective changes and ignore expansion; no authority call. |
 | diff | `dot diff`: informational actual local changes, read-only; no freezing or metadata arguments. `dot diff [--repository R --strand S] --from REVISION_ID --to REVISION_ID`: exact historical Revision diff; `dot diff [--repository R --strand S] --from-version VERSION_ID --to-version VERSION_ID`: exact Asset Version diff (§2.2). No selection or per-file commit. |
-| freeze | `dot freeze [--format human|json|jsonl]`: complete local scan and immutable asset snapshot with exact diff, asset_digest, original authority binding and full request key (§2.1). No metadata, historical/selection arguments, remote mutation or candidate-management subcommands. |
-| commit | `dot commit -m MESSAGE [--context CONTEXT] [--expect INPUT_DIGEST]`: automatic whole effective candidate, or submit the exact protected review-bound package when --expect is supplied. No repository/strand override, candidate ID, selection or push. `dot commit` without -m only permits the no-change check, never accepts real changes (§2.1). |
+| freeze | `dot freeze [DIRECTORY] [--format human|json|jsonl]`: complete local scan and immutable asset snapshot with exact diff, asset_digest, original authority binding and full request key (§2.1). No metadata, historical/selection arguments, remote mutation or candidate-management subcommands. |
+| commit | `dot commit [DIRECTORY] -m MESSAGE [--context CONTEXT] [--expect INPUT_DIGEST]`: automatic whole effective candidate, or submit the exact protected review-bound package when --expect is supplied. No repository/strand override, candidate ID, selection or push. `dot commit` without -m only permits the no-change check, never accepts real changes (§2.1). |
 | log | `dot log [--repository R --strand S] [--revision REVISION_ID] [--limit N]` (workspace scope if omitted); reverse accepted revision order starting at the explicitly selected Revision (inclusive), otherwise pinned current head. Limit only restricts output, not required prefix validation. No cursor. See §2.3. |
 | show | `dot show [--repository R --strand S] --revision REVISION_ID [--path PATH]` or `--asset-version VERSION_ID`, `--transaction TRANSACTION_ID`, `--asset ASSET_ID` (one selector). Without path return exact manifest/metadata; asset selector returns its identity and version history including deletion; file bytes only through explicit `--output FILE|-`. |
 | result | `dot result --pending` in workspace, or `dot result --remote PROFILE --authority BINDING --repository R --strand S --owner PRINCIPAL_ID --request REQUEST_ID` for explicit detached recovery (§4.1); authoritative lookup only. `--owner` requires scoped Admin if not own principal. `--pending` performs explicit local reconciliation using original full key, not an authority mutation. |

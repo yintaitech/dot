@@ -110,3 +110,7 @@ Owner supplied the second-round Approve review and authorized the design freeze 
 ## Initial clone performance follow-up
 
 [Repo-Fast-Init-01](Repo-Fast-Init-01.md) is a detailed design review candidate responding to the actual 1k/10k calibration and the owner speed-first fresh clone preference. Formal large scale remains paused.
+
+## Repository self-contained architecture (2026-12-16)
+
+[Repo-Local-01](Repo-Local-01.md) + [impact and retirement map](Repo-Local-01-impact.md) are the current **G-RL design review candidates**. Repo-Fast-Init-01 superseded. The old global Registry implementations are still present until separately authorized replacement; no dual runtime is planned. The scope-specific amendments in Definition/SRS/HLD/DD-01–05 apply to this review candidate only. PR21 remains Draft; no coding or capacity/longitudinal tests authorized. Remote Scale-02 code and historical actual 1k/10k evidence retained.

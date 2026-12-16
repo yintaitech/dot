@@ -1,5 +1,7 @@
 # Repo Scale-02 implementation candidate — OPEN until joint scale acceptance
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Historical code/measurements below retained. Global local layout and old formal runner are not future acceptance baseline; no formal execution while Repo-Local-01 design is under review. New implementation/regression/calibration require independent approval. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Owner approved direct implementation after the 6891b1b review; corrected design `ced1829`. PR21 only, after PR20 merge. The two P1 and two P2 design findings have corresponding candidate code and focused tests. No production deployment or formal scale/longitudinal runs.
 
 - RSC-01: repository catalogue uses one ordered membership/HEAD join under the existing parent authorization lock, no per-Strand SQL round trips for capture; exact independently admitted pins still verified when downloaded. Existing protected-frame authorization preserved. Repository-specific label bound 4096 bytes (consistent with Registry member staging), row/encoded-byte overflow returns authorized limit and no partial catalogue.

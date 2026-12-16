@@ -1,5 +1,7 @@
 # Dot · FAQ
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Future local model: clone entire authorized Repo or init existing local directory against empty remote; add one existing directory creates/enrolls Strand, not staging. Commit commits only managed Strand; no hidden Add or Push. Existing historical import guidance applies to per-Strand ordinary files, not old init grammar. See [Repo-Local-01](dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 ## Is Dot a database?
 
 No. Dot aims to provide transactional version control for persistent state on top of a mature transactional storage engine. It is not a general-purpose database replacement.
@@ -34,7 +36,7 @@ Not yet. Dot is in design; there is no released implementation or verified produ
 
 ## How does the initial CLI recognize changes?
 
-The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible staging area, add/rm commands or selective commit. Optional .dotignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
+The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible file staging area, file-level add/rm or selective commit. Candidate directory Add is a one-time Strand enrollment, not file selection. Optional .dotignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
 
 ## Does the `dot` command conflict with Graphviz?
 
@@ -42,7 +44,7 @@ Yes, Graphviz also provides an executable named `dot`. The intended product CLI 
 
 ## How do I import a Git working directory?
 
-Before `dot init`, review all Git exclusions, including nested `.gitignore` files and local excludes. Dot reads only the root `.dotignore`. Translate the patterns explicitly. For example, put these rules on separate lines in that file and adjust them for your project.
+Before enrolling a directory using candidate `dot add DIRECTORY`, review all Git exclusions, including nested `.gitignore` files and local excludes. Dot reads only the root `.dotignore`. Translate the patterns explicitly. For example, put these rules on separate lines in that file and adjust them for your project.
 
 ```text
 **/.git/

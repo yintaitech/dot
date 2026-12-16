@@ -1,5 +1,7 @@
 # Registry Scale-01 implementation evidence (OPEN)
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Historical code/measurements below retained. Global local layout and old formal runner are not future acceptance baseline; no formal execution while Repo-Local-01 design is under review. New implementation/regression/calibration require independent approval. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Design baseline fba79a4, PR #20. Code implementation and independent review completed; formal scale acceptance OPEN. Historical checkpoints below retain their original evidence scope.
 
 ## Foundation checkpoint

@@ -1,5 +1,7 @@
 # Dot · Requirements Traceability
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Map existing BR-M01/M07/W01–04/T01–03/T06–10/A01–06/I01–03 to T01–24/RLA-25..35; see companion acceptance map. No new acceptance credit or deletion of existing 39 Must. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Version: V0.9 — Approved initial CLI scope (unexecuted)
 
 Source: approved Definition V1.1 / SRS V0.9; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. V0.7 approved on 2026-12-14 at e9922c0; V0.9 approved by owner on 2026-12-14. All acceptance evidence remains unexecuted. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.

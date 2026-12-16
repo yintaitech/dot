@@ -1,5 +1,7 @@
 # DD-01 · PostgreSQL storage and authority
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** D01 creation extension: existing CreateStrand has no persisted request identity. Adopt a distinct versioned strand_add_v1 with authenticated (repository, owner, create_request), proposed Strand ID, canonical name/input hash and exact original Genesis. Under existing repository exclusive lock and fresh role, original receipt is checked before name conflicts; new Strand and Genesis plus immutable receipt commit atomically, replay returns the exact Genesis (even if HEAD advanced), mismatch/no permission fail closed. No new business Transaction or terminal Commit ledger semantics; only minimal receipt table, privileges and migration, included in authority verification/backup. Preserve existing history commitment/roles/SSH. See [Repo-Local-01](Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Version: V0.5 — Repository authorization amendment candidate (2026-12-15)
 Baseline: `105a62bc2e11feb271cf003b96f63a6248c1d80e` · Definition V1.1 / SRS V0.9 / HLD V0.3; G-HLD PASSED.
 Scope: implementable physical model and transaction semantics, not migration code or runtime evidence. DD-02 owns encoding/protocol, DD-03 local durability, DD-04 recovery deployment, DD-05 tests. The six product concepts are unchanged. Names below are internal relational names; clients see only CLI contracts.

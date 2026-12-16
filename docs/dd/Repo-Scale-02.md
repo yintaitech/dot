@@ -1,5 +1,7 @@
 # Repo Scale-02 — complete catalogue and bounded repository synchronization
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Keep implemented, independently reviewed set-oriented remote Catalog, 200k wire catalogue, bounded multi-member snapshot and JSONL. Local v3 global Registry and per-member clone checkout replaced by Repo-local private build. Formal 120k/200k and E5 paused; 1k/10k historical metrics retained, new protocol-independent local design awaits G-RL. See [Repo-Local-01](Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 **Status: owner approved implementation after the 2026-12-15 23:51 review corrections; not capacity evidence.** Follows the independently reviewed Registry Scale-01 PR20 (`6266a0f`, merged `d9a7f5679ca813b69a2461e00c9b0a18002026df` after Foundation [49579285353](https://github.com/yintaitech/dot/actions/runs/49579285353)). Owner sequence: finish both implementations and independent code reviews, then coordinated scale acceptance; E5 remains separate. No new long runs or production deployment in this phase.
 
 ## 1. Goal and boundaries

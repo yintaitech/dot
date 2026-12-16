@@ -1,5 +1,7 @@
 # Dot · System Requirements Specification
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** BR-M01/AT-M01 also require legal 0-Strand Repository and explicit Init/Clone/Add; BR-W01/AT-W01 require same-repo directory target, full eligible change set, unmanaged Commit refusal and no staging; BR-W04/AT-W04 require repository-local root/slot identity, static same-filesystem move, exact creation/commit recovery and no published-state reset. BR-T07/T08 original commit keys unchanged; Add has distinct creation receipt, BR-A01–06 role/diagnostics unchanged; BR-I03 no replay on new lineage. These are amendments within the same 39 Must. New oracles T01–24/RLA-25..35 are unexecuted. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Version: V0.11 — Repository authorization amendment candidate
 Status: Owner confirmed repository-level Admin/Operator roles on 2026-12-15; independent review pending. Prior V0.10 recovery amendment and other frozen requirements retained. 39 Must; no new formal credit.
 Definition source: approved Definition V1.0 / Roadmap V0.10 at e9922c0; this PR proposes [Definition V1.1](../../DEFINITION.md) and [Roadmap V0.11](../ROADMAP.md); previous merged Definition V0.11 / Roadmap V0.7 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. §§5–8 preserve historical decisions; §§9–10 record the proposed scope change, overriding the historical scope for this candidate only.
@@ -30,7 +32,7 @@ Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-M01 | Must | §4; §5.1 | **Repository 与 Strand**：提供创建、识别、管理与按授权列举 Repository/Strand 的能力；每个 Strand 具有独立当前 Revision 和唯一正式版本历史；管理范围与版本边界分离。 | AT-M01：在两个 Repository、三个 Strand 中分别创建与更新；仅目标 Strand 推进，授权外范围不可发现。 |
+| BR-M01 | Must | §4; §5.1 | **Repository 与 Strand**：提供创建、识别、管理与按授权列举 Repository/Strand 的能力；每个 Strand 具有独立当前 Revision 和唯一正式版本历史；管理范围与版本边界分离。Repo-Local-01 候选：Repository 可有零 Strand，独立可初始化；Add 单目录原子创建远端 Strand/Genesis 并可恢复本地绑定。 | AT-M01：在两个 Repository、三个 Strand 中分别创建与更新；仅目标 Strand 推进，授权外范围不可发现。 |
 | BR-M02 | Must | §3; §4 | **稳定资产身份**：身份独立于路径、内容与物理位置；修改保留身份；逻辑删除后同路径新建为新身份，原引用不变。首期不自动推断改名或提供专用改名操作；显式删除与新建是不同身份。 | AT-M02：相同内容不同身份；修改与改回各自版本；删除后同路径重建不复用旧身份；未支持改名明确拒绝，普通路径变化不自动识别为改名。 |
 | BR-M03 | Must | §4; §5.1 | **独立资产版本**：已接受的 Asset Version 具有精确身份与不可变内容；实际版本化变化生成新版本，未变化资产沿用原版本；版本身份不是内容摘要。 | AT-M03：A/B 初始 V1，修改 A 后 A 为新版本且 B 沿用 V1；读取旧 A 返回原字节。 |
 | BR-M04 | Must | §4; §5.1 | **Strand Revision**：每次接受改变 Strand 状态的事务产生对应 Revision；Revision 确定完整逻辑资产集合及对应版本；不强制复制全部内容。 | AT-M04：连续三次事务后逐一重建三个状态，与独立预期一致；拒绝事务不推进。 |
@@ -67,7 +69,7 @@ Must = 首期强制需求（V0.9 已批准）；Deferred = 延期、保留编号
 
 | ID | Priority | Definition source | Requirement and boundary | Acceptance assertion |
 |---|---|---|---|---|
-| BR-W01 | Must | §3; §5.5 | **完整普通文件工作区**：一个工作区对应完整 Strand 及固定 Revision，Dot 管理保护的完整基准清单和身份/版本/摘要。仅完整可信扫描可推导删除；未完成 checkout、读错、清单损坏或扫描不确定时安全拒绝；默认自动识别并提交完整受管理工作区全部有效新增、修改和删除；不支持部分工作区、选择性提交、用户可见暂存区、add/rm。支持 .dotignore 忽略未纳管文件；候选语义为根目录规则文件自身版本化、已纳管资产不因规则匹配而忽略或删除，规则无效/扫描不可信安全拒绝。规则变更或删除使原忽略的未纳管文件进入候选时，status/diff 与 commit 发送前提供机器可读路径提示，仍按全部有效变化冻结和审核，无强制交互或选择性提交。Dot 提供冻结候选实际差异和准确输入绑定，应用不自建扫描、映射或 Diff。 | AT-W01：完整 A 改 B 删 C 增；未完成 checkout 或扫描错误不能产生删除；明确空 Strand 与不完整工作区区分；双首次写竞争仅一接受；旧绑定不能接受改变的内容；忽略新文件不纳入变化，已纳管匹配规则的修改/删除仍识别，规则文件变化可追溯；移除/放宽规则使已有忽略文件重新纳入时提示具体路径，冻结后变化不进入旧绑定；无显式 add/rm，全部有效变化原子接受。 |
+| BR-W01 | Must | §3; §5.5 | **完整普通文件工作区**：一个工作区对应完整 Strand 及固定 Revision，Dot 管理保护的完整基准清单和身份/版本/摘要。仅完整可信扫描可推导删除；未完成 checkout、读错、清单损坏或扫描不确定时安全拒绝；默认自动识别并提交完整受管理工作区全部有效新增、修改和删除；不支持部分工作区、选择性提交、用户可见文件暂存区及文件级 add/rm；Repo-Local-01 候选目录 Add 仅创建纳管关系。支持 .dotignore 忽略未纳管文件；候选语义为根目录规则文件自身版本化、已纳管资产不因规则匹配而忽略或删除，规则无效/扫描不可信安全拒绝。规则变更或删除使原忽略的未纳管文件进入候选时，status/diff 与 commit 发送前提供机器可读路径提示，仍按全部有效变化冻结和审核，无强制交互或选择性提交。Dot 提供冻结候选实际差异和准确输入绑定，应用不自建扫描、映射或 Diff。 | AT-W01：完整 A 改 B 删 C 增；未完成 checkout 或扫描错误不能产生删除；明确空 Strand 与不完整工作区区分；双首次写竞争仅一接受；旧绑定不能接受改变的内容；忽略新文件不纳入变化，已纳管匹配规则的修改/删除仍识别，规则文件变化可追溯；移除/放宽规则使已有忽略文件重新纳入时提示具体路径，冻结后变化不进入旧绑定；无显式 add/rm，全部有效变化原子接受。 |
 | BR-W02 | Must | §5.5 | **资产级增量**：首次物化完整 Strand；后续完整工作区更新及提交仅传所需变化或缺少的资产字节，保持完整逻辑视图及历史；授权隔离范围内复用，不要求文件内部增量或分块。 | AT-W02：只修改一项，核对无未变内容的重复传输（协议元数据除外），重建完整工作区与 oracle 相同。 |
 | BR-W03 | Must | §5.5; §5.6 | **传输中断与普通文件**：支持范围内的文件可流式传输；内容传输可以分阶段；上传完成不等于接受；中断、资源超限、缺失内容或校验失败不得留下可见半提交；未接受内容按授权隔离。 | AT-W03：文本与普通二进制文件混合提交，分别中断上传及接受；验证历史、候选及授权隔离。 |
 | BR-W04 | Must | §5.5 | **候选保护与本地恢复**：可信调用方冻结候选，Dot 提供准确绑定；提交不能以旧绑定接受新输入。发送前持久化可信主体完整请求键及冻结候选；未决状态跨重启保留，禁止同工作区 update 或不安全新提交，允许查看；原工作区终局后方可推进（未送达请求的可信无输入绑定屏障可解除 pending；接受必须核对原键及输入绑定）。BR-I03 灾难例外只允许隔离旧工作区，显式选择新权威并新建工作区；不得清除旧 pending、改绑或重放。脏工作区拒绝更新（仅忽略的未纳管文件不算脏）；更新不得覆盖冲突的忽略文件；更新中断可恢复到完整旧态或完整新态；远端接受而本地失败按原结果恢复，基准推进到实际接受版本且保留冻结后本地修改。拒绝保留候选，未知不视为拒绝。 | AT-W04：脏/未决更新拒绝；断电、丢回执、CLI 重启、终局后本地写失败；原请求恢复不重复接受；接受 R2 后 live file 又修改且远端 R3，基准仍 R2，后续修改保持 dirty；旧绑定拒绝新内容/路径/元数据/证据；失败更新不留下混合基准；忽略文件与远端目标路径冲突则拒绝并保留；冻结规则或有效候选变化不得冒用旧绑定；发送前崩溃后无绑定屏障可恢复，未知或主体不匹配仍 pending。 |

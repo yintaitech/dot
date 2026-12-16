@@ -1,5 +1,7 @@
 # DD-05 · Deterministic acceptance and PoC implementation plan
 
+> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Implement new Repo-Local-01 T01–24/RLA-25..35 and preserve all existing authority/history/candidate/fault oracles with new local topology. 39 Must retained; no historical passes applied to new design. Separate lifecycle/fixture, independent review, authorized 1k/10k calibration and formal 120k/200k gate. Update ordinary local isolation assumptions: Harness fixture optional; same-UID malicious tampering outside product scope. See [Repo-Local-01](Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+
 Version: V0.3 — Frozen (2026-12-14)
 Approved Dot baseline: `c00d37d459d5f2ee031671411427b1f8c75c2a70` — Definition V1.2 / SRS V0.10 / HLD V0.4 / DD-01 V0.4 / DD-02 V0.5 / DD-03 V0.4 / DD-04 V0.2. Joint Business baseline: `76b0b1151305c3cf28680949c19a815a230c6a40` — Joint Commit V0.4 / AS-01–03 V0.6; consumer implementation deferred.
 Limited interface dependency: DD-02 V0.6 approved in this same PR adds the exact Revision selector to log and specifies its compact machine projection. DD-02 V0.5 retained historically. No change to DD-01/03/04, SRS or HLD.
