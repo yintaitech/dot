@@ -184,6 +184,9 @@ func FindLocalRepo(path string) (root string, err error) {
 	}
 	for p := path; p != "/"; p = filepath.Dir(p) {
 		st, e := os.Lstat(p)
+		if os.IsPermission(e) {
+			return "", e
+		}
 		if e == nil && st.IsDir() && st.Mode()&os.ModeSymlink == 0 {
 			if _, e = os.Lstat(filepath.Join(p, ".dot")); e == nil {
 				return p, nil
