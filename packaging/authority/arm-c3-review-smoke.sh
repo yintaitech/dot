@@ -184,12 +184,29 @@ grant_manager() {
   jq -er '.data[0].enrollment_id'
 }
 old_enrollment=$(enrolled)
+revocation_guard_refusals=0
+revoke_manager_for_race(){
+ local rc=0 status trial
+ for trial in 1 2 3; do
+  rc=0
+  dot_auth admin authority revoke --principal "$principal" --fingerprint "$manager_fp" --format json >"$c3/review-local-revoke.json" || rc=$?
+  status=$(jq -r '.status' "$c3/review-local-revoke.json")
+  printf 'DOT_ARM_C3_REVIEW_LOCAL_REVOKE race=%s attempt=%s exit=%s status=%s\n' "$race" "$trial" "$rc" "$status"
+  if [[ "$rc:$status" == 0:OK ]]; then return 0; fi
+  # Host-local RETRYABLE is ErrManagementBusy before publication. Never
+  # retry unknown results or a generic denial in this concurrency oracle.
+  [[ "$rc:$status" == 8:RETRYABLE ]] || return 1
+  revocation_guard_refusals=$((revocation_guard_refusals+1))
+  sleep .1
+ done
+ return 1
+}
 for race in revoked re-enrolled; do
  open_review pre-admit-stop
  fault_add >"$c3/$race.result" &
  writing_job=$!
  helper_pid=$(await_stage pre-admit)
- dot_auth admin authority revoke --principal "$principal" --fingerprint "$manager_fp" --format json | jq -e '.status=="OK"'
+ revoke_manager_for_race
  if [[ $race == re-enrolled ]]; then
   replacement=$(grant_manager)
   test "$replacement" != "$old_enrollment"
@@ -205,4 +222,4 @@ for race in revoked re-enrolled; do
 done
 capture >"$c3/review-rows.after"
 cmp "$c3/review-rows.before" "$c3/review-rows.after"
-echo 'DOT_ARM_C3_REVIEW_ENROLLMENT launched_then_revoked=true same_key_reenrolled_rejected=true old_terminal_not_sent=true ordinary_state_unchanged=true db_rows_unchanged=true'
+echo "DOT_ARM_C3_REVIEW_ENROLLMENT launched_then_revoked=true same_key_reenrolled_rejected=true old_terminal_not_sent=true ordinary_state_unchanged=true db_rows_unchanged=true confirmed_pre_mutation_retries=$revocation_guard_refusals"
