@@ -80,3 +80,7 @@ No formal 3,000 Revision longitudinal rerun or E5/RDS deployment as part of this
 3. After review fixes, execute coordinated calibration and request decision only if thresholds need approval or a real blocker requires it. Run fixed joint acceptance, preserve exact evidence, then decide closure/E5 independently.
 
 **Review clarification:** at batch acknowledgement, before any response frame is attempted for each member, and at final batch END, permitted terminal diagnostics retain the standalone denied/integrity distinction. An integrity diagnostic requires fresh scoped authorization; revoke or changed role returns sanitized DENIED instead. A diagnostic aborts the entire batch, requires exact operation, EOF and incomplete SSH exit, and never publishes buffered members. A partial member response is still an incomplete transfer, never a fabricated diagnostic.
+
+## Follow-up design gate
+
+The [Repo-Fast-Init-01](Repo-Fast-Init-01.md) proposal is separate from the reviewed ordinary Scale-02 path and requires explicit design approval. [Actual calibration](../engineering/Repo-Scale-02-calibration.md) identified local apply cost. Owner paused formal 120k/200k; do not use the prepared formal entry point until a separate release decision.

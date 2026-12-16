@@ -106,3 +106,7 @@ Owner supplied the second-round Approve review and authorized the design freeze 
 ## Repository scale follow-up
 
 [Registry Scale-01](Registry-Scale-01.md) code reviewed and merged, coordinated capacity acceptance still OPEN. [Repo Scale-02](Repo-Scale-02.md) is a separate design candidate for complete remote catalogues and bounded synchronization; no frozen DD baseline or historic acceptance is silently changed.
+
+## Initial clone performance follow-up
+
+[Repo-Fast-Init-01](Repo-Fast-Init-01.md) is a detailed design review candidate responding to the actual 1k/10k calibration and the owner speed-first fresh clone preference. Formal large scale remains paused.
