@@ -141,7 +141,10 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 		return denied, nil
 	}
 	cfg, e := pgx.ParseConfig(url)
-	if e != nil {
+	// Reject a wrong endpoint before even opening a connection or sending
+	// Bootstrap authentication material. The actual identity is rechecked
+	// after TLS under the fixed role.
+	if e != nil || b.verifyConfig(cfg) != nil {
 		return denied, nil
 	}
 	cfg.ConnectTimeout = 3 * time.Second

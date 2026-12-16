@@ -104,7 +104,22 @@ c3_fixture() (
  expect_key 3 "$c3/bad-bootstrap-role" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
  armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
  armq 'REVOKE pg_write_all_data FROM dot_host_bootstrap_login' >/dev/null
- echo "DOT_ARM_C3_AUTH_RECHECK bootstrap_role_closure=true lost_sink_reconciled=true"
+ # Wrong canonical DB selection, then a separately mounted audit file, both
+ # fail closed without changing keys or stopping the original B lane.
+ docker rm -f "$authority" >/dev/null
+ sudo jq '.database_url |= sub("/postgres\\?"; "/wrong_bootstrap_db?")' "$root/authority/bootstrap.json" >"$c3/mismatch-bootstrap"
+ sudo install -o root -g root -m 0600 "$c3/mismatch-bootstrap" "$root/authority/bootstrap.json"
+ restart_c3
+ expect_key 3 "$c3/wrong-bootstrap-endpoint" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+ armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
+ docker rm -f "$authority" >/dev/null
+ sudo install -o root -g root -m 0600 "$root/bootstrap" "$root/authority/bootstrap.json"
+ sudo install -o root -g root -m 0600 /dev/null "$c3/nested-audit"
+ restart_c3 -v "$c3/nested-audit:/var/log/dot/arm-key-audit.jsonl"
+ expect_key 3 "$c3/nested-audit-refused" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+ sudo test ! -s "$c3/nested-audit"
+ sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
+ echo "DOT_ARM_C3_AUTH_RECHECK bootstrap_role_closure=true exact_bootstrap_endpoint=true nested_audit_mount_denied=true lost_sink_reconciled=true"
  sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
  # Audit is durable and never logs private data, public blob, enrollment,
  # command arguments, or bootstrap DSN. A bad tail fails closed across restart.

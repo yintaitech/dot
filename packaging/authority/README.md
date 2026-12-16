@@ -228,8 +228,9 @@ this optional variant. No new listener or login account is added.
 
 With management stopped and all old SSH/dispatcher/sudo/helper/DB sessions
 drained, provision a persistent private root-owned `/var/log/dot` directory
-bind (0700), with an initially empty `arm-key-audit.jsonl` (root:root 0600).
-Keep the existing root-owned key files and both locks in `/etc/dot`.
+bind on the supported Linux ext4 host filesystem (0700), with an initially empty `arm-key-audit.jsonl` (root:root 0600).
+The log must live inside that bind, not on a separate file mount. Keep the
+existing root-owned key files and both locks in `/etc/dot`.
 Independently configure the protected bootstrap and exact ARM DB witness,
 then opt in with `ordinary_key_management: true` and the SHA256 of the
 packaged helper in `/etc/dot/arm-01c.json`. The Principal flag is separate.

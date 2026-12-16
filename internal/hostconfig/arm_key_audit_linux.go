@@ -101,8 +101,10 @@ func openARMKeyAudit() (*armKeyAudit, error) {
 		return nil, e
 	}
 	var st unix.Stat_t
-	var selected, parent unix.Statx_t
+	var selected, parent, fileMount unix.Statx_t
+	var fs unix.Statfs_t
 	if unix.Fstat(dir, &st) != nil || st.Gid != 0 || st.Mode&07777 != 0700 ||
+		unix.Fstatfs(dir, &fs) != nil || fs.Type != unix.EXT4_SUPER_MAGIC ||
 		unix.Statx(dir, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &selected) != nil ||
 		unix.Statx(unix.AT_FDCWD, "/var/log", unix.AT_SYMLINK_NOFOLLOW, unix.STATX_MNT_ID, &parent) != nil ||
 		selected.Mask&unix.STATX_MNT_ID == 0 || parent.Mask&unix.STATX_MNT_ID == 0 || selected.Mnt_id == parent.Mnt_id {
@@ -120,7 +122,9 @@ func openARMKeyAudit() (*armKeyAudit, error) {
 		return nil, ErrConfig
 	}
 	a := &armKeyAudit{dir: dir, f: os.NewFile(uintptr(fd), armAuditName)}
-	if unix.Fstat(fd, &a.st) != nil || a.st.Uid != 0 || a.st.Gid != 0 || a.st.Nlink != 1 ||
+	if unix.Fstat(fd, &a.st) != nil ||
+		unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &fileMount) != nil ||
+		fileMount.Mask&unix.STATX_MNT_ID == 0 || fileMount.Mnt_id != selected.Mnt_id || a.st.Uid != 0 || a.st.Gid != 0 || a.st.Nlink != 1 ||
 		a.st.Mode != (unix.S_IFREG|0600) || a.st.Size < 0 || a.st.Size > armAuditLimit-2*armAuditRecordLimit ||
 		!a.selected() || validateARMAudit(io.NewSectionReader(a.f, 0, a.st.Size)) != nil ||
 		unix.Fallocate(fd, unix.FALLOC_FL_KEEP_SIZE, a.st.Size, 2*armAuditRecordLimit) != nil {
