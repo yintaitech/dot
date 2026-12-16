@@ -341,3 +341,13 @@ diagnostic. A silently suppressed SQL insert with confirmed rollback is
 `INTEGRITY_ERROR` (exit 6) and also `NOT_ACCEPTED`. Neither status is produced
 after a potentially accepted mutation whose terminal result could not be
 verified.
+
+#### ARM-01C design gate (not an implemented capability)
+
+[ARM-01C](ARM-01C-key-helper-threat-review.md) proposes remote
+`admin principal create/list` and `admin principal key add/list/revoke`
+on the management profile. Its private host-helper ABI, peer credentials,
+audit and custody rules are not public wire operations. The vetted B command,
+status, exit and complete-result rules remain authoritative and C cannot
+advertise unsupported/disabled capability. The proposal is for independent
+security review; do not install a helper or enable C from this document.
