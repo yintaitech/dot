@@ -112,9 +112,11 @@ assert already["type"] == "complete" and already["scope"] == new["scope"] and al
 empty = machine(cli("log", "--format", "json", cwd=managed), "log", "OK")
 assert (empty["item_count"], empty["data"], empty["revision_id"], empty["sequence"]) == ("0", [], genesis, "0")
 pre = authority_rows()
-bad_limit = machine(cli("log", "--limit", "0", "--format", "jsonl", cwd=managed, code=2), "log", "INVALID_INPUT")
-excess = machine(cli("log", "--limit", "100001", "--format", "jsonl", cwd=managed, code=8), "log", "LIMIT_EXCEEDED")
-assert all(d["type"] == "error" and d.get("data") is None for d in (bad_limit, excess))
+for limit, code, status in (("0", 2, "INVALID_INPUT"), ("100001", 8, "LIMIT_EXCEEDED")):
+    for args in (("log", "--limit", limit, "--format", "jsonl"),
+                 ("--format", "jsonl", "log", "--limit", limit)):
+        d = machine(cli(*args, cwd=managed, code=code), "log", status)
+        assert d["type"] == "error" and d.get("data") is None, d
 assert authority_rows() == pre
 
 # A real Commit can succeed on the authority even when the response sink
