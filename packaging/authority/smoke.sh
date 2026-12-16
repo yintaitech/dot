@@ -141,3 +141,5 @@ echo 'DOT_AUTHORITY_IMAGE_PG_SSH_SMOKE complete'
 source packaging/authority/arm-smoke.sh
 
 source packaging/authority/arm-c1-smoke.sh
+
+source packaging/authority/arm-c2-smoke.sh
