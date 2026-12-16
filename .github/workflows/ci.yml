@@ -7,6 +7,18 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      acceptance_profile:
+        description: 'Explicit acceptance scope (longitudinal only after final review)'
+        required: true
+        type: choice
+        default: foundation
+        options:
+          - foundation
+          - live-boundaries
+          - physical-boundaries
+          - history-boundaries
+          - longitudinal
 
 permissions:
   contents: read
@@ -22,6 +34,9 @@ jobs:
     timeout-minutes: 30
     env:
       DOT_E3_LONGITUDINAL: regression
+      DOT_E5_LIVE_CAPACITY: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'live-boundaries' && '1' || '0' }}
+      DOT_E5_PHYSICAL_LIMITS: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'physical-boundaries' && '1' || '0' }}
+      DOT_E5_HISTORY_CAPACITY: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'history-boundaries' && '1' || '0' }}
     steps: &suite_steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node.js 24)
         id: checkout
@@ -32,6 +47,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          printf 'E5_LIVE_CAPACITY=%s E5_PHYSICAL_LIMITS=%s E5_HISTORY_CAPACITY=%s\n' "${DOT_E5_LIVE_CAPACITY:-0}" "${DOT_E5_PHYSICAL_LIMITS:-0}" "${DOT_E5_HISTORY_CAPACITY:-0}"
           case "$DOT_E3_LONGITUDINAL" in
             regression|full) printf 'LONGITUDINAL_MODE=%s\n' "$DOT_E3_LONGITUDINAL" ;;
             *) exit 2 ;;
@@ -57,7 +73,7 @@ jobs:
           # Only module retrieval needs network. Committed sources stay read-only.
           docker run --rm -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; cp -a /src/. /tmp/source; cd /tmp/source; go mod tidy; cmp /src/go.mod go.mod; cmp /src/go.sum go.sum; go mod verify'
           # Actual compilation and test execution have no network or writable source.
-          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture -e DOT_E5_BOUNDARY_STREAM="${DOT_E5_LIVE_CAPACITY:-0}" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
       - name: Record host filesystem support
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
@@ -95,7 +111,21 @@ jobs:
           docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python tests/oracle/e1_sql.py | docker exec -i "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
           test -s "$e1_dir/store.test"
           docker cp "$e1_dir/store.test" "$name:/tmp/store.test"
-          docker exec -e DOT_E1_PG_FIXTURE=1 "$name" /tmp/store.test -test.v
+          docker exec -e DOT_E1_PG_FIXTURE=1 -e DOT_E5_LIVE_CAPACITY="${DOT_E5_LIVE_CAPACITY:-0}" "$name" /tmp/store.test -test.v
+          # The separate exact-history synthetic fixtures use constrained COPY
+          # setup only, followed by real Authority checks. Explicit profile.
+          if [ "${DOT_E5_HISTORY_CAPACITY:-0}" = 1 ]; then
+            docker exec "$name" sh -ec 'df -Pk /var/lib/postgresql/data; df -Pi /var/lib/postgresql/data; test "$(df -Pk /var/lib/postgresql/data | tail -1 | awk "{print \$4}")" -ge 4194304'
+            for spec in 'revisions 100000 1' 'transitions 2000 500'; do
+              read -r kind revisions assets <<< "$spec"
+              echo "E5D_HISTORY_SETUP kind=$kind revisions=$revisions assets=$assets"
+              time docker run --rm --network none -v "$PWD:/src:ro" -v "$e1_dir:/e1" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python tests/oracle/e4_fixture.py --fixed --revisions "$revisions" --assets "$assets" --repository 00000000-0000-4000-8000-000000000001 --owner 00000000-0000-4000-8000-000000000003 --seed "e5-$kind" --summary "/e1/e5-$kind.json" | docker exec -i "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+              docker cp "$e1_dir/e5-$kind.json" "$name:/tmp/e5-$kind.json"
+              rm "$e1_dir/e5-$kind.json"
+            done
+            docker exec -e DOT_E1_PG_FIXTURE=1 -e DOT_E5_HISTORY_CAPACITY=1 "$name" /tmp/store.test -test.v -test.run '^TestPostgresE5HistoryCapacity$' -test.timeout 20m
+            docker exec "$name" sh -ec 'df -Pk /var/lib/postgresql/data; df -Pi /var/lib/postgresql/data'
+          fi
           # Use a separate disposable image with OpenSSH installed; no host ports,
           # secrets or production endpoint. Package retrieval occurs before test.
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -138,7 +168,7 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
             docker logs "${name}-ssh" 2>&1 || true
             exit 1
@@ -209,7 +239,7 @@ jobs:
     # check, never an ordinary PR check (including ready_for_review).
     # The operator selects the candidate branch/ref and verifies its SHA.
     needs: foundation
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'longitudinal' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -273,14 +303,23 @@ jobs:
           test "$(docker run --rm --network none --entrypoint /opt/dot/bin/dot dot-authority:ci --version)" = "dot $DOT_VERSION"
           test "$(docker run --rm --network none --entrypoint sha256sum dot-authority:ci /opt/dot/bin/dot | cut -d' ' -f1)" = "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)"
           bash packaging/authority/smoke.sh dot-authority:ci
+      # PR and manual acceptance runs still build and smoke-test the exact
+      # image but do not persist large release archives.
+      - name: Save verified Authority image for publication
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
           docker save dot-authority:ci -o "$RUNNER_TEMP/dot-authority.tar"
           (cd "$RUNNER_TEMP"; sha256sum dot-authority.tar > dot-authority.tar.sha256)
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         with:
           name: dot-linux-amd64
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         with:
           name: dot-authority-image
           path: |

@@ -135,6 +135,8 @@ if [ "$1" = run ]; then
   grep -Fx 'E5C_IDENTITY_FIXTURE complete M01=pass M02=pass M03=pass' /fixture/e5-identity.log
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_cli_contract.py | tee /fixture/e5-cli-contract.log
   grep -Fx 'E5C_CLI_CONTRACT complete' /fixture/e5-cli-contract.log
+  PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_file_path_metadata_boundaries.py | tee /fixture/e5-file-path-metadata.log
+  grep -Fx 'E5D_FILE_PATH_METADATA complete' /fixture/e5-file-path-metadata.log
 fi
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = run ]; then bash /src/tests/ssh/principal_fixture.sh; fi
@@ -220,6 +222,10 @@ python3 /src/tests/ssh/e4_history.py smoke | tee /fixture/e4-history-smoke.log
 grep -Fx 'E4_HISTORY_SMOKE complete revisions=20' /fixture/e4-history-smoke.log
 PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_history_10k.py | tee /fixture/e5-history-10k.log
 grep -Fx 'E5C_HISTORY_10K complete revisions=10000 exact_ranges=5000..4901,4900..4801 combined_equivalent=true' /fixture/e5-history-10k.log
+if [ "${DOT_E5_PHYSICAL_LIMITS:-0}" = 1 ]; then
+  bash /src/tests/ssh/e5_local_capacity.sh | tee /fixture/e5-local-capacity.log
+  grep -Fx 'E5D_L09_REPO_LOCAL_CHECKOUT complete exact=100000 excess=100001 assets=8334 ready_unchanged=true authority_unchanged=true' /fixture/e5-local-capacity.log
+fi
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an
@@ -253,12 +259,22 @@ ALTER ROLE dot_fixture_login NOLOGIN;
 ALTER ROLE dot_fixture_bootstrap NOLOGIN;
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename IN ('dot_fixture_login','dot_fixture_bootstrap');
 SQL
-# Wait only for observation of drained connections, not retry a mutation.
-for i in $(seq 1 50); do
-  if test "$(psql -X -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")" = 0; then break; fi
-  sleep 0.1
-done
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")" = 0
+# Observe the required offline precondition before each positive or
+# deliberate corruption verification. A psql process exiting does not
+# necessarily mean its backend has already left pg_stat_activity.
+# This waits only for actual drainage, never retries an authority command
+# or relaxes the verifier's independent pre/post maintenance checks.
+wait_offline_drain() {
+  local i count
+  for i in $(seq 1 50); do
+    count=$(psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()") || return 1
+    if test "$count" = 0; then return 0; fi
+    sleep 0.1
+  done
+  echo "OFFLINE_VERIFY_DRAIN_BLOCKED sessions=$count" >&2
+  return 1
+}
+wait_offline_drain
 rc=0
 runuser -u dotfixture -- /opt/dot/bin/dot verify --authority --format json || rc=$?
 test "$rc" = 3
@@ -276,6 +292,7 @@ test "$rc" = 3
 grep -F '"status":"MAINTENANCE_REQUIRED"' /fixture/verify-active.json
 psql -X -U postgres -Atc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND query='SELECT pg_sleep(30)'"
 wait "$active" || true
+wait_offline_drain
 /opt/dot/bin/dot verify --authority --format json > /fixture/offline-healthy.json
 grep -F '"integrity":"VERIFIED"' /fixture/offline-healthy.json
 grep -F '"continuity_verified":false' /fixture/offline-healthy.json
@@ -284,13 +301,21 @@ grep -F '"external_fencing_verified":false' /fixture/offline-healthy.json
 # Only this disposable test operator may rewrite history; verifier must fail
 # without modifying/repairing it or producing success.
 psql -X -U postgres -v ON_ERROR_STOP=1 -c "UPDATE dot.contents SET bytes=decode('00ff030a','hex') WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff020a','hex')"
+wait_offline_drain
 rc=0
 /opt/dot/bin/dot verify --authority --format json > /fixture/offline-corrupt.json || rc=$?
 test "$rc" = 6
 grep -F '"status":"INTEGRITY_ERROR"' /fixture/offline-corrupt.json
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff030a','hex')")" = 1
 psql -X -U postgres -v ON_ERROR_STOP=1 -c "UPDATE dot.contents SET bytes=decode('00ff020a','hex') WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff030a','hex')"
-/opt/dot/bin/dot verify --authority --format jsonl > /fixture/offline-restored.jsonl
+wait_offline_drain
+if /opt/dot/bin/dot verify --authority --format jsonl > /fixture/offline-restored.jsonl; then
+  :
+else
+  rc=$?; cat /fixture/offline-restored.jsonl >&2
+  echo "OFFLINE_VERIFY_RESTORED_FAILED rc=$rc" >&2
+  exit "$rc"
+fi
 grep -F '"type":"complete"' /fixture/offline-restored.jsonl
 grep -F '"integrity":"VERIFIED"' /fixture/offline-restored.jsonl
 rm /etc/dot/offline-verify.json

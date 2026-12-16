@@ -115,9 +115,20 @@ func observeRegistered(ctx context.Context, slots *Root, e registration, scope v
 		return zero, err
 	}
 	s, err := decodeState(raw)
-	if err != nil || (s.Phase != "READY" && s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") || s.Base == nil || s.Root != e.Root ||
-		!s.matchesLive(live) || s.Workspace != e.Workspace || scopeV2(s) != scope || s.RetiredPackage != nil ||
-		s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
+	if err != nil || s.Root != e.Root || !s.matchesLive(live) || s.Workspace != e.Workspace || scopeV2(s) != scope {
+		return zero, ErrUnsafe
+	}
+	return observeLocked(ctx, d, live, s, raw)
+}
+
+// Both callers hold the shared record lock and have verified their own
+// registration/identity contract. The Repo-local v2 contract retains the
+// persistent device/inode and relative name, not transient mount IDs.
+// Current Root handles still check the full observed mount for every access.
+func observeLocked(ctx context.Context, d *RecordDir, live *Root, s stateRecord, raw []byte) (WorkspaceObservation, error) {
+	var zero WorkspaceObservation
+	if (s.Phase != "READY" && s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") || s.Base == nil ||
+		s.RetiredPackage != nil || s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
 		return zero, ErrUnsafe
 	}
 	base, err := readBase(ctx, d, s)
@@ -217,19 +228,16 @@ func observeLocalRegistered(ctx context.Context, regPath, path string) (Workspac
 	if e != nil {
 		return WorkspaceObservation{}, e
 	}
-	d.Close()
-	slots, e := openChild(r.dot, "workspaces")
+	defer d.Close()
+	// openRecord already checked the v2 persistent root anchor, exact
+	// workspace/scope, and current physical handles. Re-entering the old
+	// external registry observer here would incorrectly compare a mount ID
+	// persisted at initialization with a new namespace's ephemeral mount ID.
+	raw, e := encodeState(s)
 	if e != nil {
 		return WorkspaceObservation{}, e
 	}
-	defer slots.Close()
-	slot, e := openChild(slots, w.ID)
-	if e != nil {
-		return WorkspaceObservation{}, e
-	}
-	id := rootRecord(slot.id)
-	slot.Close()
-	return observeRegistered(ctx, slots, registration{Workspace: w.ID, RootPath: path, Root: s.Root, Slot: &id}, scopeV2(s))
+	return observeLocked(ctx, d, live, s, raw)
 }
 
 type LocalOverviewMember struct {

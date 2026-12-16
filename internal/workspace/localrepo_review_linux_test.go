@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yintaitech/dot/internal/binding"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/sshtransport"
@@ -223,5 +224,118 @@ func TestLocalPublishConflictCleanup(t *testing.T) {
 	}
 	if _, e = os.Stat(filepath.Join(parentPath, "published")); e != nil {
 		t.Fatal(e)
+	}
+}
+
+// A remount/container restart can assign a different mount ID to the same
+// inode and device. Use a deterministic persisted old mount value; actual
+// restart integration independently exercises the kernel's mount namespace.
+func TestLocalObserveAfterMountRenumber(t *testing.T) {
+	ctx := context.Background()
+	_, r := reviewLocalRepo(t)
+	name := "customer"
+	path := filepath.Join(r.root, name)
+	if e := os.Mkdir(path, 0700); e != nil {
+		t.Fatal(e)
+	}
+	live, e := openLocalRoot(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer live.Close()
+	oldID := live.id
+	oldID.Mount++
+	if oldID.Mount == 0 {
+		oldID.Mount = 1
+	}
+	s, manifest := readyFixture(path, oldID)
+	s.Version = 2
+	s.RootPath = name
+	s.Authority = r.config.Authority
+	s.Principal = r.config.Principal
+	s.Profile = r.config.Profile
+	s.KnownHead = &wire.LogPin{RevisionID: s.Base.Revision, Sequence: s.Base.Sequence}
+	anchor, e := json.Marshal(s.Root)
+	if e != nil {
+		t.Fatal(e)
+	}
+	w := registrydb.WorkspaceRow{ID: s.Workspace, Name: name, Strand: s.Strand, Phase: "REGISTERED", Root: anchor}
+	if e = r.db.Write(ctx, func(tx *sql.Tx) error { return registrydb.ReserveLocal(ctx, tx, w) }); e != nil {
+		t.Fatal(e)
+	}
+	slot, e := r.makeSlot(w)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer slot.Close()
+	gen := filepath.Join(slot.path, "generations", s.Base.Generation.ID)
+	if e = os.MkdirAll(filepath.Join(gen, "files"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Mkdir(filepath.Join(slot.path, "packages"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	for p, data := range map[string][]byte{
+		filepath.Join(gen, "manifest"):          manifest,
+		filepath.Join(gen, "files", "facts.md"): []byte("old"),
+		filepath.Join(path, "facts.md"):         []byte("reviewed"),
+	} {
+		if e = os.WriteFile(p, data, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e = writeLocalState(slot, s); e != nil {
+		t.Fatal(e)
+	}
+	got, e := observeLocalRegistered(ctx, r.dot.path, path)
+	if e != nil || got.Phase != "READY" || !got.Dirty || got.Revision != s.Base.Revision {
+		t.Fatal("READY mount renumber", got, e)
+	}
+	d, _, e := r.openRecord(w, live, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	view, e := localFreeze(ctx, d, live, s.Workspace)
+	if e != nil {
+		d.Close()
+		t.Fatal(e)
+	}
+	meta := binding.Metadata([]byte("reviewed candidate"), nil)
+	expect := binding.InputDigest(binding.Hash(view.Descriptor), meta)
+	pending, e := prepareGuardedPending(ctx, d, live, sessionAssociation{Authority: s.Authority, Principal: s.Principal}, meta, expect)
+	if e != nil {
+		d.Close()
+		t.Fatal(e)
+	}
+	before, e := d.ReadRecord()
+	d.Close()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(path, "facts.md"), []byte("later live edit"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	got, e = observeLocalRegistered(ctx, r.dot.path, path)
+	if e != nil || got.Phase != "PENDING" || got.PendingKey == nil || got.PendingInput != pending.Record.Input || !got.Dirty {
+		t.Fatal("PENDING mount renumber", got, e)
+	}
+	d, _, e = r.openRecord(w, live, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	after, e := d.ReadRecord()
+	d.Close()
+	if e != nil || !bytes.Equal(before, after) {
+		t.Fatal("observation changed pending", e)
+	}
+	// Replacing the live root is NOT a mount renumber and remains unsafe.
+	if e = os.Rename(path, path+"-old"); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Mkdir(path, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = observeLocalRegistered(ctx, r.dot.path, path); !errors.Is(e, ErrUnsafe) {
+		t.Fatal("replacement directory accepted", e)
 	}
 }

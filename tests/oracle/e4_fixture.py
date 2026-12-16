@@ -44,8 +44,11 @@ def bval(raw):
     return '\\x' + raw.hex() if raw is not None else None
 
 
-def generate(n, cardinality, repo, owner, name, emit):
-    if not (1 <= n <= 100000 and 5 <= cardinality <= 10000 and n >= (cardinality+999)//1000):
+def generate(n, cardinality, repo, owner, name, emit, fixed=False):
+    if fixed:
+        if not (1 <= n <= 100000 and 1 <= cardinality <= 1000 and n*cardinality <= 1000000):
+            raise ValueError("fixed history fixture outside registered envelope")
+    elif not (1 <= n <= 100000 and 5 <= cardinality <= 10000 and n >= (cardinality+999)//1000):
         raise ValueError('fixture outside registered envelope')
     strand = ident(name, 'strand', 0)
     scope = repo.bytes + strand.bytes
@@ -56,7 +59,8 @@ def generate(n, cardinality, repo, owner, name, emit):
     live, encoded, seen = {}, {}, {}
     slots, generations = {}, {}
     transition_count, logical_bytes, metadata_bytes = 0, 0, 0
-    distribution = {str(k): 0 for k in (1024, 4096, 16384)}
+    distribution = {str(k): 0 for k in ((1,) if fixed else (1024, 4096, 16384))}
+    checkpoints = []
     emit('strands', (*pfx, name, 0))
     emit('revisions', (*pfx, 0, str(base), None, None, None, None, None, 0,
                        bval(h(revtag + base.bytes + u64(0) + u64(0) + b'\0'))))
@@ -66,6 +70,8 @@ def generate(n, cardinality, repo, owner, name, emit):
         if seeded < cardinality:
             changes = [(slot, f'group-{slot//100:03}/asset-{slot:05}-a.bin', 1) for slot in range(seeded, min(seeded+1000, cardinality))]
             seeded += len(changes)
+        elif fixed:
+            changes = [(i, slots[i], 2) for i in range(cardinality)]
         else:
             # Three modifications and one delete/add pair keep live count fixed.
             slot = 3 + (seq % (cardinality-3))
@@ -85,7 +91,7 @@ def generate(n, cardinality, repo, owner, name, emit):
             digest, size = None, 0
             if op != 3:
                 generations[slot] = generations.get(slot,-1)+1
-                data = content(slot,generations[slot]); digest,size=h(data),len(data)
+                data = (b"a" if generations[slot]%2 == 0 else b"b") if fixed else content(slot,generations[slot]); digest,size=h(data),len(data)
                 assert prior is None or digest != prior[2]
                 if digest not in seen:
                     seen[digest] = size
@@ -111,19 +117,24 @@ def generate(n, cardinality, repo, owner, name, emit):
                 slots[slot]=path; live[path]=(aid,vid,digest,size)
                 encoded[path]=field(path.encode())+aid.bytes+vid.bytes+digest+u64(size)
         base=rev; transition_count+=len(records)
+        if fixed and seq in {1, max(1,n//2), n}:
+            checkpoints.append(dict(sequence=seq, revision=str(rev), request=str(req), input_digest=binding.hex(), transaction=str(tx)))
     assert len(live)==cardinality and transition_count<=1000000
     manifest={p:{'asset':str(a),'version':str(v),'sha256':d.hex(),'size':size} for p,(a,v,d,size) in sorted(live.items())}
-    return dict(seed=name,repository=str(repo),strand=str(strand),revision=str(base),revisions=n,live_assets=len(live),live_bytes=sum(x[3] for x in live.values()),transitions=transition_count,content_versions_by_size=distribution,logical_version_bytes=logical_bytes,unique_bytes=sum(seen.values()),unique_contents=len(seen),metadata_bytes=metadata_bytes,entries=len(live)+len({p.split('/')[0] for p in live}),manifest=manifest)
+    summary = dict(seed=name,repository=str(repo),strand=str(strand),revision=str(base),revisions=n,live_assets=len(live),live_bytes=sum(x[3] for x in live.values()),transitions=transition_count,content_versions_by_size=distribution,logical_version_bytes=logical_bytes,unique_bytes=sum(seen.values()),unique_contents=len(seen),metadata_bytes=metadata_bytes,entries=len(live)+len({p.split('/')[0] for p in live}),manifest=manifest)
+    if fixed:
+        summary["checkpoints"] = checkpoints
+    return summary
 
 
-def sql_fixture(n,cardinality,repo,owner,name,output,summary_path):
+def sql_fixture(n,cardinality,repo,owner,name,output,summary_path,fixed=False):
     # The generator has no DB access. Temporary bounded spools place every
     # table in foreign-key order inside one transaction, no constraint override.
     with tempfile.TemporaryDirectory(prefix='e4-fixture-') as d:
         files={t:open(Path(d)/t,'w+',encoding='utf-8',newline='') for t in TABLES}
         try:
             writers={t:csv.writer(f,lineterminator='\n') for t,f in files.items()}
-            summary=generate(n,cardinality,repo,owner,name,lambda t,r:writers[t].writerow(r))
+            summary=generate(n,cardinality,repo,owner,name,lambda t,r:writers[t].writerow(r),fixed=fixed)
             output.write('SET ROLE dot_runtime; BEGIN;\n')
             for t,columns in TABLES.items():
                 output.write(f'COPY dot.{t} ({columns}) FROM STDIN WITH (FORMAT csv);\n'); files[t].seek(0); shutil.copyfileobj(files[t],output); output.write('\\.\n')
@@ -136,5 +147,5 @@ def sql_fixture(n,cardinality,repo,owner,name,output,summary_path):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(); p.add_argument('--revisions',type=int,required=True); p.add_argument('--assets',type=int,required=True); p.add_argument('--repository',type=UUID,required=True); p.add_argument('--owner',type=UUID,required=True); p.add_argument('--seed',required=True); p.add_argument('--summary',type=Path,required=True); a=p.parse_args()
-    sql_fixture(a.revisions,a.assets,a.repository,a.owner,a.seed,sys.stdout,a.summary)
+    p=argparse.ArgumentParser(); p.add_argument('--revisions',type=int,required=True); p.add_argument('--assets',type=int,required=True); p.add_argument('--repository',type=UUID,required=True); p.add_argument('--owner',type=UUID,required=True); p.add_argument('--seed',required=True); p.add_argument('--summary',type=Path,required=True); p.add_argument('--fixed',action='store_true'); a=p.parse_args()
+    sql_fixture(a.revisions,a.assets,a.repository,a.owner,a.seed,sys.stdout,a.summary,fixed=a.fixed)
