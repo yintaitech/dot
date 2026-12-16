@@ -60,7 +60,8 @@ func (r socketReader) Read(b []byte) (int, error) {
 	if o != 0 || flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 {
 		return 0, errInvalid
 	}
-	if n == 0 && e == nil {
+	// net.UnixConn.ReadMsgUnix wraps a real stream EOF in net.OpError.
+	if n == 0 && (e == nil || errors.Is(e, io.EOF)) {
 		e = io.EOF
 	}
 	return n, e
