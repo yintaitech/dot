@@ -303,14 +303,23 @@ jobs:
           test "$(docker run --rm --network none --entrypoint /opt/dot/bin/dot dot-authority:ci --version)" = "dot $DOT_VERSION"
           test "$(docker run --rm --network none --entrypoint sha256sum dot-authority:ci /opt/dot/bin/dot | cut -d' ' -f1)" = "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)"
           bash packaging/authority/smoke.sh dot-authority:ci
+      # PR and manual acceptance runs still build and smoke-test the exact
+      # image but do not persist large release archives.
+      - name: Save verified Authority image for publication
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
           docker save dot-authority:ci -o "$RUNNER_TEMP/dot-authority.tar"
           (cd "$RUNNER_TEMP"; sha256sum dot-authority.tar > dot-authority.tar.sha256)
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         with:
           name: dot-linux-amd64
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
         with:
           name: dot-authority-image
           path: |
