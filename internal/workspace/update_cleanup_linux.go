@@ -29,8 +29,8 @@ func (c *updateCleanup) valid(s stateRecord) bool {
 		return true
 	}
 	return s.Phase == "READY" && s.Base != nil && c.Journal.valid() && c.Journal.ID == s.Base.Generation.ID &&
-		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && s.Deferred == nil && c.Retired.valid() && c.Progress.valid() && (c.Progress == nil || c.Kind == "checkout") &&
-		(c.Kind == "checkout" && c.Old == nil && c.Retired == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
+		s.Package == nil && s.Pending == nil && s.Transition == nil && s.Disposition == nil && s.Rejected == nil && (s.Deferred == nil || c.Kind == "restore") && c.Retired.valid() && c.Progress.valid() && (c.Progress == nil || c.Kind == "checkout") &&
+		(c.Kind == "restore" && c.Old == nil || c.Kind == "checkout" && c.Old == nil && c.Retired == nil || c.Kind == "update" && c.Old != nil && c.Old.valid() &&
 			c.Old.Generation.ID != s.Base.Generation.ID)
 }
 
@@ -168,6 +168,13 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 					!sameUpdateJSON(in.Target, *s.Base) || !sameJSON(in.Retired, c.Retired) || in.Root != s.Root || in.Workspace != s.Workspace {
 					return ErrUnsafe
 				}
+			} else if c.Kind == "restore" {
+				var in updateIntent
+				if decodeStrictJSON(payload, &in) != nil || !in.Restore || !sameUpdateJSON(in.Old, *s.Base) ||
+					!sameUpdateJSON(in.Target, *s.Base) || !sameJSON(in.Retired, c.Retired) ||
+					in.Root != s.Root || in.Workspace != s.Workspace {
+					return ErrUnsafe
+				}
 			} else {
 				var in checkoutIntent
 				if decodeStrictJSON(payload, &in) != nil || !sameUpdateJSON(in.Target, *s.Base) ||
@@ -207,8 +214,10 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 				return ErrUnsafe
 			}
 			old := s
-			old.Base = c.Old
-			files, err := syncTarget(ctx, d, old, *c.Old)
+			if c.Old != nil {
+				old.Base = c.Old
+			}
+			files, err := syncTarget(ctx, d, old, *old.Base)
 			if err != nil {
 				return err
 			}
@@ -262,7 +271,11 @@ func finishUpdateCleanup(ctx context.Context, d *RecordDir, s stateRecord) error
 // adopted only with the exact old association and original live tree.
 // Incomplete generations/journals retain their evidence and block.
 func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateRecord, revision string) (bool, error) {
-	stage, err := optionalChild(d.root, "update")
+	return recoverStagedTransition(ctx, d, live, s, revision, false)
+}
+
+func recoverStagedTransition(ctx context.Context, d *RecordDir, live *Root, s stateRecord, revision string, restore bool) (bool, error) {
+	stage, err := optionalChild(d.root, transitionDirectory(restore))
 	if err != nil {
 		return false, err
 	}
@@ -284,9 +297,9 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 		return false, err
 	}
 	var in updateIntent
-	if decodeStrictJSON(raw, &in) != nil || in.Version != 1 || in.Workspace != s.Workspace || in.Root != s.Root ||
+	if decodeStrictJSON(raw, &in) != nil || in.Version != 1 || in.Restore != restore || in.Workspace != s.Workspace || in.Root != s.Root ||
 		!sameUpdateJSON(in.Old, *s.Base) || !sameJSON(in.Retired, updateRetired(s)) ||
-		!sameJSON(in.OldCarry, s.Carry) || !sameJSON(in.OldRule, s.DeferredRule) || !in.Target.valid() || in.Target.Generation.ID == in.Old.Generation.ID ||
+		!sameJSON(in.OldCarry, s.Carry) || !sameJSON(in.OldRule, s.DeferredRule) || !in.Target.valid() || (in.Target.Generation.ID == in.Old.Generation.ID) != restore ||
 		revision != "" && revision != in.Target.Revision {
 		return false, ErrUnsafe
 	}
@@ -305,7 +318,7 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 	if err := verifyUpdateRetired(ctx, d, s, in.Retired, base); err != nil {
 		return false, err
 	}
-	if err := checkUpdateProjection(in, base, target); err != nil {
+	if err := checkTransitionProjection(in, base, target); err != nil {
 		return false, err
 	}
 	nodes, err := updateExpected(in, 0)
@@ -365,6 +378,7 @@ func recoverStagedUpdate(ctx context.Context, d *RecordDir, live *Root, s stateR
 		return false, err
 	}
 	s.Phase = "MATERIALIZING"
+	s.Restoring = restore
 	s.Package, s.Rejected = nil, nil
 	s.Transition = &artifactRef{in.Target.Generation.ID, digestText(raw)}
 	cursor := "0"

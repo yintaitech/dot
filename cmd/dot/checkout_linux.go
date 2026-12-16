@@ -148,7 +148,7 @@ func checkoutStatus(err error) (string, int) {
 		return "INVALID_INPUT", 2
 	case errors.Is(err, store.ErrUnknown):
 		return "UNKNOWN", 5
-	case errors.Is(err, workspace.ErrNameConflict):
+	case errors.Is(err, workspace.ErrNameConflict), errors.Is(err, workspace.ErrRestoreBaseConflict):
 		return "CONFLICT", 4
 	case errors.Is(err, wire.ErrInactivity), errors.Is(err, context.DeadlineExceeded):
 		return "RETRYABLE", 8

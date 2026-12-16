@@ -427,6 +427,9 @@ func localFreezeChecked(ctx context.Context, d *RecordDir, live *Root, registere
 		s.Disposition != nil || s.Cleanup != nil {
 		return nil, ErrUnsafe
 	}
+	if err := guardRestoreStage(d); err != nil {
+		return nil, err
+	}
 	base, err := syncTarget(ctx, d, s, *s.Base)
 	if err != nil {
 		return nil, err

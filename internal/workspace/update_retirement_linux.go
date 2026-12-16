@@ -55,6 +55,7 @@ func verifyUpdateRetired(ctx context.Context, d *RecordDir, s stateRecord, ref *
 			return ErrUnsafe
 		}
 		check.Phase = "READY"
+		check.Restoring = false
 		check.UpdateCursor, check.Transition = nil, nil
 	} else if s.Phase != "READY" || !sameJSON(updateRetired(s), ref) {
 		return ErrUnsafe

@@ -70,6 +70,9 @@ func commitWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSelection, m
 	if s.Phase != "READY" || s.CommitCleanup || s.Cleanup != nil || s.RetiredPackage != nil {
 		return result, ErrUnsafe
 	}
+	if err := guardRestoreStage(d); err != nil {
+		return result, err
+	}
 	if !h.Profile.AllowsOriginal(s.Authority) || h.Profile.PrincipalID != s.Principal || h.ProfileName != s.Profile {
 		return result, sshtransport.ErrAuthority
 	}
@@ -188,6 +191,9 @@ func recoverPendingWorkspace(ctx context.Context, h CheckoutHost, q CheckoutSele
 	defer live.Close()
 	defer d.Close()
 	result.LocalState = s.Phase
+	if err := guardRestoreStage(d); err != nil {
+		return result, err
+	}
 	if s.Phase == "READY" {
 		if s.LatestCommit != nil {
 			end := s.LatestCommit.End

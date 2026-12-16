@@ -44,7 +44,7 @@ func main() {
 	if route == "checkout" || route == "clone" || route == "add" {
 		measuredExit(runRepoLifecycle(args))
 	}
-	if route == "log" || route == "commit" || route == "freeze" || route == "detail" || route == "observe" {
+	if route == "log" || route == "commit" || route == "freeze" || route == "detail" || route == "observe" || route == "restore" {
 		converted, e := positionalDirectory(args)
 		if e != nil {
 			measuredExit(writeInvalidArgs(args))
@@ -64,6 +64,8 @@ func main() {
 		measuredExit(runFreeze(args))
 	case "detail":
 		measuredExit(runDetail(args))
+	case "restore":
+		measuredExit(runRestore(args))
 	case "observe":
 		measuredExit(runObserve(args))
 
@@ -117,7 +119,7 @@ func writeInvalidArgs(args []string) int {
 // Individual command parsers remain responsible for the exact grammar.
 func valueOption(s string) bool {
 	switch s {
-	case "--asset", "--asset-version", "--authority", "--context", "--expect", "--format", "--from", "--from-version", "--limit", "--message", "--name", "--output", "--owner", "--path", "--principal", "--remote", "--repository", "--request", "--revision", "--role", "--strand", "--to", "--to-version", "--transaction", "--workspace", "-m":
+	case "--asset", "--asset-version", "--authority", "--context", "--expect", "--expect-base", "--format", "--from", "--from-version", "--limit", "--message", "--name", "--output", "--owner", "--path", "--principal", "--remote", "--repository", "--request", "--revision", "--role", "--strand", "--to", "--to-version", "--transaction", "--workspace", "-m":
 		return true
 	}
 	return false
@@ -159,6 +161,8 @@ func commandRoute(args []string) string {
 			return "recovery"
 		case "freeze":
 			return "freeze"
+		case "restore":
+			return "restore"
 		case "show":
 			return "detail"
 		case "diff":
@@ -189,6 +193,7 @@ Working directory
   checkout DIRECTORY                       Retrieve an existing Strand by unique name.
   checkout --revision ID                  Switch a clean workspace to an exact revision.
   clone USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Download all current Strand snapshots.
+  restore [DIRECTORY] --expect-base ID      Discard unsubmitted business changes locally; never resolves Pending.
   update [DIRECTORY]                       Advance one clean, registered Strand.
   status [DIRECTORY]                       At a Repo root: local registered member overview.
                                           At a Strand: show base, pending and changed paths.
