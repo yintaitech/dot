@@ -131,6 +131,9 @@ func observeLocked(ctx context.Context, d *RecordDir, live *Root, s stateRecord,
 		s.RetiredPackage != nil || s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
 		return zero, ErrUnsafe
 	}
+	if err := guardRestoreStage(d); err != nil {
+		return zero, err
+	}
 	base, err := readBase(ctx, d, s)
 	if err != nil {
 		return zero, err

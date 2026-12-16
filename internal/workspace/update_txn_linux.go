@@ -426,8 +426,17 @@ func beginTransition(ctx context.Context, d *RecordDir, live *Root, pin history.
 	if err != nil || len(raw) > history.MaxAssetBytes {
 		return history.ErrLimit
 	}
-	if err := newGenerationFile(stage, "intent", raw); err != nil {
+	intentName := "intent"
+	if restore {
+		intentName = restoreIntentDraft
+	}
+	if err := newGenerationFile(stage, intentName, raw); err != nil {
 		return err
+	}
+	if restore {
+		if err := unix.Renameat2(stage.fd, intentName, stage.fd, "intent", unix.RENAME_NOREPLACE); err != nil {
+			return err
+		}
 	}
 	if err := syncDir(stage); err != nil {
 		return err

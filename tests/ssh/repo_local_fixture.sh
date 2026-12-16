@@ -97,6 +97,19 @@ test -s /fixture/restore-before.rows
 cmp /fixture/restore-before.rows /fixture/restore-after.rows
 edit status customer1 --format json | grep -F '"dirty":false'
 echo 'RESTORE_LOCAL_CLI complete exact_base=true remote_config_absent=true ignored_preserved=true exact_authority_rows=true freeze_retired=true'
+printf 'new.private\n' > "$root/customer1/.dotignore"
+printf 'retained despite proposed rule rollback\n' > "$root/customer1/new.private"
+chown "$uid:$gid" "$root/customer1/new.private"
+rc=0;edit restore customer1 --expect-base "$expected" --format json || rc=$?
+test "$rc" = 7
+printf 'new.private\n' | cmp - "$root/customer1/.dotignore"
+printf 'retained despite proposed rule rollback\n' | cmp - "$root/customer1/new.private"
+rm "$root/customer1/new.private" # remove only the synthetic test obstruction
+edit restore customer1 --expect-base "$expected" --format json | grep -F '"status":"OK"'
+printf '*.tmp\n' | cmp - "$root/customer1/.dotignore"
+printf 'retained ignored\n' | cmp - "$root/customer1/local.tmp"
+echo 'RESTORE_IGNORE_CLI complete restored_exact_rule=true retained_exposure_refused=true'
+
 # Two fully independent first-clone attempts target the same pathname.
 # A definite no-replace loser must not leave a full private Repo behind.
 race=/client-fs/work/clone-race
@@ -203,37 +216,40 @@ wait "$a";wait "$b"
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo' AND name='concurrent-add'")" = 1
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND name='concurrent-add'")" = 1
 echo 'ADD_CONCURRENT complete'
-# The independent test proxy drops before Authority receives a Commit.
-# That still leaves a genuine, durable local Pending, which restore must
-# not clear, resolve, retry, or turn into a clean worktree.
-(
+# Faults cover both an unknown result and authoritative acceptance with
+# incomplete local finalization. Never abandon or resolve either via restore.
+for mode in before-control finalize-read; do (
   profile=/etc/dot/profiles/fixture.json
   cp -p "$profile" /fixture/restore-pending-profile
   cp -p /etc/dot/authorized_keys /fixture/restore-pending-keys
   restore_pending_config() { cp -p /fixture/restore-pending-profile "$profile";cp -p /fixture/restore-pending-keys /etc/dot/authorized_keys; }
   trap restore_pending_config EXIT
-  pending_base=$(edit status concurrent-add --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["base_revision_id"])')
-  printf 'pending local draft\n' > "$root/concurrent-add/pending.md"
-  chown "$uid:$gid" "$root/concurrent-add/pending.md"
-  ssh-keygen -q -t ed25519 -N '' -f /fixture/restore-pending-key
-  install -m 0600 -o "$uid" -g "$gid" /fixture/restore-pending-key /client-fs/restore-pending-key
-  printf 'restrict,command="/opt/dot/bin/faultproxy before-control 00000000-0000-4000-8000-000000000003" %s\n' "$(cat /fixture/restore-pending-key.pub)" >> /etc/dot/authorized_keys
-  sed -i 's@/client-fs/client"@/client-fs/restore-pending-key"@' "$profile"
-  rc=0;edit commit concurrent-add -m 'restore must not cancel this' --format json > /fixture/restore-pending-commit.json || rc=$?
-  test "$rc" = 5
-  grep -F '"authority_outcome":"UNKNOWN"' /fixture/restore-pending-commit.json
+  target=concurrent-add; want=5; outcome=UNKNOWN; phase=PENDING
+  if test "$mode" = finalize-read; then target=customer2; want=7; outcome=ACCEPTED; phase=FINALIZATION_REQUIRED; fi
+  evidence=/fixture/restore-$mode
+  pending_base=$(edit status "$target" --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["base_revision_id"])')
+  printf 'pending local draft\n' > "$root/$target/pending.md"
+  chown "$uid:$gid" "$root/$target/pending.md"
+  ssh-keygen -q -t ed25519 -N '' -f "$evidence-key"
+  install -m 0600 -o "$uid" -g "$gid" "$evidence-key" "/client-fs/restore-$mode-key"
+  printf 'restrict,command="/opt/dot/bin/faultproxy %s 00000000-0000-4000-8000-000000000003" %s\n' "$mode" "$(cat "$evidence-key.pub")" >> /etc/dot/authorized_keys
+  sed -i "s@/client-fs/client\"@/client-fs/restore-$mode-key\"@" "$profile"
+  rc=0;edit commit "$target" -m 'restore must not cancel this' --format json > "$evidence-commit.json" || rc=$?
+  test "$rc" = "$want"
+  grep -F "\"authority_outcome\":\"$outcome\"" "$evidence-commit.json"
   restore_pending_config
-  edit status concurrent-add --format json > /fixture/restore-pending-before.json
-  grep -F '"local_state":"PENDING"' /fixture/restore-pending-before.json
-  restore_authority_rows > /fixture/restore-pending-before.rows
-  if edit restore concurrent-add --expect-base "$pending_base" --format json; then exit 1; fi
-  edit status concurrent-add --format json > /fixture/restore-pending-after.json
-  cmp /fixture/restore-pending-before.json /fixture/restore-pending-after.json
-  printf 'pending local draft\n' | cmp - "$root/concurrent-add/pending.md"
-  restore_authority_rows > /fixture/restore-pending-after.rows
-  cmp /fixture/restore-pending-before.rows /fixture/restore-pending-after.rows
-  echo 'RESTORE_PENDING_CLI complete unknown_preserved=true exact_authority_rows=true live_bytes_preserved=true'
-)
+  edit status "$target" --format json > "$evidence-before.json"
+  grep -F "\"local_state\":\"$phase\"" "$evidence-before.json"
+  restore_authority_rows > "$evidence-before.rows"
+  rc=0;edit restore "$target" --expect-base "$pending_base" --format json || rc=$?
+  test "$rc" = 7
+  edit status "$target" --format json > "$evidence-after.json"
+  cmp "$evidence-before.json" "$evidence-after.json"
+  printf 'pending local draft\n' | cmp - "$root/$target/pending.md"
+  restore_authority_rows > "$evidence-after.rows"
+  cmp "$evidence-before.rows" "$evidence-after.rows"
+  printf 'RESTORE_UNRESOLVED_CLI complete phase=%s exact_authority_rows=true live_bytes_preserved=true\n' "$phase"
+); done
 python3 - "$root" "$second-moved" <<'PY'
 import sqlite3,sys
 from pathlib import Path

@@ -4,8 +4,9 @@
 quiesced local Run's unsubmitted effective changes to one enrolled Strand.
 Inside a Strand the directory may be omitted; at Repository root it is
 required. There is no force, bulk, arbitrary target, remote call, mutation of
-Authority state, or new Revision. Harness records the Base Revision after
-successful update and before opening the Run. It serializes Runs and quiesces
+Authority state, or new Revision. Harness records `status --format json` → `data.base_revision_id` after
+successful update and before opening the Run. It never substitutes a fresh
+Base read during cleanup. It serializes Runs and quiesces
 editors before restore. The expected Base is not a Run identity: two Runs may
 share a Base. A caller must archive a candidate separately if it needs it.
 
@@ -27,7 +28,7 @@ share a Base. A caller must archive a candidate separately if it needs it.
   deferred context. Complete success means the intended business tree is
   clean against the verified original Base.
 - Machine result reports exact Base, Strand, status and READY only after
-  durable cleanup. Wrong/duplicate/missing expected UUID is invalid input;
+  durable cleanup. Malformed, duplicate, or missing expected UUID is invalid input;
   valid mismatched Base is a conflict; unsafe/interrupted restore requires
   local recovery. Retry uses the same command and expected Base, not a
   freshly read expectation.
@@ -64,9 +65,15 @@ action ahead of cursor, may proceed. Reject later unrelated edits; do not
 rescan to make a new destructive plan. Reuse existing no-replace, per-action
 checks and fsync boundaries. Atomically publish READY with original Base and
 bounded, identity-selected protected-journal/Freeze cleanup. No arbitrary
-live cleanup or unverified protected deletion. Journal and cleanup status
-must distinguish pre-selection abandoned stage, in-progress materialization
-and already finalized state consistently with existing recovery.
+live cleanup or unverified protected deletion. The private BUILDING stage uses a fsynced bounded draft followed by a
+no-replace final intent rename. Under the exclusive Strand lock, a
+selected READY state with no final intent can reclaim only the verified
+private draft and empty staged directories. Cleanup is restartable; unknown
+content blocks. A complete but unselected intent is verified against the
+exact saved workspace/preimage and reselected; selected MATERIALIZING uses
+the original cursor; selected READY cleanup never reapplies actions. Regular
+Update, Freeze, Commit and local pending recovery refuse an outstanding
+restore stage. Detached Authority result/resolve does not share local state.
 
 ## Gate
 

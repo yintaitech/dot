@@ -47,6 +47,9 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 	if s.Base == nil || s.Restoring || s.Cleanup != nil && s.Cleanup.Kind == "restore" || s.CommitCleanup || s.RetiredPackage != nil || s.Pending != nil || s.Disposition != nil {
 		return zero, ErrUnsafe
 	}
+	if err := guardRestoreStage(d); err != nil {
+		return zero, err
+	}
 	if s.Cleanup != nil {
 		if q.Revision != "" && q.Revision != s.Base.Revision {
 			return zero, ErrUnsafe

@@ -69,6 +69,9 @@ func RestoreLocal(ctx context.Context, path string, implicit bool, expected stri
 				return zero, ErrUnsafe
 			}
 		}
+		if err = reclaimIncompleteRestore(ctx, d, s); err != nil {
+			return zero, err
+		}
 		recovered, err := recoverStagedTransition(ctx, d, live, s, expected, true)
 		if err != nil {
 			return zero, err
