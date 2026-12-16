@@ -1,6 +1,6 @@
-# Repo-Local-01 V0.2 — impact, decommission and acceptance map
+# Repo-Local-01 V0.3 — impact, decommission and acceptance map
 
-**Design-only review candidate.** PR #21 baseline acd9ca6; see [Repo-Local-01 V0.2](Repo-Local-01.md). Owner R01–R12 supersede V0.1. Actual code remains unchanged. No production data inspection, SQL migration, tests or deployment authorized/executed. All historical evidence retained. G-RL then separate implementation authorization.
+**Design-only review candidate.** PR #21 baseline 1906e36; see [Repo-Local-01 V0.3](Repo-Local-01.md). Owner R01–R12 were closed at V0.2; V0.3 only addresses three final findings. Actual code remains unchanged. No production data inspection, SQL migration, tests or deployment authorized/executed. All historical evidence retained. G-RL then separate implementation authorization.
 
 ## 1. Decisions, direct impact and removal
 
@@ -16,6 +16,14 @@
 | R10 normal reliability | §6–7 | E3/E4 original freeze, pending, accepted history, all per-Strand crash/durability and strict identity rules remain. |
 | R11 performance | §8 | 1k/10k clone targets; single operations and concurrence. Old whole-update perf stored as historical only. |
 | R12 consistency | all | Impact/CLI/HLD/SRS/DD/roadmap amendments; retirement explicit; formal gates unchanged. |
+
+### V0.3 targeted deltas (no extra infrastructure)
+
+| Finding | Contract and source impact | Acceptance |
+|---|---|---|
+| V03-R01 P1 | DD-01 §3.2 existing validated pinned prefix, DD-02 read-only negotiated known-head expectation/attested pinned current HEAD, DD-03 state publication and normal Checkout/Update: a more advanced head must contain exact old Sequence and Revision. Adapt existing snapshotData in internal/store/snapshot_session.go and existing prefix reader, wire/snapshot.go and SSH/client verification, workspace state/update/checkout/finalization tests. No new history chain/table or business commit wire/key change. | V03-T01 genuine higher but formerly known Revision replaced; full old state preserved; genuine growth and historical pin positive. |
+| V03-R02 P2 | Clone/Init private durable IO completes before final admission; fresh authorization immediately before no-replace rename. Confirmation same ordering before READY marker. Reorder existing coordinator, no remote locks. | V03-T02 actual order/time, revoke during IO aborts, legitimate growth still succeeds. |
+| V03-R03 P2 | Initial publisher holds existing per-Repo structure lock exclusive across rename/READY; correct atomic temp marker→fsync→rename→parent fsync; confirm under same lock rechecks marker, ready-only fast idempotent confirmation, normal short shared entry gate. No external stage lock/ticket, no full scan on ready. | V03-T03 real concurrent confirm/normal command, kill and sync cut, preserved edits/Pending. |
 
 ## 2. Contract map — effective candidate, not dual runtime
 
@@ -71,6 +79,6 @@ Code-review exit audit active references: RegistryPath/RegistryID/WorkspaceParen
 
 ## 5. Parameter/evidence and retirement constraints
 
-V0.1 design history remains available at acd9ca6. V0.2 is only candidate. Existing code uses global registry v3, permits nonunique overlong Strand labels, has full collection update. Do not mistake proposed behavior for code deployed. After G-RL approve staged clean-format implementation; inventory data and old clients before retiring; no automatic migration/reset or unapproved data deletion, nonempty/dirty/Pending/unknown must be separately safely disposed. Actual remote data check prior to new constraint, record counts and policy decision; approved disposable test fixtures only may be rebuilt. Authority migration/grants and open-session fence explicitly verified. All existing accepted history and results and evidence preserved.
+V0.1 design history remains available at acd9ca6; V0.2 at 1906e36. V0.3 is the current design candidate only. Existing code uses global registry v3, permits nonunique overlong Strand labels, has full collection update. Do not mistake proposed behavior for code deployed. After G-RL approve staged clean-format implementation; inventory data and old clients before retiring; no automatic migration/reset or unapproved data deletion, nonempty/dirty/Pending/unknown must be separately safely disposed. Actual remote data check prior to new constraint, record counts and policy decision; approved disposable test fixtures only may be rebuilt. Authority migration/grants and open-session fence explicitly verified. All existing accepted history and results and evidence preserved.
 
 G-RL OPEN; Repo-Local-02/-03 coding, Regression, Calibration not authorized; formal 120k/200k/E5 paused. No PR merge or production action. Existing foundation CI can check design-only diff, not prove V0.2 implementation.
