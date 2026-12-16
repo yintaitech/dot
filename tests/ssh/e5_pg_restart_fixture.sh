@@ -223,6 +223,24 @@ accepted_req=$(field "$out/accepted-freeze.json" data request_key request_id)
 absent_strand=$(field "$out/absent-add.json" scope strand_id)
 absent_req=$(field "$out/absent-freeze.json" data request_key request_id)
 barrier_strand=$(field "$out/barrier-add.json" scope strand_id)
+# Linux mount IDs are scoped to a mount namespace, not a durable v2
+# Repository identity. Report the independent retained/live anchor;
+# repeatable unit regression covers an exact changed ID even when Linux
+# reuses the same ID after this container restart.
+python3 - "$root" <<'PYTHON'
+import json, os, sqlite3, subprocess, sys
+root=sys.argv[1]
+with sqlite3.connect(f"file:{root}/.dot/registry.sqlite?mode=ro",uri=True) as c:
+    row=c.execute("SELECT root_anchor FROM workspace WHERE name='customer'").fetchone()
+    assert row is not None
+    retained=json.loads(row[0])
+path=f"{root}/customer"
+live=os.stat(path)
+mount=subprocess.check_output(["findmnt","-T",path,"-no","ID"],text=True).strip()
+assert retained["device"]==str(live.st_dev) and retained["inode"]==str(live.st_ino)
+assert mount.isdigit()
+print(f"E5B_REPO_LOCAL_MOUNT retained={retained['mount']} live={mount} identity_preserved=true mount_changed={str(retained['mount']!=mount).lower()}")
+PYTHON
 # Verify identical original result and local input before clearing accepted pending.
 recover result "$accepted_strand" "$accepted_req" >"$out/accepted-post.json";cmp "$out/accepted-pre.json" "$out/accepted-post.json"
 if edit status customer --format json > "$out/accepted-still-pending.json"; then
