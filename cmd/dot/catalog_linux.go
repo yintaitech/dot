@@ -17,6 +17,7 @@ import (
 	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
+	"github.com/yintaitech/dot/internal/workspace"
 )
 
 type catalogOptions struct {
@@ -183,14 +184,38 @@ func writeCatalogOutput(w io.Writer, o catalogOptions, original string, r wire.C
 
 func runCatalog(args []string) int {
 	o, err := parseCatalogArgs(args)
-	if err != nil {
+	if err != nil || o.Query.Operation == "strand_create" {
+		if err == nil {
+			err = store.ErrInvalidInput
+		}
 		return catalogFailure(os.Stdout, o, err, false)
+	}
+	var originalBound string
+	if o.Query.Operation == "strand_list" && o.Query.RepositoryID == "" && o.Remote == "" {
+		cwd, e := os.Getwd()
+		if e != nil {
+			return catalogFailure(os.Stdout, o, e, false)
+		}
+		c, _, e := workspace.LocalRepositoryConfig(context.Background(), cwd)
+		if e != nil {
+			return catalogFailure(os.Stdout, o, e, false)
+		}
+		o.Remote = c.Profile
+		o.Query.RepositoryID = c.Repository
+		o.Query.Operation = "repository_catalog"
+		originalBound = c.Authority
 	}
 	p, stage, err := hostconfig.LoadCatalogClient(o.Remote)
 	if err != nil {
 		return catalogFailure(os.Stdout, o, err, false)
 	}
 	original, err := p.Binding()
+	if originalBound != "" {
+		if !p.AllowsOriginal(originalBound) {
+			return catalogFailure(os.Stdout, o, sshtransport.ErrAuthority, false)
+		}
+		original = originalBound
+	}
 	if err != nil {
 		return catalogFailure(os.Stdout, o, err, false)
 	}

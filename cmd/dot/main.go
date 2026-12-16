@@ -4,10 +4,11 @@ package main
 import (
 	"fmt"
 	"github.com/yintaitech/dot/internal/e4metrics"
+	"github.com/yintaitech/dot/internal/hostconfig"
 	"os"
 )
 
-func measuredExit(code int) { e4metrics.Finish(code); os.Exit(code) }
+func measuredExit(code int) { hostconfig.CleanupClientScratch(); e4metrics.Finish(code); os.Exit(code) }
 
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "serve" {
@@ -35,7 +36,18 @@ func main() {
 		measuredExit(runRepositoryCreate(os.Args[1:]))
 	}
 	args := os.Args[1:]
-	switch commandRoute(args) {
+	route := commandRoute(args)
+	if route == "checkout" || route == "clone" || route == "add" {
+		measuredExit(runRepoLifecycle(args))
+	}
+	if route == "log" || route == "commit" || route == "freeze" || route == "detail" || route == "observe" {
+		converted, e := positionalDirectory(args)
+		if e != nil {
+			measuredExit(2)
+		}
+		args = converted
+	}
+	switch route {
 	case "catalog":
 		measuredExit(runCatalog(args))
 	case "log":
@@ -50,10 +62,7 @@ func main() {
 		measuredExit(runDetail(args))
 	case "observe":
 		measuredExit(runObserve(args))
-	case "checkout":
-		measuredExit(runCheckout(args))
-	case "clone":
-		measuredExit(runClone(args))
+
 	}
 	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	measuredExit(2)
@@ -117,6 +126,8 @@ func commandRoute(args []string) string {
 			return "observe"
 		case "clone":
 			return "clone"
+		case "add":
+			return "add"
 		case "checkout", "init", "update":
 			return "checkout"
 		default:
@@ -129,12 +140,13 @@ func commandRoute(args []string) string {
 const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
 
 Working directory
-  init REMOTE:REPOSITORY/STRAND [DIR]      Register files against an empty Strand.
-  checkout REMOTE:REPOSITORY/STRAND [DIR]  Download a snapshot. Default is the current directory.
+  init REMOTE:REPOSITORY [DIR]             Bind existing files to an empty Repository.
+  add DIRECTORY                            Create and enroll one Strand.
+  checkout DIRECTORY                       Retrieve an existing Strand by unique name.
   checkout --revision ID                  Switch a clean workspace to an exact revision.
   clone REMOTE:REPOSITORY DIR             Download all current Strand snapshots.
-  update                                  Advance a clean Strand, or sync at a collection root.
-  status                                  At a Repo root: verify the captured collection pins.
+  update [DIRECTORY]                       Advance one clean, registered Strand.
+  status [DIRECTORY]                       At a Repo root: local registered member overview.
                                           At a Strand: show base, pending and changed paths.
   At a collection root, --format summary gives counts, --format jsonl lists members.
   diff                                    Compare local sizes and SHA-256 digests with the base.

@@ -158,6 +158,8 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 			return ErrUnavailable
 		}
 		return tx.Commit(ctx)
+	case "repository_admit_v1", "strand_find_v1":
+		return a.admitRepository(ctx, repo)
 	case "verify":
 		return a.AdmitRead(ctx, s)
 	case "admin_list", "admin_grant", "admin_revoke":
@@ -240,6 +242,45 @@ func (a Authority) runCatalog(ctx context.Context, q wire.CatalogRequest) (wire.
 	switch q.Operation {
 	case "repository_catalog":
 		out.Repository, out.Strands, err = a.repositoryCatalog(ctx, q)
+	case "repository_admit_v1":
+		err = a.admitRepository(ctx, repo)
+	case "strand_find_v1":
+		err = func() error {
+			tx, e := beginAuthority(ctx, a.Conn)
+			if e != nil {
+				return e
+			}
+			defer tx.Rollback(ctx)
+			if e = lockRepository(ctx, tx, repo, false); e != nil {
+				return e
+			}
+			role, e := repositoryRole(ctx, tx, repo, a.Actor)
+			if e != nil {
+				return e
+			}
+			if role < Operator {
+				return ErrUnavailable
+			}
+			var sid pgtype.UUID
+			e = tx.QueryRow(ctx, `SELECT strand_id FROM dot.strands WHERE repository_id=$1 AND name COLLATE "C"=$2`, sqlID(repo), q.Name).Scan(&sid)
+			if errors.Is(e, pgx.ErrNoRows) {
+				return ErrUnavailable
+			}
+			if e != nil || !sid.Valid {
+				return history.ErrIntegrity
+			}
+			sc := history.Scope{Repository: repo, Strand: uuid(sid)}
+			p, e := head(ctx, tx, sc)
+			if e != nil {
+				return e
+			}
+			row, e := catalogStrand(ctx, tx, sc, p, role)
+			if e != nil {
+				return e
+			}
+			out.Strands = append(out.Strands, row)
+			return tx.Commit(ctx)
+		}()
 	case "strand_list":
 		out.Strands, err = a.listStrands(ctx, q.RepositoryID)
 	case "strand_create":

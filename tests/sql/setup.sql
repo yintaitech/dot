@@ -25,6 +25,7 @@ RESET ROLE;
 -- legacy Strand ACL in migration. Runtime starts only after this succeeds.
 SET ROLE dot_owner;
 \ir ../../migrations/0003_repository_roles.sql
+\ir ../../migrations/0004_strand_names_and_creation.sql
 RESET ROLE;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM dot.repository_grants WHERE repository_id='00000000-0000-4000-8000-000000000001' AND principal_id='00000000-0000-4000-8000-000000000003' AND role=3)

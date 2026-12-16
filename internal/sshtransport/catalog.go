@@ -18,8 +18,8 @@ import (
 // only after exact typed result, END, EOF and process exit.
 func RunCatalog(ctx context.Context, p Profile, original string, q wire.CatalogRequest, stage string) (wire.CatalogResult, error) {
 	var zero wire.CatalogResult
-	b, err := p.Binding()
-	if err != nil || b != original || !safePath(stage) || q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
+	_, err := p.Binding()
+	if err != nil || !p.AllowsOriginal(original) || !safePath(stage) || q.AuthorityID != p.AuthorityID || q.ActivationID != p.ActivationID {
 		return zero, ErrAuthority
 	}
 	dir, release, err := newTransferScratch(stage)

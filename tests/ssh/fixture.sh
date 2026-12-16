@@ -67,7 +67,7 @@ chmod 0640 /etc/dot/authority.json
   # postmaster and all backends start with the configured TLS context.
   exit 0
   ;;
-tls-probe|run|e4|scale)
+tls-probe|run|e4|scale|repo-local)
   ;;
 *)
   exit 2
@@ -104,6 +104,10 @@ for i in $(seq 1 50); do
   sleep 0.1
 done
 grep -q 'Server listening on 127.0.0.1 port 2222' /fixture/sshd.log
+if [ "$1" = repo-local ]; then
+  bash /src/tests/ssh/repo_local_fixture.sh
+  exit 0
+fi
 if [ "$1" = scale ]; then
   bash /src/tests/scale/client_setup.sh
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/scale/repo_trial.py "${DOT_SCALE_MEMBERS:?}"

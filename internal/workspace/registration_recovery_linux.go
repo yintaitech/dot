@@ -12,7 +12,7 @@ import (
 // if the state replacement was interrupted before MATERIALIZING. Partial
 // or ambiguous staged artifacts remain blocked; never choose a new target.
 func recoverStagedCheckout(d *RecordDir, live *Root, s stateRecord) (bool, error) {
-	if s.Phase != "INITIALIZING" || s.Root != rootRecord(live.id) || s.RootPath != live.path {
+	if s.Phase != "INITIALIZING" || !s.matchesLive(live) {
 		return false, ErrUnsafe
 	}
 	stage, err := openChild(d.root, "checkout")

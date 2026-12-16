@@ -29,11 +29,11 @@ Global options: `--format human|json|jsonl` (default human); optional compatibil
 
 | Command family | Proposed syntax and semantics |
 |---|---|
-| init | Repo-Local-01 candidate: `dot init PROFILE:REPO [DIRECTORY]` binds existing ordinary directory to an empty authorized Repository, initializes .dot only, preserves files, creates no Strand. |
+| init | Repo-Local-01 candidate: `dot init USER@HOST:REPO.dot [DIRECTORY]` binds existing ordinary directory to an empty authorized Repository, initializes .dot only, preserves files, creates no Strand. |
 | strand | `dot strand list [--repository REPOSITORY_ID]` remains authorized read. Ordinary strand create retired in candidate. |
 | add | `dot add DIRECTORY`: one existing first-level directory; durable idempotent create and Genesis binding, no business Commit or staging. |
 | checkout | `dot checkout DIRECTORY [--revision REVISION_ID]`: bound Strand or exact unique remote Strand name in current Repo; unbound target must not exist or be safe empty. No create/import/overwriting nonempty files; no-target only within managed Strand. |
-| clone | `dot clone PROFILE:REPOSITORY [DIR]`: complete authorized fixed-pin snapshots, including zero members; private build and one durable no-replace directory publication. |
+| clone | `dot clone USER@HOST:REPOSITORY.dot [DIR]`: complete authorized fixed-pin snapshots, including zero members; private build and one durable no-replace directory publication. |
 | update | `dot update [DIRECTORY]`: one managed complete Strand, verify current HEAD and exact earlier known_head member in that verified prefix (V0.3), incremental fetch, clean/no-Pending; root without target and unmanaged directories rejected. No collection update or auto-checkout. |
 | status | `dot status [DIRECTORY]`: at Repo root no target, local overview with untracked/intent/Pending; at selected Strand complete base/change state. No authority call or freshness claim. |
 | diff | `dot diff [DIRECTORY]`: informational actual local changes, read-only; no freezing or metadata arguments. `dot diff [--repository R --strand S] --from REVISION_ID --to REVISION_ID`: exact historical Revision diff; `dot diff [--repository R --strand S] --from-version VERSION_ID --to-version VERSION_ID`: exact Asset Version diff (§2.2). No selection or per-file commit. |

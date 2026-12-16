@@ -55,7 +55,7 @@ func TestPostgresSnapshotBatchDiagnostics(t *testing.T) {
 	h := wire.BatchHeader{Operation: "snapshot_batch_v1", Authority: id.AuthorityID, Activation: id.ActivationID, Principal: id.PrincipalID, Repository: wireUUID(repo), Plan: strings.Repeat("a", 64)}
 	members := []wire.BatchMember{}
 	for i := 0; i < 2; i++ {
-		s, p, e := owner.CreateStrand(ctx, repo, "batch diagnostic member")
+		s, p, e := owner.CreateStrand(ctx, repo, "batch diagnostic member"+string(rune('0'+i)))
 		if e != nil {
 			t.Fatal(e)
 		}

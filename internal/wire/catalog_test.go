@@ -114,7 +114,7 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 
 func TestRepositoryCatalogStreamCanonical(t *testing.T) {
 	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
-	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名\n称", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
 	raw, e := json.Marshal(r)
 	if e != nil {
 		t.Fatal(e)
@@ -148,10 +148,10 @@ func TestCatalogLabelByteBoundary(t *testing.T) {
 		name  string
 		valid bool
 	}{
-		{strings.Repeat("a", 4095), true}, {strings.Repeat("é", 2048), true}, {strings.Repeat("é", 2048) + "a", false}, {"", false}, {"invalid\x00", false},
+		{strings.Repeat("a", 255), true}, {strings.Repeat("é", 127) + "a", true}, {strings.Repeat("é", 128), false}, {".dot", false}, {"a/b", false}, {"", false}, {"invalid\x00", false},
 	} {
 		name := tc.name
-		if history.ValidCatalogLabel(name) != tc.valid {
+		if history.ValidStrandName(name) != tc.valid {
 			t.Fatal("label contract", len(name))
 		}
 		q.Name = name

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -59,7 +58,10 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	if m, e := r.Snapshot(ctx, s, p); e != nil || len(m) != 0 {
 		t.Fatal(m, e)
 	}
-	s2, p2, e := a.CreateStrand(ctx, repo, "same name")
+	if _, _, e = a.CreateStrand(ctx, repo, "same name"); e == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	s2, p2, e := a.CreateStrand(ctx, repo, "second name")
 	if e != nil || s2 == s || p2.ID == p.ID {
 		t.Fatal(s2, p2, e)
 	}
@@ -157,37 +159,19 @@ func TestPostgresCatalogLabelBoundary(t *testing.T) {
 	if _, _, e = a.CreateStrand(ctx, repo, oversized); !errors.Is(e, ErrInvalidInput) {
 		t.Fatal("oversized strand", e)
 	}
-	s, _, e := a.CreateStrand(ctx, repo, name)
+	strandName := strings.Repeat("é", 127) + "a"
+	s, _, e := a.CreateStrand(ctx, repo, strandName)
 	if e != nil {
 		t.Fatal(e)
 	}
 	id := wire.Identity{AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", PrincipalID: wireUUID(a.Actor.Principal)}
 	q := wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, RepositoryID: wireUUID(repo)}
 	row, members, e := a.repositoryCatalog(ctx, q)
-	if e != nil || row.Name != name || len(members) != 1 || members[0].Name != name {
+	if e != nil || row.Name != name || len(members) != 1 || members[0].Name != strandName {
 		t.Fatal("valid boundary must sync", e)
 	}
-	// Inject a legacy out-of-contract label through the disposable admin only.
-	// It must fail closed with a typed LIMIT, not silently drop the member.
-	if _, e = admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", oversized, sqlID(repo), sqlID(s.Strand)); e != nil {
-		t.Fatal(e)
-	}
-	defer func() {
-		if _, e := admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", name, sqlID(repo), sqlID(s.Strand)); e != nil {
-			t.Error(e)
-		}
-	}()
-	var in, out bytes.Buffer
-	if e = wire.WriteCatalogRequest(&in, q); e != nil {
-		t.Fatal(e)
-	}
-	if e = a.ServeCatalog(ctx, &in, &out, id); !errors.Is(e, history.ErrLimit) {
-		t.Fatal("legacy label diagnostic", e)
-	}
-	// Match the SSH adapter: a standalone Error frame, followed by EOF.
-	// ReceiveCatalog is the successful-stream decoder, not the dispatcher.
-	first, e := wire.ReadFrame(&out)
-	if e != nil || !errors.Is(wire.ReadCatalogError(first, q), wire.ErrLogLimit) || wire.RequireEOF(&out) != nil {
-		t.Fatal("partial catalogue or wrong error", e, first.Type)
+	// Database constraint applies even to direct SQL.
+	if _, e = admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", oversized, sqlID(repo), sqlID(s.Strand)); e == nil {
+		t.Fatal("database accepted invalid Strand name")
 	}
 }

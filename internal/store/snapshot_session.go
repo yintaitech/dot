@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yintaitech/dot/internal/binding"
@@ -52,7 +53,12 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 			return wire.ErrProtocol
 		}
 		return a.ServeRecovery(ctx, r, output, trusted, servingBinding[0], servingBinding[1:]...)
-	case "repository_catalog", "strand_list", "strand_create", "verify", "admin_list", "admin_grant", "admin_revoke":
+	case "strand_add_v1":
+		if len(servingBinding) < 1 {
+			return wire.ErrProtocol
+		}
+		return a.ServeAdd(ctx, r, output, trusted, servingBinding[0], servingBinding[1:]...)
+	case "repository_catalog", "repository_admit_v1", "strand_find_v1", "strand_list", "verify", "admin_list", "admin_grant", "admin_revoke":
 		return a.ServeCatalog(ctx, r, output, trusted)
 	case "show", "diff":
 		return a.ServeDetail(ctx, r, output, trusted)
@@ -119,31 +125,43 @@ func (a Authority) snapshotData(ctx context.Context, s history.Scope, q wire.Sna
 		explicit = &id
 	}
 	var p Pin
-	var missing bool
-	if q.Initialize {
-		err = a.locked(ctx, s, false, Operator, func(tx pgx.Tx, _ Role) error {
-			var e error
-			p, e = head(ctx, tx, s)
-			if e != nil {
-				return e
-			}
-			if p.Sequence != 0 {
-				return ErrUnavailable
-			}
-			return nil
-		})
+	var checked Pin
+	var files map[string]File
+	if q.CheckHead {
+		if err = a.AdmitRead(ctx, s); err != nil {
+			return wire.SnapshotManifest{}, nil, err
+		}
+		files, p, checked, err = (Reader{Conn: a.Conn}).ReadContinuousSnapshotBytes(ctx, s, q)
+		if err != nil {
+			return wire.SnapshotManifest{}, nil, err
+		}
 	} else {
-		p, missing, err = a.pinLog(ctx, s, explicit)
-	}
-	if err != nil {
-		return wire.SnapshotManifest{}, nil, err
-	}
-	files, err := (Reader{Conn: a.Conn}).ReadSnapshotBytes(ctx, s, p)
-	if err != nil {
-		return wire.SnapshotManifest{}, nil, err
-	}
-	if missing {
-		return wire.SnapshotManifest{}, nil, ErrUnavailable
+		var missing bool
+		if q.Initialize {
+			err = a.locked(ctx, s, false, Operator, func(tx pgx.Tx, _ Role) error {
+				var e error
+				p, e = head(ctx, tx, s)
+				if e != nil {
+					return e
+				}
+				if p.Sequence != 0 {
+					return ErrUnavailable
+				}
+				return nil
+			})
+		} else {
+			p, missing, err = a.pinLog(ctx, s, explicit)
+		}
+		if err != nil {
+			return wire.SnapshotManifest{}, nil, err
+		}
+		files, err = (Reader{Conn: a.Conn}).ReadSnapshotBytes(ctx, s, p)
+		if err != nil {
+			return wire.SnapshotManifest{}, nil, err
+		}
+		if missing {
+			return wire.SnapshotManifest{}, nil, ErrUnavailable
+		}
 	}
 	if _, err := ParseIgnore(files[".dotignore"].Bytes); err != nil {
 		return wire.SnapshotManifest{}, nil, history.ErrIntegrity
@@ -162,6 +180,10 @@ func (a Authority) snapshotData(ctx context.Context, s history.Scope, q wire.Sna
 		return wire.SnapshotManifest{}, nil, err
 	}
 	m := wire.SnapshotManifest{Revision: p.ID, Sequence: p.Sequence, Entries: entries, Digest: d}
+	if q.CheckHead {
+		m.CheckedHead = wireUUID(checked.ID)
+		m.CheckedSequence = strconv.FormatUint(checked.Sequence, 10)
+	}
 	return m, content, nil
 }
 

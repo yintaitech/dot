@@ -146,8 +146,12 @@ func checkoutStatus(err error) (string, int) {
 	switch {
 	case err == nil:
 		return "OK", 0
-	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, workspace.ErrGitImport):
+	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, workspace.ErrGitImport), errors.Is(err, workspace.ErrUnmanaged), errors.Is(err, workspace.ErrNotRepository):
 		return "INVALID_INPUT", 2
+	case errors.Is(err, store.ErrUnknown):
+		return "UNKNOWN", 5
+	case errors.Is(err, workspace.ErrNameConflict):
+		return "CONFLICT", 4
 	case errors.Is(err, wire.ErrInactivity), errors.Is(err, context.DeadlineExceeded):
 		return "RETRYABLE", 8
 	case errors.Is(err, history.ErrLimit):

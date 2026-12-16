@@ -80,7 +80,7 @@ func recoveryFixture(t *testing.T, ctx context.Context, conn *pgx.Conn, n byte) 
 		t.Fatal(e)
 	}
 	defer tx.Rollback(ctx)
-	if _, e = tx.Exec(ctx, "INSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES($1,$2,'E2 fault fixture',0)", scopeArgs(s)...); e != nil {
+	if _, e = tx.Exec(ctx, "INSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES($1,$2,$3,0)", append(scopeArgs(s), wireUUID(s.Strand))...); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = tx.Exec(ctx, "INSERT INTO dot.revisions(repository_id,strand_id,seq,revision_id,change_count,change_digest) VALUES($1,$2,0,$3,0,$4)", append(scopeArgs(s), sqlID(g.ID), d[:])...); e != nil {

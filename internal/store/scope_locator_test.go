@@ -47,11 +47,11 @@ func TestPostgresScopeLocator(t *testing.T) {
 		t.Fatal("case-folded label", err)
 	}
 	_, _, err = a.CreateStrand(ctx, repo, "Exact label")
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		t.Fatal("duplicate Strand name accepted")
 	}
-	if _, err := a.ResolveScope(ctx, "locator fixture", "Exact label"); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("ambiguous label", err)
+	if got, err := a.ResolveScope(ctx, "locator fixture", "Exact label"); err != nil || got != s {
+		t.Fatal(got, err)
 	}
 	user := fixtureID(196)
 	if _, err := admin.Exec(ctx, "INSERT INTO dot.principals VALUES($1,'locator user') ON CONFLICT DO NOTHING", sqlID(user)); err != nil {

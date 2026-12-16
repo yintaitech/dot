@@ -51,7 +51,7 @@ func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner
 // Parent FOR UPDATE precedes a fresh authorization statement. Genesis and
 // head are published atomically; no global history or child ACL is synthesized.
 func (a Authority) CreateStrand(ctx context.Context, repo history.UUID, name string) (history.Scope, Pin, error) {
-	if !history.ValidCatalogLabel(name) {
+	if !history.ValidStrandName(name) {
 		return history.Scope{}, Pin{}, ErrInvalidInput
 	}
 	tx, e := beginAuthority(ctx, a.Conn)

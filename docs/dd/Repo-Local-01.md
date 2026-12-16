@@ -89,8 +89,8 @@ Client 配置只含受信 Remote/profile、SSH host key/credentials、Principal 
 
 | 命令 | 语义 |
 |---|---|
-| dot clone PROFILE:REPO [DIR] | 全仓固定 pins 一次性初始化；目标不存在；空 Catalog 合法。缺 DIR 用合法 Repo label，否则显式路径。 |
-| dot init PROFILE:REPO [DIR] | 现有普通目录绑定空远端 Repository，缺 DIR 当前目录；保留业务文件，不创建 Strand。 |
+| dot clone USER@HOST:REPO.dot [DIR] | 全仓固定 pins 一次性初始化；目标不存在；空 Catalog 合法。缺 DIR 用合法 Repo label，否则显式路径。 |
+| dot init USER@HOST:REPO.dot [DIR] | 现有普通目录绑定空远端 Repository，缺 DIR 当前目录；保留业务文件，不创建 Strand。 |
 | dot add DIRECTORY | 恰一已有一级目录，原名创建 Strand/Genesis 并纳管；已合法纳管 ALREADY_MANAGED。 |
 | dot checkout DIRECTORY [--revision ID] | **同仓唯一 Strand name**；已纳管按原 clean/no-Pending 契约读取 HEAD 或 pinned 历史；未纳管查当前 Repo 的精确远端 name→Strand ID（无 remote create；结构化 name 不把合法冒号当作 locator 分隔符）、目标不存在或已确认安全空目录；非空拒绝。缺 DIRECTORY 仅在已纳管 Strand 内。 |
 | dot update [DIRECTORY] | 仅已纳管单 Strand；Repo 根无目标拒绝；未纳管提示 checkout（若新业务目录则 Add）。不隐式创建/下载其他 Strand。 |
@@ -104,7 +104,7 @@ Client 配置只含受信 Remote/profile、SSH host key/credentials、Principal 
 原 remote:repo/strand locator 不是必需日常 Checkout；现有 exact UUID 显式 detached history/read/admin/recovery 仍支持，若保留 Checkout 兼容 selector 必须解析同一当前 Repo、exact name 与同目录，不引入任意命名。普通 Root 不带目标只允许明确 Repo status/strand list 等，Update/Commit 立即 INVALID_INPUT。Init/Clone 为显式 lifecycle command、非 legacy standalone init。首期不支持 add *, --all, 批量 Add/Commit, 全仓 Update、批量增量更新、跨 Strand write、文件级 staging（shell glob 不当作批量 CLI）。保留原有 --format 和严格 argv parser，不把路径或选项值误识别为命令。--workspace 若作为兼容 alias 仅允许已选同仓确切路径，不能与 positional 同时给，不启用旧 registry。
 
 ```sh
-dot init production:customers
+dot init dot@host:customers.dot
 dot add customer1
 dot commit customer1 -m "Initial customer data"
 dot checkout customer2
@@ -145,7 +145,7 @@ READY marker：在 .dot 内独占创建临时文件（instance ID + seal digest 
 
 普通入口：定位后短取同一 structure shared lock（持它时不得等待 workspace lock），锁内重读 config/instance/marker；缺 ready 时仅允许 status 显示 INIT_PUBLICATION_UNCERTAIN/instance、只读诊断/显式 confirm，禁止普通 workspace/远端操作（独立 detached 命令不受此 repo 门禁）。若 marker 可见且尚不能证明前次耐久性，在 shared gate 补一次有界 marker/.dot metadata sync；同步失败拒绝。正常 READY 不做首发全量检查，释放 shared 后按原单 Strand lock/短 SQL 顺序操作，绝不持 Repo 锁等网络/扫描。
 
-最小确认入口保持 `dot clone PROFILE:REPO DIR --confirm-instance UUID` / `dot init ... --confirm-instance UUID`。普通 retry 发现未确认目标给出确切实例和确认提示，不新建/更换 scope。未完成时 intended parent/name 仅供确认，成功后不限制静止移动。首发 seal 是初始化事件证明，不是经营后的当前状态。无新父目录锁、票据、外部注册、全仓恢复机制。
+最小确认入口保持 `dot clone USER@HOST:REPO.dot DIR --confirm-instance UUID` / `dot init ... --confirm-instance UUID`。普通 retry 发现未确认目标给出确切实例和确认提示，不新建/更换 scope。未完成时 intended parent/name 仅供确认，成功后不限制静止移动。首发 seal 是初始化事件证明，不是经营后的当前状态。无新父目录锁、票据、外部注册、全仓恢复机制。
 
 ## 6. Add 单目录生命周期（R03）
 
@@ -234,3 +234,5 @@ CREATED: FK 到确切 Repo/Strand 及 Genesis revision seq0，genesis 非空、�
 | 120k/200k scale/E5/production | PAUSED |
 
 只改文档，未检查真实远端 DB 数据、未执行源码修改、迁移、生产部署、长/规模验收或 PR 合并。实际数据约束预检、最小 receipt 终局验证以及旧实现退役须进入授权后的工作。以 Impact 文档锁定影响范围。所有旧历史成果和性能数据保持原裁决；新实现必须独立评审与验收，不能以先前 Foundation 通过代替。
+
+**地址语法（负责人 2026-12-16 10:12 裁决）：** Clone/Init 仅接受 `USER@HOST:REPO.dot`，末尾 `.dot` 为唯一固定后缀，不属于 Repository 名称。USER/HOST 仅选择预置可信 SSH Profile，不接受未经配置的主机或隐式信任；仓库绑定仍保存确切 Authority、Principal、Repository UUID。后续目录命令无需重复地址。弃用公开 PROFILE:REPO 及 UUID/Remote clone/init 参数。

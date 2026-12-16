@@ -88,7 +88,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
  FROM dot.strands s LEFT JOIN dot.revisions r
  ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
- WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1, history.MaxCatalogLabelBytes)
+ WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1, history.MaxStrandNameBytes)
 	if err != nil {
 		return header, nil, err
 	}
@@ -97,6 +97,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	// Refuse an unencodable catalogue while collecting the set, before
 	// accumulating more than the bounded canonical response payload.
 	encoded := 0
+	names := map[string]bool{}
 	for rows.Next() {
 		e4metrics.Count("repository_catalog_rows", 1)
 		if len(out) == wire.MaxRepositoryCatalogRows {
@@ -108,9 +109,10 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		if err = rows.Scan(&sid, &strandName, &seq, &rid); err != nil {
 			return header, nil, err
 		}
-		if !strandName.Valid {
-			return header, nil, history.ErrLimit
+		if !strandName.Valid || !history.ValidStrandName(strandName.String) || names[strandName.String] {
+			return header, nil, history.ErrIntegrity
 		}
+		names[strandName.String] = true
 		if !sid.Valid || !rid.Valid || seq < 0 || seq > history.MaxRevisions {
 			return header, nil, history.ErrIntegrity
 		}

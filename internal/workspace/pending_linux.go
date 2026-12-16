@@ -228,7 +228,7 @@ func prepareGuardedPending(ctx context.Context, d *RecordDir, live *Root, sessio
 	}
 	s, err := decodeState(raw)
 	if err != nil || s.Phase != "READY" || s.Package == nil || s.Pending != nil ||
-		s.RootPath != live.path || s.Root != rootRecord(live.id) ||
+		!s.matchesLive(live) ||
 		s.Rejected != nil || s.Disposition != nil || s.Cleanup != nil || s.RetiredPackage != nil || s.CommitCleanup {
 		return nil, ErrUnsafe
 	}

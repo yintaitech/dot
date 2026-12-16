@@ -210,8 +210,7 @@ func readyScan(ctx context.Context, d *RecordDir, live *Root, registeredWorkspac
 	if err != nil {
 		return nil, err
 	}
-	if s.Phase != "READY" || s.Workspace != registeredWorkspace || s.RootPath != live.path ||
-		s.Root != rootRecord(live.id) || s.Package != nil || s.Rejected != nil ||
+	if s.Phase != "READY" || s.Workspace != registeredWorkspace || !s.matchesLive(live) || s.Package != nil || s.Rejected != nil ||
 		s.Disposition != nil || s.Deferred != nil {
 		return nil, ErrUnsafe
 	}

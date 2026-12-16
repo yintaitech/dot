@@ -64,7 +64,7 @@ BEGIN;
 INSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a0','fresh-local',0),
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a1','ambiguous',0),
- ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a2','ambiguous',0),
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a2','different',0),
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a3','commit-wire-fixture',0);
 INSERT INTO dot.revisions(repository_id,strand_id,seq,revision_id,change_count,change_digest)
 SELECT repository_id,strand_id,0,revision_id,0,
@@ -140,7 +140,7 @@ if runuser -u dotfixture -- /opt/dot/bin/dot init fixture:synthetic/fixture /cli
   echo 'non-Genesis init accepted' >&2
   exit 1
 fi
-if runuser -u dotfixture -- /opt/dot/bin/dot checkout fixture:synthetic/ambiguous /client-fs/work/ambiguous; then
+if runuser -u dotfixture -- /opt/dot/bin/dot checkout fixture:synthetic/missing-ambiguous /client-fs/work/ambiguous; then
   echo 'ambiguous scope accepted' >&2
   exit 1
 fi
@@ -695,7 +695,7 @@ grep -F '"local_state":"READY"' /fixture/collection-empty.json
 test -z "$(ls -A "$empty_root")"
 catalog_dot strand create --repository "$collection_repo" --name 'equal-name' --format json > /fixture/collection-a.json
 a=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo'")
-catalog_dot strand create --repository "$collection_repo" --name 'equal-name' --format json > /fixture/collection-b.json
+catalog_dot strand create --repository "$collection_repo" --name 'second-name' --format json > /fixture/collection-b.json
 b=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND strand_id<>'$a'")
 test -n "$a";test -n "$b";test "$a" != "$b"
 # Write accepted data before clone from independent Strand workspaces.

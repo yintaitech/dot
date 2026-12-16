@@ -16,16 +16,27 @@ import (
 // SnapshotRequest selects a complete immutable target. A base manifest
 // digest opts into the interactive missing-content negotiation.
 type SnapshotRequest struct {
-	AuthorityID  string `json:"authority_id"`
-	ActivationID string `json:"activation_id"`
-	RepositoryID string `json:"repository_id"`
-	StrandID     string `json:"strand_id"`
-	RevisionID   string `json:"revision_id,omitempty"`
-	Initialize   bool   `json:"-"`
-	BaseManifest string `json:"base_manifest_digest,omitempty"`
+	AuthorityID   string `json:"authority_id"`
+	ActivationID  string `json:"activation_id"`
+	RepositoryID  string `json:"repository_id"`
+	StrandID      string `json:"strand_id"`
+	RevisionID    string `json:"revision_id,omitempty"`
+	Initialize    bool   `json:"-"`
+	BaseManifest  string `json:"base_manifest_digest,omitempty"`
+	CheckHead     bool   `json:"check_head,omitempty"`
+	KnownRevision string `json:"known_revision,omitempty"`
+	KnownSequence string `json:"known_sequence,omitempty"`
 }
 
 func (q SnapshotRequest) valid() bool {
+	if q.KnownRevision != "" || q.KnownSequence != "" {
+		if !q.CheckHead || !uuid(q.KnownRevision) {
+			return false
+		}
+		if _, ok := detailDecimal(q.KnownSequence, history.MaxRevisions); !ok {
+			return false
+		}
+	}
 	return uuid(q.AuthorityID) && uuid(q.ActivationID) && uuid(q.RepositoryID) && uuid(q.StrandID) &&
 		(q.RevisionID == "" || uuid(q.RevisionID)) && (!q.Initialize || q.RevisionID == "" && q.BaseManifest == "") &&
 		(q.BaseManifest == "" || hexLower(q.BaseManifest, 64))
@@ -61,7 +72,7 @@ func ReadSnapshotRequest(r io.Reader, trusted Identity) (SnapshotRequest, error)
 	if err != nil || f.Type != Control || !trusted.valid() {
 		return q, ErrProtocol
 	}
-	m, err := fields(f.Payload, []string{"operation", "authority_id", "activation_id", "repository_id", "strand_id"}, []string{"revision_id", "base_manifest_digest"})
+	m, err := fields(f.Payload, []string{"operation", "authority_id", "activation_id", "repository_id", "strand_id"}, []string{"revision_id", "base_manifest_digest", "check_head", "known_revision", "known_sequence"})
 	if err != nil {
 		return q, err
 	}
@@ -79,6 +90,24 @@ func ReadSnapshotRequest(r io.Reader, trusted Identity) (SnapshotRequest, error)
 	if raw, ok := m["base_manifest_digest"]; ok {
 		q.BaseManifest, _ = stringValue(raw)
 		if !hexLower(q.BaseManifest, 64) {
+			return SnapshotRequest{}, ErrProtocol
+		}
+	}
+	if raw, ok := m["check_head"]; ok {
+		if string(raw) != "true" {
+			return SnapshotRequest{}, ErrProtocol
+		}
+		q.CheckHead = true
+	}
+	if raw, ok := m["known_revision"]; ok {
+		q.KnownRevision, _ = stringValue(raw)
+		if !uuid(q.KnownRevision) {
+			return SnapshotRequest{}, ErrProtocol
+		}
+	}
+	if raw, ok := m["known_sequence"]; ok {
+		q.KnownSequence, _ = stringValue(raw)
+		if q.KnownSequence == "" {
 			return SnapshotRequest{}, ErrProtocol
 		}
 	}
@@ -101,10 +130,12 @@ func snapshotScope(q SnapshotRequest) history.Scope {
 }
 
 type SnapshotManifest struct {
-	Revision history.UUID
-	Sequence uint64
-	Entries  map[string]history.Entry
-	Digest   binding.Digest
+	Revision        history.UUID
+	Sequence        uint64
+	Entries         map[string]history.Entry
+	Digest          binding.Digest
+	CheckedHead     string
+	CheckedSequence string
 }
 
 const maxSnapshotManifest = 16 * 1024 * 1024
@@ -308,21 +339,39 @@ func sendSnapshotMode(send func(Frame) error, input io.Reader, q SnapshotRequest
 }
 
 func snapshotEnd(q SnapshotRequest, m SnapshotManifest, streams, size uint64) ([]byte, error) {
+	if q.CheckHead {
+		seq, ok := detailDecimal(m.CheckedSequence, history.MaxRevisions)
+		if !ok || !uuid(m.CheckedHead) || seq < m.Sequence || seq == m.Sequence && m.CheckedHead != snapshotUUID(m.Revision) {
+			return nil, ErrProtocol
+		}
+		if q.KnownRevision != "" {
+			old, _ := detailDecimal(q.KnownSequence, history.MaxRevisions)
+			if seq < old || seq == old && m.CheckedHead != q.KnownRevision {
+				return nil, ErrProtocol
+			}
+		}
+	} else if m.CheckedHead != "" || m.CheckedSequence != "" {
+		return nil, ErrProtocol
+	}
 	return json.Marshal(struct {
-		Operation    string `json:"operation"`
-		Status       string `json:"status"`
-		RepositoryID string `json:"repository_id"`
-		StrandID     string `json:"strand_id"`
-		RevisionID   string `json:"revision_id"`
-		Sequence     string `json:"sequence"`
-		Count        string `json:"count"`
-		Manifest     string `json:"manifest_digest"`
-		Streams      string `json:"streams"`
-		Length       string `json:"length"`
+		Operation       string `json:"operation"`
+		Status          string `json:"status"`
+		RepositoryID    string `json:"repository_id"`
+		StrandID        string `json:"strand_id"`
+		RevisionID      string `json:"revision_id"`
+		Sequence        string `json:"sequence"`
+		Count           string `json:"count"`
+		Manifest        string `json:"manifest_digest"`
+		Streams         string `json:"streams"`
+		Length          string `json:"length"`
+		CheckedHead     string `json:"checked_head,omitempty"`
+		CheckedSequence string `json:"checked_head_sequence,omitempty"`
+		KnownRevision   string `json:"checked_known_revision,omitempty"`
+		KnownSequence   string `json:"checked_known_sequence,omitempty"`
 	}{
 		q.Operation(), "OK", q.RepositoryID, q.StrandID, snapshotUUID(m.Revision),
 		strconv.FormatUint(m.Sequence, 10), strconv.Itoa(len(m.Entries)), hex.EncodeToString(m.Digest[:]),
-		strconv.FormatUint(streams, 10), strconv.FormatUint(size, 10),
+		strconv.FormatUint(streams, 10), strconv.FormatUint(size, 10), m.CheckedHead, m.CheckedSequence, q.KnownRevision, q.KnownSequence,
 	})
 }
 
@@ -397,6 +446,17 @@ func receiveSnapshotMode(r io.Reader, input io.WriteCloser, q SnapshotRequest, r
 	end, err := ReadFrame(r)
 	if err != nil || end.Type != End {
 		return zero, ErrProtocol
+	}
+	if q.CheckHead {
+		var proof struct {
+			Head string `json:"checked_head"`
+			Seq  string `json:"checked_head_sequence"`
+		}
+		if json.Unmarshal(end.Payload, &proof) != nil {
+			return zero, ErrProtocol
+		}
+		m.CheckedHead, m.CheckedSequence = proof.Head, proof.Seq
+		out.Manifest = m
 	}
 	expected, err := snapshotEnd(q, m, streams, size)
 	if err != nil || !bytes.Equal(expected, end.Payload) || (!member && RequireEOF(r) != nil) {

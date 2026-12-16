@@ -78,6 +78,7 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 				AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID,
 				RepositoryID: s.Repository, StrandID: s.Strand, RevisionID: q.Revision,
 			}
+			s.checkedRequest(&req)
 			var data wire.SnapshotData
 			if len(incremental) == 1 && incremental[0] != nil {
 				req.BaseManifest = s.Base.ManifestDigest
@@ -110,6 +111,14 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 			}
 			if len(wanted) != len(data.Contents) {
 				return zero, history.ErrIntegrity
+			}
+			if s.Version == 2 {
+				if err = s.acceptCheckedHead(m); err != nil {
+					return zero, err
+				}
+				if err = localWriteInitial(d, s); err != nil {
+					return zero, err
+				}
 			}
 			if uuidText(m.Revision) == s.Base.Revision && updateRetired(s) == nil && s.DeferredRule == nil {
 				ref, _, err := prepareBase(s, m.Revision, m.Sequence, m.Digest, target)
