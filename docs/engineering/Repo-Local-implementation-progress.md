@@ -86,3 +86,52 @@ remain a known migration task.
 - Removed inactive old production CLI invocation and hostconfig global
   Registry entry points. Legacy isolated low-level recovery tests remain
   historical regression, not a second client configuration or CLI route.
+
+## 2026-12-16: implementation regression complete; independent Code Review gate
+
+**Verified implementation HEAD:** `6ae5cbb39a3ef6e0c504339be7bdfe7aecfe741a`.
+**Actual Foundation CI:** [49705204531](https://github.com/yintaitech/dot/actions/runs/49705204531),
+SUCCESS, 6m05s (foundation job 153112026866). Longitudinal job
+153114775393 SKIPPED as required; the short runner explicitly recorded
+`SCENARIO_S4_LONG NOT_RUN reason=regular_regression`. PR #21 remains Draft.
+This is regular implementation regression evidence, not formal capacity
+acceptance, deployment approval, or an independent Code Review approval.
+
+Actual results at the verified implementation HEAD:
+
+| Area | Result |
+|---|---|
+| Go toolchain, linux build, vet, golden vectors | PASS (270 PASS / 38 SKIP log markers, zero FAIL; includes subtests) |
+| Independent Python oracle | PASS, golden vectors 23/23 |
+| Disposable PostgreSQL/SSH integration Go tests | PASS (89 PASS / 2 SKIP log markers, zero FAIL; includes subtests) |
+| Namespace identity, same Repo name in separate namespaces, duplicate name rejection | PASS |
+| Empty Repo Clone, Init preserves data, Add, repeated Add, Checkout, individually scoped Update, repository move | PASS |
+| Concurrent confirm, exact instance and namespace rejection, independent SQLite schema and bindings | PASS |
+| Actual Add CREATED reply loss, original request replay, concurrent Add | PASS: ADD_LOST_RECEIPT, ADD_CONCURRENT |
+| Higher verified HEAD includes exact known prior point / rejects replaced prior point | PASS: TestPostgresKnownHeadHigherPrefix |
+| Historical pin and bytes, Git import, status/diff, Freeze/review, guarded and ordinary Commit, rules and detached recovery | PASS |
+| Repository and Principal administration, P01–P10, independent permission/SSH wire matrix | PASS |
+| Independent short S1–S4 scenarios | PASS; S3 200, S4 six windows |
+| Independent approval oracle / original lost-ack fault suite | PASS |
+| Optional external Agent identity isolation | PASS |
+| E4 regular short smoke and short history | PASS, 5 samples / 20 revisions, no scale timing claims |
+| Offline Verify, actual Authority succession and independent member Checkout after succession | PASS |
+
+The approved CLI now uses `dot@host:yintaitech/customers.dot` and
+`dot admin repository create --name yintaitech/customers --admin PRINCIPAL_ID`.
+The `--owner` spelling remains only for original transaction identity in
+detached recovery; it is not a Repository creation or Namespace owner role.
+
+The ordinary operating path is repository-local and no longer uses the
+global Registry, old collection-wide Update, or legacy standalone CLI.
+Historical low-level regression code/results remain traceable. Unpublished
+private Clone failures can be discarded without touching a published
+instance; Add, Update, Freeze and Commit retain the normal durable intent,
+recovery and acceptance contracts. No production data was migrated.
+
+Earlier failed runs described above remain historical evidence; their
+issues were corrected and superseded by this actual full regular CI, not
+by skipping applicable regression. No real 1k/10k calibration, formal
+120k/200k scale acceptance, full 3,000-Revision longitudinal run, E5,
+production deployment, or merge was performed or authorized here. Pause
+at independent full Code Review.
