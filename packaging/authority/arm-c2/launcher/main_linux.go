@@ -58,7 +58,10 @@ func run(mode string) error {
 		cmd = exec.Command(helper) // Root-owned test harness only; expect kernel peer rejection.
 	}
 	cmd.Dir = "/var/empty"
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C", "ARM_C2_UNTRUSTED=ignored"}
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	if mode != "wrong-peer" {
+		cmd.Env = append(cmd.Env, "ARM_C2_UNTRUSTED=ignored")
+	}
 	cmd.Stdin = child
 	if mode == "socket" {
 		cmd.Stdin = strings.NewReader(probe)
@@ -68,7 +71,9 @@ func run(mode string) error {
 		return err
 	}
 	defer extra.Close()
-	cmd.ExtraFiles = []*os.File{extra}
+	if mode != "wrong-peer" {
+		cmd.ExtraFiles = []*os.File{extra}
+	}
 	if err = cmd.Start(); err != nil {
 		return err
 	}
