@@ -14,20 +14,29 @@ const MaxARMRows = 100000
 const MaxARMResult = 128 << 20
 
 type ARMRequest struct {
-	Operation    string `json:"operation"`
-	AuthorityID  string `json:"authority_id"`
-	ActivationID string `json:"activation_id"`
-	Name         string `json:"name"`
-	Admin        string `json:"admin"`
-	Limit        string `json:"principal_limit,omitempty"`
-	After        string `json:"principal_after,omitempty"`
+	Operation       string `json:"operation"`
+	AuthorityID     string `json:"authority_id"`
+	ActivationID    string `json:"activation_id"`
+	Name            string `json:"name"`
+	Admin           string `json:"admin"`
+	Limit           string `json:"principal_limit,omitempty"`
+	After           string `json:"principal_after,omitempty"`
+	TargetPrincipal string `json:"target_principal_id,omitempty"`
+	PublicKey       string `json:"public_key,omitempty"`
+	Fingerprint     string `json:"fingerprint,omitempty"`
 }
 
 func (q ARMRequest) Mutation() bool {
-	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create" || q.Operation == "arm_principal_create"
+	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create" || q.Operation == "arm_principal_create" || q.Operation == "arm_key_add" || q.Operation == "arm_key_revoke"
 }
 func (q ARMRequest) Valid() bool {
 	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) {
+		return false
+	}
+	if q.Key() {
+		return q.validKey()
+	}
+	if q.PublicKey != "" || q.Fingerprint != "" || q.TargetPrincipal != "" {
 		return false
 	}
 	if q.Principal() {
@@ -100,10 +109,11 @@ type ARMResult struct {
 	Items         []ARMItem         `json:"items"`
 	Remote        *ARMStatus        `json:"remote"`
 	PrincipalPage *ARMPrincipalPage `json:"principal_page,omitempty"`
+	Keys          *[]ARMKey         `json:"ordinary_keys,omitempty"`
 }
 
 func (r ARMResult) valid(q ARMRequest, id Identity) bool {
-	if r.Query != q || r.Items == nil || len(r.Items) > MaxARMRows {
+	if r.Query != q.ResultQuery() || r.Items == nil || len(r.Items) > MaxARMRows {
 		return false
 	}
 	switch r.Status {
@@ -113,9 +123,15 @@ func (r ARMResult) valid(q ARMRequest, id Identity) bool {
 		}
 		fallthrough
 	case "DENIED_OR_UNAVAILABLE", "LIMIT_EXCEEDED", "RETRYABLE", "INTEGRITY_ERROR":
-		return len(r.Items) == 0 && r.Remote == nil && r.PrincipalPage == nil
+		return len(r.Items) == 0 && r.Remote == nil && r.PrincipalPage == nil && r.Keys == nil
 	case "OK":
 	default:
+		return false
+	}
+	if q.Key() {
+		return r.validKeys(q)
+	}
+	if r.Keys != nil {
 		return false
 	}
 	if q.Principal() {
@@ -199,7 +215,7 @@ func ReceiveARMResult(source io.Reader, q ARMRequest, id Identity) (ARMResult, e
 }
 
 func armResultLimit(q ARMRequest) int {
-	if q.Principal() {
+	if q.Principal() || q.Key() {
 		return 32 << 20
 	}
 	return MaxARMResult

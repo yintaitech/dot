@@ -160,7 +160,12 @@ func armKnownStatus(e error) string {
 
 // ServeManagementSession never reaches the ordinary runtime dispatcher.
 // Authenticated actor comes exclusively from the fixed forced command.
-func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, admit ARMAdmission, principalGate func() bool) error {
+type ARMKeyService struct {
+	Enabled func() bool
+	Run     func(context.Context, wire.ARMRequest) (string, []wire.ARMKey, error)
+}
+
+func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, admit ARMAdmission, principalGate func() bool, keys ...ARMKeyService) error {
 	if wire.ReadHello(r) != nil {
 		return wire.ErrProtocol
 	}
@@ -170,9 +175,9 @@ func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wi
 	if e := wire.WriteHelloAck(w, id); e != nil {
 		return e
 	}
-	return serveARM(ctx, r, w, id, c, "management", admit, principalGate)
+	return serveARM(ctx, r, w, id, c, "management", admit, principalGate, keys...)
 }
-func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, lane string, admit ARMAdmission, principalGate func() bool) error {
+func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, lane string, admit ARMAdmission, principalGate func() bool, keys ...ARMKeyService) error {
 	q, e := wire.ReadARMRequest(r, id)
 	if e != nil || (lane == "ordinary" && q.Operation != "arm_status") {
 		return wire.ErrProtocol
@@ -184,13 +189,19 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 	available := func(ctx context.Context) bool {
 		return lane == "management" && principalGate != nil && principalGate() && armPrincipalAvailable(ctx, c)
 	}
-	result := wire.ARMResult{Query: q, Status: "OK", Items: []wire.ARMItem{}}
-	var advertised bool
+	keysAvailable := func() bool { return lane == "management" && len(keys) == 1 && keys[0].Enabled() }
+	result := wire.ARMResult{Query: q.ResultQuery(), Status: "OK", Items: []wire.ARMItem{}}
+	var advertised, keyAdvertised bool
 	e = admit(ctx, func() error {
 		if q.Operation == "arm_status" {
-			advertised = available(ctx)
+			advertised, keyAdvertised = available(ctx), keysAvailable()
 			result.Remote = &wire.ARMStatus{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, PrincipalID: id.PrincipalID,
-				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMFeatureCapabilities(lane, advertised, false)}
+				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMFeatureCapabilities(lane, advertised, keyAdvertised)}
+		} else if q.Key() {
+			keyAdvertised = keysAvailable()
+			if !keyAdvertised {
+				return ErrUnavailable
+			}
 		} else if q.Principal() {
 			if !available(ctx) {
 				return ErrUnavailable
@@ -220,17 +231,29 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 		}
 		result.Status, result.Items, result.Remote, result.PrincipalPage = status, []wire.ARMItem{}, nil, nil
 	}
+	if e == nil && q.Key() {
+		// No enrollment/DB guard is inherited or held while the helper runs.
+		status, items, x := keys[0].Run(ctx, q)
+		if x != nil {
+			return x
+		}
+		result.Status = status
+		if status == "OK" {
+			result.Keys = &items
+		}
+	}
 	protect := wire.NewProtectedSender(ctx, w, func(ctx context.Context) error {
-		check := func() error {
+		check := func(ctx context.Context) error {
 			return admit(ctx, func() error {
 				if (result.Remote != nil && available(ctx) != advertised) ||
-					(result.PrincipalPage != nil && !available(ctx)) {
+					(result.PrincipalPage != nil && !available(ctx)) ||
+					(result.Remote != nil || q.Key()) && keysAvailable() != keyAdvertised {
 					return ErrUnavailable
 				}
 				return nil
 			})
 		}
-		err := check()
+		err := check(ctx)
 		if result.Status != "RETRYABLE" || !errors.Is(err, ErrARMContention) {
 			return err
 		}
@@ -241,7 +264,7 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 		limit, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 		for errors.Is(err, ErrARMContention) && limit.Err() == nil {
-			err = admit(limit, func() error { return nil })
+			err = check(limit)
 		}
 		return err
 	})
@@ -250,7 +273,7 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 	// Reads over the bounded result budget receive an explicit refusal, not
 	// a fictitious empty list or an unexplained transport failure.
 	if !q.Mutation() && errors.Is(err, history.ErrLimit) {
-		refusal := wire.ARMResult{Query: q, Status: "LIMIT_EXCEEDED", Items: []wire.ARMItem{}}
+		refusal := wire.ARMResult{Query: q.ResultQuery(), Status: "LIMIT_EXCEEDED", Items: []wire.ARMItem{}}
 		return wire.SendARMResult(protect.Send, refusal, q, id)
 	}
 	return err

@@ -5,10 +5,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/armkey"
 	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
@@ -77,7 +80,27 @@ func runServeManagement(args []string) int {
 		}
 		return e
 	}
-	if e = store.ServeManagementSession(ctx, idle.Reader(e4metrics.TransportReader(in)), idle.Writer(e4metrics.TransportWriter(out)), c.Identity, conn, admit, func() bool { return hostconfig.ARMPrincipalEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) }); e != nil {
+	keys := store.ARMKeyService{
+		Enabled: func() bool {
+			return hostconfig.ARMKeyEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) && hostconfig.ARMKeyAuditMountReady() && armkey.PackageReady(ctx)
+		},
+		Run: func(ctx context.Context, q wire.ARMRequest) (string, []wire.ARMKey, error) {
+			id, e := history.AllocateUUID()
+			if e != nil {
+				return "", nil, e
+			}
+			i := hostconfig.ARMKeyIntent{Version: "1", Operation: strings.TrimPrefix(q.Operation, "arm_key_"), Attempt: fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]),
+				Authority: c.Identity.AuthorityID, Activation: c.Identity.ActivationID, Actor: c.Identity.PrincipalID,
+				ManagerFingerprint: c.Fingerprint, Enrollment: c.Enrollment, Target: q.TargetPrincipal, PublicKey: q.PublicKey, Fingerprint: q.Fingerprint}
+			status, rows, e := armkey.Launch(ctx, i)
+			keys := make([]wire.ARMKey, len(rows))
+			for n, row := range rows {
+				keys[n] = wire.ARMKey{PrincipalID: row.Principal, Fingerprint: row.Fingerprint, Algorithm: row.Algorithm}
+			}
+			return status, keys, e
+		},
+	}
+	if e = store.ServeManagementSession(ctx, idle.Reader(e4metrics.TransportReader(in)), idle.Writer(e4metrics.TransportWriter(out)), c.Identity, conn, admit, func() bool { return hostconfig.ARMPrincipalEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) }, keys); e != nil {
 		return 5
 	}
 	if idle.Finish() != nil {

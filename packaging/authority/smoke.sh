@@ -143,3 +143,5 @@ source packaging/authority/arm-smoke.sh
 source packaging/authority/arm-c1-smoke.sh
 
 source packaging/authority/arm-c2-smoke.sh
+
+source packaging/authority/arm-c3-smoke.sh

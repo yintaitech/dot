@@ -80,11 +80,17 @@ func parseARMBinding(raw []byte) (ARMBinding, error) {
 	}
 	return ARMBinding{AuthorityID: m["authority_id"], ActivationID: m["activation_id"], Host: m["host"], Database: m["database"], SystemID: m["system_identifier"], Port: uint16(port), OID: uint32(oid)}, nil
 }
-func (b ARMBinding) Verify(ctx context.Context, conn *pgx.Conn, role string) error {
-	cfg := conn.Config()
+func (b ARMBinding) verifyConfig(cfg *pgx.ConnConfig) error {
 	if cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify || cfg.TLSConfig.ServerName != b.Host ||
 		cfg.Host != b.Host || cfg.Port != b.Port || cfg.Database != b.Database || len(cfg.Fallbacks) != 0 {
 		return ErrConfig
+	}
+	return nil
+}
+
+func (b ARMBinding) Verify(ctx context.Context, conn *pgx.Conn, role string) error {
+	if e := b.verifyConfig(conn.Config()); e != nil {
+		return e
 	}
 	var actualRole, db, system, oid string
 	var safeLogin bool

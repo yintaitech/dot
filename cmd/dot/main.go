@@ -239,6 +239,10 @@ Authenticated SSH queries (no local workspace)
   admin principal create --name LABEL --remote ADMIN_PROFILE
   admin principal list [--limit N] [--after UUID] --remote ADMIN_PROFILE
       Requires explicitly enabled nonroot Principal management.
+  admin principal key add --principal UUID --key-file FILE --remote ADMIN_PROFILE
+  admin principal key list --principal UUID --remote ADMIN_PROFILE
+  admin principal key revoke --principal UUID --fingerprint SHA256:... --remote ADMIN_PROFILE
+      Requires separately enabled ordinary-key management; never manages management enrollment.
 Authority host management enrollment: admin authority grant/list/revoke.
 Authority host only: admin namespace create --name NAME; admin repository create --name NAMESPACE/NAME --admin UUID; admin principal create/list/key add/key list/key revoke.
 Configured trusted client only: admin registry verify.

@@ -266,7 +266,13 @@ the key might have published, return UNKNOWN and stop further remote helper
 admission rather than reporting accepted or rolled back.
 
 A partial line, malformed/mismatched pair or full admission missing a
-terminal is an **unresolved tail**; never silently truncate, fill it with a
+terminal is an **unresolved tail**. A single empty root-only custody fence
+in the same persistent bind is durably selected before admitting key
+publication and cleared only after a durable, known terminal. It is
+necessary because an apparently complete append can be readable even when
+its final fsync failed. It stores no identifiers, receipts, or replay data
+and follows the same offline archive/reconcile/re-enable procedure as a tail.
+For either condition, never silently truncate, fill it with a
 guessed outcome, or accept new key operations. Root fences/drains the
 helper (§5.1), preserves and archives the exact previous file, independently
 reconciles the selected ordinary key file and current authorization, records
@@ -322,6 +328,13 @@ and enrollment; one flag never implies the other.
   connection established under an old flag never suffices. Invalid helper
   policy, missing durable audit bind or unsupported narrow root transition
   disables key capability, not independent Principal or B operation.
+  The optional image verifies the durable bind at startup and publishes only
+  a root-owned volatile directory device/inode/mount-ID attestation. The
+  dispatcher checks that the same directory is selected, without gaining
+  access to the private log. This is installation/configuration eligibility,
+  not permission to read the log or a guarantee of capacity/lock availability:
+  dynamic absence, a full/invalid log, or an unresolved tail still refuses
+  an individual operation at the privileged boundary.
   Status reports currently validated eligibility to attempt, not a future
   success or a reservation.
 
@@ -335,7 +348,10 @@ management ingress, using trusted host controls to stop or drain old
 processes, and prove none can still publish before replacement or
 reactivation; don't assume a nonroot dispatcher can signal a root helper.
 Close the private endpoint on timeout; supervise/reap the child and use
-proved package-specific cancellation from C2. An in-flight mutation whose
+proved package-specific cancellation from C2 and the packaged C3 helper.
+  These tests bound normal socket cancellation, not arbitrary blocking
+  filesystem/DB kernel calls. The dispatcher still waits to reap sudo; a
+  timeout is never a proof that a stuck child cannot write. An in-flight mutation whose
 nonpublication is not established remains UNKNOWN through stop/restart;
 reconcile its actual durable key state before any new attempt. Preserve
 the unresolved audit evidence. Neither elapsed time nor clean process exit
@@ -439,3 +455,17 @@ R03 → C-D04/C10; R04 → §5.3/C1–C3. Independent security review of this
 design is the gate to implementing C. The package policy, helper and
 fault tests themselves require separate real evidence before enabling the
 feature; no approval of those future artifacts is implied here.
+
+
+### ARM-D measurement obligations for the key lane
+
+Without cache or weaker security checks, record the SHA-256 package check count
+and sudo child count for one complete status/read/mutation exchange, including
+capability preflight and every protected frame/END. Record management guard
+hold time p50 and p95 separately from queue wait and network delivery. Measure
+key-list wall-time and RSS across empty, representative, and upper-bound
+ordinary registries, including multi-frame lists, and record guarded audit
+scan/reservation time with healthy paired logs near the 16 MiB cap. Separate
+successful steady state, audit-cap refusal, and concurrent operations; report
+actual sample count and unique run/environment, not an extrapolation. This is
+an ARM-D evidence requirement and does not change the C3 validation paths.
