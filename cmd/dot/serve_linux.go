@@ -96,6 +96,11 @@ func runServe(args []string) int {
 	if _, err = conn.Exec(ctx, "SET ROLE dot_runtime"); err != nil {
 		return 3
 	}
+	b, err := hostconfig.LoadARMBinding(c.AuthorityID, c.ActivationID)
+	if err != nil || (b != nil && b.Verify(ctx, conn, "dot_runtime") != nil) {
+		return 3
+	}
+
 	principal, err := history.ParseUUID(id.PrincipalID)
 	if err != nil {
 		return 3

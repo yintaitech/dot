@@ -134,7 +134,10 @@ func principalBootstrap(ctx context.Context) (*pgx.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err = conn.Exec(ctx, "SET ROLE dot_bootstrap"); err != nil {
+	if _, err = conn.Exec(ctx, "SET ROLE dot_bootstrap"); err == nil {
+		err = hostconfig.VerifyBootstrapBinding(ctx, conn)
+	}
+	if err != nil {
 		conn.Close(ctx)
 		return nil, err
 	}

@@ -133,3 +133,5 @@ sudo sha256sum "$root/authority/authority.json" "$root/authority/ssh_host_ed2551
 cmp "$root/pre.binding" "$root/post.binding"
 echo 'DOT_AUTHORITY_IMAGE_RECREATED same_authority=true old_client=true exact_original_receipt=true original_rows_unchanged=true'
 echo 'DOT_AUTHORITY_IMAGE_PG_SSH_SMOKE complete'
+
+source packaging/authority/arm-smoke.sh

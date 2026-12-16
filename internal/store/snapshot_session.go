@@ -43,6 +43,13 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 	}
 	r := io.MultiReader(&prefix, input)
 	switch route.Operation {
+	case "arm_status":
+		return serveARM(ctx, r, output, trusted, a.Conn, "ordinary", func(ctx context.Context, f func() error) error {
+			if err := VerifyARMRole(ctx, a.Conn, "dot_runtime", a.Actor.Principal); err != nil {
+				return err
+			}
+			return f()
+		})
 	case "commit":
 		if len(servingBinding) < 1 {
 			return wire.ErrProtocol
