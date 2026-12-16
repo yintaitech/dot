@@ -219,7 +219,8 @@ small C1 regression pages are not scale or latency measurements.
 The default Authority image does not contain sudo or a privileged Dot helper.
 C3 uses the separate, explicitly selected `Dockerfile.keys` variant. Build
 `./cmd/dot-key-helper` as a static Linux binary from the exact selected Dot
-source; place only the binary named `dot-key-helper` in that build context.
+source; place the binary named `dot-key-helper` and the checked-in
+`packaging/authority/key-entrypoint.sh` in that build context.
 Use the exact existing Authority image as `AUTHORITY_IMAGE`. The derivative
 adds Bookworm sudo with one pinned, no-argument, no-PTY/no-I/O-proxy rule.
 Do not layer other sudo grants, mount configuration over that policy, or run
@@ -234,8 +235,11 @@ existing root-owned key files and both locks in `/etc/dot`.
 Independently configure the protected bootstrap and exact ARM DB witness,
 then opt in with `ordinary_key_management: true` and the SHA256 of the
 packaged helper in `/etc/dot/arm-01c.json`. The Principal flag is separate.
-The active capability allows a new attempt, not a promise of successful
-audit admission or a reservation. Check CLI/Authority compatibility first;
+The root startup preflight attests the selected persistent mount for the
+nonroot dispatcher; a missing/incorrect bind does not advertise ordinary-key
+management. The active capability allows a new attempt, not a promise of
+successful audit admission or a reservation. A full log, unresolved tail,
+failed storage I/O or busy lock can still refuse the individual operation. Check CLI/Authority compatibility first;
 do not publish or enable the variant by copying it into the standard image.
 
 If the log is full, damaged or contains an incomplete/uncertain pair, or

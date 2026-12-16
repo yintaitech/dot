@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"time"
@@ -159,6 +160,9 @@ func (a *armKeyAudit) append(r armAuditRecord) error {
 		return ErrConfig
 	}
 	a.st.Size += int64(n)
+	if r.Disposition != "ADMITTED" && armKeyReviewHook("terminal-sync") != nil {
+		return ErrConfig
+	}
 	if a.f.Sync() != nil || !a.selected() {
 		return ErrConfig
 	}
@@ -193,4 +197,39 @@ func (a *armKeyAudit) syncDirectory() error {
 	}
 	defer unix.Close(fd)
 	return unix.Fsync(fd)
+}
+
+// ARMKeyAuditMountReady compares the root startup attestation to the actual
+// directory inode/device/mount. Nonroot never opens the root-only audit log.
+// The helper separately verifies the currently selected directory and file.
+func ARMKeyAuditMountReady() bool {
+	run, e := openRootDir("/run")
+	if e != nil {
+		return false
+	}
+	defer unix.Close(run)
+	f, e := openRootFile(run, "dot-key-helper-ready", 0133)
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	var stamp, s unix.Stat_t
+	if unix.Fstat(int(f.Fd()), &stamp) != nil || stamp.Gid != 0 || stamp.Mode&07777 != 0644 {
+		return false
+	}
+	raw, e := io.ReadAll(io.LimitReader(f, 129))
+	if e != nil || len(raw) > 128 || !selectedKeyFileAt(run, "dot-key-helper-ready", stamp) {
+		return false
+	}
+	dir, e := openRootDir(armAuditPath)
+	if e != nil {
+		return false
+	}
+	defer unix.Close(dir)
+	var m unix.Statx_t
+	if unix.Fstat(dir, &s) != nil || s.Gid != 0 || s.Mode&07777 != 0700 ||
+		unix.Statx(dir, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &m) != nil || m.Mask&unix.STATX_MNT_ID == 0 {
+		return false
+	}
+	return string(raw) == fmt.Sprintf("%d %d %d\n", m.Mnt_id, s.Dev, s.Ino)
 }

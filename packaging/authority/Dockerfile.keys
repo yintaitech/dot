@@ -8,3 +8,5 @@ COPY --chmod=0755 dot-key-helper /opt/dot/libexec/dot-key-helper
 RUN digest="$(sha256sum /opt/dot/libexec/dot-key-helper | cut -d ' ' -f1)" \
  && printf 'Defaults:dot-admin env_reset,!use_pty,!log_input,!log_output,fdexec=always,closefrom=3\ndot-admin ALL=(root:root) CWD=/var/empty TIMEOUT=15s NOPASSWD:NOSETENV: sha256:%s /opt/dot/libexec/dot-key-helper ""\n' "$digest" >/etc/sudoers.d/dot-key-helper \
  && chmod 0440 /etc/sudoers.d/dot-key-helper && visudo -c
+COPY --chmod=0755 key-entrypoint.sh /opt/dot/bin/key-entrypoint
+ENTRYPOINT ["/opt/dot/bin/key-entrypoint"]

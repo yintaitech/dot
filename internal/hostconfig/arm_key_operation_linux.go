@@ -158,6 +158,9 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 	if _, e = conn.Exec(ctx, "SET ROLE dot_bootstrap"); e != nil || b.Verify(ctx, conn, "dot_bootstrap") != nil {
 		return denied, nil
 	}
+	if armKeyReviewHook("pre-admit") != nil {
+		return denied, nil
+	}
 	dir, e := openRootDir("/etc/dot")
 	if e != nil {
 		return denied, nil
@@ -251,7 +254,12 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 		r.Disposition = denied
 	default:
 		defer unix.Close(dfd)
-		if e = publishKeyFile(dir, dfd, authorizedKeysName, f, old, original, next, i.Operation != "list", unix.Fsync); e != nil {
+		if e = publishKeyFile(dir, dfd, authorizedKeysName, f, old, original, next, i.Operation != "list", func(fd int) error {
+			if e := armKeyReviewHook("key-directory-sync"); e != nil {
+				return e
+			}
+			return unix.Fsync(fd)
+		}); e != nil {
 			r.Disposition = denied
 			if errors.Is(e, ErrKeyUncertain) {
 				r.Disposition = "UNKNOWN"

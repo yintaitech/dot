@@ -82,7 +82,7 @@ func runServeManagement(args []string) int {
 	}
 	keys := store.ARMKeyService{
 		Enabled: func() bool {
-			return hostconfig.ARMKeyEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) && armkey.PackageReady(ctx)
+			return hostconfig.ARMKeyEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) && hostconfig.ARMKeyAuditMountReady() && armkey.PackageReady(ctx)
 		},
 		Run: func(ctx context.Context, q wire.ARMRequest) (string, []wire.ARMKey, error) {
 			id, e := history.AllocateUUID()

@@ -15,7 +15,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const helper = "/opt/dot/c2/inert-helper"
+// The same disposable launcher can also observe the real C3 helper.
+var helper = "/opt/dot/c2/inert-helper"
+
 const probe = "\x00\x00\x00\x0cARM-C2-PROOF"
 
 func run(mode string) error {

@@ -2,8 +2,9 @@
 c3_fixture() (
  set -euo pipefail
  c3="$root/arm-c3"
+ review_image="dot-arm-c3-fault-fixture:${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
  keys_image="dot-arm-c3-fixture:${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
- trap 'docker image rm "$keys_image" >/dev/null 2>&1 || true' EXIT
+ trap 'docker image rm "$keys_image" "$review_image" >/dev/null 2>&1 || true' EXIT
  mkdir -p "$c3/build" "$c3/audit"
  capture > "$c3/rows.before"
  sudo sha256sum "$root/authority/management_authorized_keys" > "$c3/management.before"
@@ -14,6 +15,7 @@ c3_fixture() (
    -e GOTOOLCHAIN=local -e GOFLAGS='-buildvcs=false -mod=readonly' -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 \
    golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 \
    sh -ec 'go mod download; go mod verify; go build -trimpath -ldflags="-s -w" -o /out/dot-key-helper ./cmd/dot-key-helper'
+ install -m 0755 packaging/authority/key-entrypoint.sh "$c3/build/key-entrypoint.sh"
  digest=$(sha256sum "$c3/build/dot-key-helper" | cut -d " " -f1)
  docker build -f packaging/authority/Dockerfile.keys --build-arg "AUTHORITY_IMAGE=$image" -t "$keys_image" "$c3/build"
 
@@ -116,7 +118,9 @@ c3_fixture() (
  sudo install -o root -g root -m 0600 "$root/bootstrap" "$root/authority/bootstrap.json"
  sudo install -o root -g root -m 0600 /dev/null "$c3/nested-audit"
  restart_c3 -v "$c3/nested-audit:/var/log/dot/arm-key-audit.jsonl"
- expect_key 3 "$c3/nested-audit-refused" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+ expect_key 2 "$c3/nested-audit-refused" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+ jq -e '.status=="UNSUPPORTED"' "$c3/nested-audit-refused"
+ armclient remote status --remote release-admin --format json | jq -e '(.data.capabilities|index("ordinary_key_management"))==null'
  sudo test ! -s "$c3/nested-audit"
  sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
  echo "DOT_ARM_C3_AUTH_RECHECK bootstrap_role_closure=true exact_bootstrap_endpoint=true nested_audit_mount_denied=true lost_sink_reconciled=true"
@@ -148,6 +152,7 @@ c3_fixture() (
  capture > "$c3/rows.after"
  cmp "$c3/rows.before" "$c3/rows.after"
  sudo sha256sum "$root/authority/management_authorized_keys" | cmp "$c3/management.before" -
+ source packaging/authority/arm-c3-review-smoke.sh
  docker rm -f "$authority" >/dev/null
  sudo rm "$root/authority/arm-01c.json"
  start_authority
