@@ -99,7 +99,14 @@ func localFormat(out io.Writer, command, format string, data any, e error, alrea
 	o := map[string]any{"schema": "dot-cli/1", "command": command, "status": status, "data": data}
 	if e != nil {
 		o["reason"] = e.Error()
+		if errors.Is(e, workspace.ErrGitImport) {
+			o["reason"], o["hint"] = workspace.ErrGitImport.Error(), gitImportHint
+		}
 	}
+	if r, ok := data.(workspace.CheckoutResult); ok && r.GitRules {
+		o["warning"] = "GITIGNORE_NOT_APPLIED"
+	}
+
 	if format == "jsonl" {
 		o["type"] = "complete"
 		if e != nil {

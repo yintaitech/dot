@@ -327,11 +327,11 @@ func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutRes
 	if e != nil || s.Workspace != w.ID || s.Strand != w.Strand || !s.matchesLive(live) {
 		return z, false, ErrUnsafe
 	}
+	var gitRules bool
 	if s.Phase == "INITIALIZING" {
 		if s.InitTarget == nil || s.InitTarget.Revision != t.Genesis {
 			return z, false, ErrUnsafe
 		}
-		var gitRules bool
 		stage = "genesis-publication"
 		if e = publishGenesis(ctx, d, live, s, b, &gitRules); e != nil {
 			return z, false, e
@@ -346,7 +346,9 @@ func LocalAdd(ctx context.Context, h CheckoutHost, name string) (out CheckoutRes
 	if e = r.registerLocal(ctx, w); e != nil {
 		return z, false, e
 	}
-	return resultState(s), false, nil
+	result := resultState(s)
+	result.GitRules = gitRules
+	return result, false, nil
 }
 func (r *localRepo) checkoutRoot(ctx context.Context, w registrydb.WorkspaceRow) (*Root, registrydb.WorkspaceRow, error) {
 	path := filepath.Join(r.root, w.Name)
