@@ -227,6 +227,9 @@ for mode in before-control finalize-read; do (
   target=concurrent-add; want=5; outcome=UNKNOWN; phase=PENDING
   if test "$mode" = finalize-read; then target=customer2; want=7; outcome=ACCEPTED; phase=FINALIZATION_REQUIRED; fi
   evidence=/fixture/restore-$mode
+  marker=/client-fs/fault-evidence/$mode
+  test ! -e "$marker"
+  test ! -e "$marker-snapshot"
   pending_base=$(edit status "$target" --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["base_revision_id"])')
   printf 'pending local draft\n' > "$root/$target/pending.md"
   chown "$uid:$gid" "$root/$target/pending.md"
@@ -237,6 +240,14 @@ for mode in before-control finalize-read; do (
   rc=0;edit commit "$target" -m 'restore must not cancel this' --format json > "$evidence-commit.json" || rc=$?
   test "$rc" = "$want"
   grep -F "\"authority_outcome\":\"$outcome\"" "$evidence-commit.json"
+  request_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["request"]["request_id"])' < "$evidence-commit.json")
+  grep -F "\"request_id\":\"$request_id\"" "$marker"
+  mv "$marker" "$evidence-wire.json"
+  if test "$mode" = finalize-read; then
+    revision_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["accepted"]["revision_id"])' < "$evidence-commit.json")
+    grep -F "\"revision_id\":\"$revision_id\"" "$marker-snapshot"
+    mv "$marker-snapshot" "$evidence-snapshot-wire.json"
+  fi
   restore_pending_config
   edit status "$target" --format json > "$evidence-before.json"
   grep -F "\"local_state\":\"$phase\"" "$evidence-before.json"
