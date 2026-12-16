@@ -54,23 +54,27 @@ def cli(*args, root=None, code=0, raw=False):
 
 
 def new(name):
-    cli("strand", "create", "--remote", "fixture", "--repository", REPO, "--name", name)
+    instance = WORK / name
+    cli("clone", "dotfixture@127.0.0.1:fixture/operator-bootstrap-fixture.dot", str(instance))
+    root = instance / name
+    root.mkdir(mode=0o700)
+    os.chown(root, USER.pw_uid, USER.pw_gid)
+    cli("add", name, root=instance)
     strand = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{REPO}' AND name='{name}'")
-    assert strand
-    root = checkout(strand, name, seq=0)
+    assert strand and head(strand) == 0
     return strand, root
 
 
 def checkout(strand, name, rev=None, seq=None):
-    root = WORK / name
-    args = ["checkout", "--remote", "fixture", "--repository", REPO, "--strand", strand,
-            "--workspace", str(root)]
+    label = sql(f"SELECT name FROM dot.strands WHERE repository_id='{REPO}' AND strand_id='{strand}'")
+    assert label
+    instance = WORK / name
+    cli("clone", "dotfixture@127.0.0.1:fixture/operator-bootstrap-fixture.dot", str(instance))
+    root = instance / label
     if rev:
-        args += ["--revision", rev]
-    cli(*args)
+        cli("checkout", label, "--revision", rev, root=instance)
     if seq is not None:
         assert root.is_dir()
-        # The independent authority observer is separate from caller output.
         assert head(strand) == seq
     return root
 

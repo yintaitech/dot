@@ -60,6 +60,16 @@ func LoadRepoProfile(alias string) (sshtransport.Profile, string, string, error)
 	if alias == "" {
 		alias = def
 	}
+	// The operator-configured default may select credentials for its exact
+	// endpoint when several trusted profiles share the host and SSH user.
+	// Never select a default for a different endpoint.
+	if user, host, ok := strings.Cut(alias, "@"); ok {
+		if raw, err := readClientFile("/etc/dot/profiles", def+".json"); err == nil {
+			if p, err := parseClientProfile(raw); err == nil && p.User == user && p.Host == host {
+				alias = def
+			}
+		}
+	}
 	alias, e = selectClientProfile(alias)
 	if e != nil {
 		return z, "", "", e

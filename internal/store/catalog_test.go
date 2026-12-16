@@ -44,7 +44,7 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	q := wire.CatalogRequest{Operation: "repository_catalog", Name: "E2 test repo"}
+	q := wire.CatalogRequest{Operation: "repository_catalog", Name: "fixture/E2 test repo"}
 	row, list, e := a.repositoryCatalog(ctx, q)
 	if e != nil || row == nil || row.RepositoryID != wireUUID(repo) || len(list) != 0 {
 		t.Fatal(row, list, e)
