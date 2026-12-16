@@ -59,6 +59,7 @@ DOCKER
  docker exec "$node" sh -ec 'cp /opt/dot/c2/inert-helper /fixture/original-helper; printf x >>/opt/dot/c2/inert-helper'
  test "$(c2_ssh wrong-digest)" = 'C2_DENIED wrong-digest'
  docker exec "$node" cp /fixture/original-helper /opt/dot/c2/inert-helper
+ test "$(docker exec -e SSH_ORIGINAL_COMMAND=wrong-peer "$node" /opt/dot/c2/launcher)" = "C2_DENIED wrong-peer"
  c2_ssh probe | grep -Eq '^C2_OK uid=10002 gid=10002 root=0 pid=[0-9]+$'
  # Require an independently observed root command before canceling the SSH
  # request. The supervisor must reap sudo and no sudo/helper remains alive.
@@ -78,10 +79,33 @@ DOCKER
  grep -Eq '^C2_REAPED sudo_pid=[0-9]+$' "$c2/cancel.out"
  c2_ssh timeout | grep -Eq '^C2_REAPED sudo_pid=[0-9]+$'
  if docker top "$node" -eo uid,args | grep -E '(/usr/bin/sudo.+/opt/dot/c2/inert-helper|/opt/dot/c2/inert-helper$)'; then return 1; fi
+ # Killing the nonroot dispatcher (as its own UID) closes the only
+ # request-side socket FD even when the normal supervisor cannot run.
+ mkfifo "$c2/death.input"
+ c2_ssh parent-death <"$c2/death.input" >"$c2/death.out" &
+ local death_job=$! dispatcher
+ exec {c2_fd}>"$c2/death.input"
+ for _ in $(seq 1 50); do
+  processes="$(docker top "$node" -eo uid,args)"
+  if grep -Eq '^0 +/opt/dot/c2/inert-helper$' <<<"$processes" && grep -q '^C2_CANCEL_WAIT' "$c2/death.out"; then break; fi
+  sleep .1
+ done
+ grep -Eq '^0 +/opt/dot/c2/inert-helper$' <<<"$processes"
+ dispatcher="$(sed -n 's/^C2_CANCEL_WAIT sudo_pid=[0-9]* dispatcher_pid=\([0-9]*\)$/\1/p' "$c2/death.out")"
+ test -n "$dispatcher"
+ docker exec -u 10002:10002 "$node" /bin/kill -KILL "$dispatcher"
+ exec {c2_fd}>&-
+ if wait "$death_job"; then return 1; fi
+ for _ in $(seq 1 50); do
+  processes="$(docker top "$node" -eo uid,args)"
+  if ! grep -Eq '(/usr/bin/sudo.+/opt/dot/c2/inert-helper|/opt/dot/c2/inert-helper$)' <<<"$processes"; then break; fi
+  sleep .1
+ done
+ if grep -Eq '(/usr/bin/sudo.+/opt/dot/c2/inert-helper|/opt/dot/c2/inert-helper$)' <<<"$processes"; then return 1; fi
  c2_state > "$c2/sentinel.after"
  cmp "$c2/sentinel.before" "$c2/sentinel.after"
  capture > "$c2/rows.after"
  cmp "$c2/rows.before" "$c2/rows.after"
- echo 'DOT_ARM_C2_INERT_BOUNDARY complete bookworm=true sudo_effective=true ssh_forced=true socket_fd0=true kernel_peer=true denied_policy_routes=true ancillary_denied=true cancel_reaped=true timeout_reaped=true sentinels_unchanged=true db_rows_unchanged=true'
+ echo 'DOT_ARM_C2_INERT_BOUNDARY complete bookworm=true sudo_effective=true ssh_forced=true socket_fd0=true kernel_peer=true denied_policy_routes=true ancillary_denied=true cancel_reaped=true timeout_reaped=true dispatcher_death_no_orphan=true wrong_peer_denied=true sentinels_unchanged=true db_rows_unchanged=true'
 )
 c2_fixture

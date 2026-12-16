@@ -19,13 +19,13 @@ const helper = "/opt/dot/c2/inert-helper"
 const probe = "\x00\x00\x00\x0cARM-C2-PROOF"
 
 func run(mode string) error {
-	if os.Getuid() != 10002 || os.Getgid() != 10002 {
+	if (mode != "wrong-peer" || os.Getuid() != 0) && (os.Getuid() != 10002 || os.Getgid() != 10002) {
 		return errors.New("unexpected dispatcher identity")
 	}
 	args := []string{"-n", "--", helper}
 	var expected bool
 	switch mode {
-	case "probe", "cancel", "timeout":
+	case "probe", "cancel", "parent-death", "timeout":
 		expected = true
 	case "args":
 		args = append(args, "unexpected")
@@ -41,7 +41,7 @@ func run(mode string) error {
 		args = []string{"-n", "ARM_C2_UNTRUSTED=1", "--", helper}
 	case "preserve":
 		args = []string{"-n", "-C", "4", "--", helper}
-	case "socket", "ancillary", "stale", "wrong-digest":
+	case "socket", "ancillary", "stale", "wrong-digest", "wrong-peer":
 	default:
 		return errors.New("unknown fixture case")
 	}
@@ -54,6 +54,9 @@ func run(mode string) error {
 	child := os.NewFile(uintptr(fds[1]), "child")
 	defer child.Close()
 	cmd := exec.Command("/usr/bin/sudo", args...)
+	if mode == "wrong-peer" {
+		cmd = exec.Command(helper) // Root-owned test harness only; expect kernel peer rejection.
+	}
 	cmd.Dir = "/var/empty"
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C", "ARM_C2_UNTRUSTED=ignored"}
 	cmd.Stdin = child
@@ -72,11 +75,11 @@ func run(mode string) error {
 	child.Close()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	if mode == "cancel" || mode == "timeout" {
+	if mode == "cancel" || mode == "parent-death" || mode == "timeout" {
 		// Suspending the request keeps the real root helper blocked in recvmsg.
 		// The SSH client cancels the remote operation via EOF on stdin.
-		if mode == "cancel" {
-			fmt.Printf("C2_CANCEL_WAIT sudo_pid=%d\n", cmd.Process.Pid)
+		if mode == "cancel" || mode == "parent-death" {
+			fmt.Printf("C2_CANCEL_WAIT sudo_pid=%d dispatcher_pid=%d\n", cmd.Process.Pid, os.Getpid())
 			if _, err = io.Copy(io.Discard, os.Stdin); err != nil {
 				return err
 			}

@@ -34,12 +34,17 @@ func probe() bool {
 		return false
 	}
 	unix.CloseOnExec(fd)
-	timeout := unix.NsecToTimeval((8 * time.Second).Nanoseconds())
-	if unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &timeout) != nil {
-		return false
-	}
+	deadline := time.Now().Add(8 * time.Second)
 	var request []byte
 	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return false
+		}
+		timeout := unix.NsecToTimeval(remaining.Nanoseconds())
+		if unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &timeout) != nil {
+			return false
+		}
 		var chunk [64]byte
 		var ancillary [128]byte
 		n, o, flags, _, err := unix.Recvmsg(fd, chunk[:], ancillary[:], unix.MSG_CMSG_CLOEXEC)
