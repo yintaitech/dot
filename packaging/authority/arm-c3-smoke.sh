@@ -42,6 +42,7 @@ c3_fixture() (
  gen_c3_key c3-key
  gen_c3_key c3-fault-key
  key_fingerprint=$(ssh-keygen -lf "$c3/c3-key.pub" | cut -d ' ' -f2)
+ fault_fingerprint=$(ssh-keygen -lf "$c3/c3-fault-key.pub" | cut -d ' ' -f2)
  missing_target=eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee
  # The smoke setup already registered this original actor and other principals.
  foreign_target=$(armq "SELECT principal_id FROM dot.principals WHERE principal_id<>'$principal' ORDER BY principal_id LIMIT 1")
@@ -85,11 +86,35 @@ c3_fixture() (
  sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
  echo 'DOT_ARM_C3_ORDINARY_KEY complete selected_state=true remote_login=true collision=true idempotent=true'
 
+ # A local response sink failure is never success. Independently reconcile
+ # the exact accepted change before revoking through a new operation.
+ rc=0
+ key_cli add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json >/dev/full || rc=$?
+ test "$rc" = 5
+ expect_key 0 "$c3/reconcile" list --principal "$principal" --remote release-admin --format json
+ jq -e --arg fp "$fault_fingerprint" 'any(.data[]; .fingerprint==$fp)' "$c3/reconcile"
+ expect_key 0 "$c3/revoke-fault" revoke --principal "$principal" --fingerprint "$fault_fingerprint" --remote release-admin --format json
+ sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
+
+ # Only the root helper uses the local bootstrap login. A broad membership on
+ # that login must deny key mutation while management inventory remains usable.
+ armq 'GRANT pg_write_all_data TO dot_host_bootstrap_login' >/dev/null
+ expect_key 3 "$c3/bad-bootstrap-role" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+ armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
+ armq 'REVOKE pg_write_all_data FROM dot_host_bootstrap_login' >/dev/null
+ sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
  # Audit is durable and never logs private data, public blob, enrollment,
  # command arguments, or bootstrap DSN. A bad tail fails closed across restart.
  sudo cp "$c3/audit/arm-key-audit.jsonl" "$c3/complete-pairs"
  sudo jq -se '. as $log | length>=10 and length%2==0 and all(range(0;length;2); . as $i | $log[$i].disposition=="ADMITTED" and $log[$i+1].disposition=="OK" and $log[$i].attempt_id==$log[$i+1].attempt_id)' "$c3/complete-pairs"
  docker rm -f "$authority" >/dev/null
+ # A complete-looking paired log is not enough when the custody fence stays.
+ sudo install -o root -g root -m 0600 /dev/null "$c3/audit/.arm-key-audit-inflight"
+ restart_c3
+ expect_key 3 "$c3/uncertain-terminal-fenced" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+ sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
+ docker rm -f "$authority" >/dev/null
+ sudo mv "$c3/audit/.arm-key-audit-inflight" "$c3/archived-fence"
  sudo sh -c 'printf "{bad tail" >> "$1"' sh "$c3/audit/arm-key-audit.jsonl"
  restart_c3
  expect_key 3 "$c3/fenced" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
@@ -108,6 +133,6 @@ c3_fixture() (
  docker rm -f "$authority" >/dev/null
  sudo rm "$root/authority/arm-01c.json"
  start_authority
- echo 'DOT_ARM_C3_REAL_KEY_HELPER complete independent_gates=true real_pg_tls_ssh=true protected_key_files=true tail_fenced_after_restart=true offline_emergency_revoke=true db_rows_unchanged=true'
+ echo 'DOT_ARM_C3_REAL_KEY_HELPER complete independent_gates=true real_pg_tls_ssh=true protected_key_files=true tail_fenced_after_restart=true complete_pair_fence=true lost_sink_reconciled=true bootstrap_role_closure=true offline_emergency_revoke=true db_rows_unchanged=true'
 )
 c3_fixture

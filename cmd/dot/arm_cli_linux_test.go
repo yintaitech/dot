@@ -70,8 +70,27 @@ func TestARMPrincipalExplicitRemoteOnly(t *testing.T) {
 	if armRoute([]string{"admin", "principal", "create", "--name", "Sales"}) != 0 {
 		t.Fatal("local Principal path was shadowed")
 	}
-	if armRoute([]string{"admin", "principal", "key", "add", "--remote", "production-admin"}) != 0 {
-		t.Fatal("C1 unexpectedly added the C3 key path")
+	if armRoute([]string{"admin", "principal", "key", "add", "--principal", "11111111-1111-4111-8111-111111111111", "--key-file", "./local.pub"}) != 0 {
+		t.Fatal("host-local key add was shadowed")
+	}
+	for _, op := range []string{"add", "list", "revoke"} {
+		withRemote := []string{"admin", "principal", "key", op, "--remote", "production-admin"}
+		if armRoute(withRemote) != 4 {
+			t.Fatalf("explicit remote %s was not routed", op)
+		}
+		if _, e := parseARMOptions(withRemote, 4); e == nil {
+			t.Fatalf("remote %s accepted missing target", op)
+		}
+		complete := append(withRemote, "--principal", "11111111-1111-4111-8111-111111111111")
+		if op == "add" {
+			complete = append(complete, "--key-file", "./local.pub")
+		}
+		if op == "revoke" {
+			complete = append(complete, "--fingerprint", "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+		}
+		if _, e := parseARMOptions(complete, 4); e != nil {
+			t.Fatalf("valid remote %s: %v", op, e)
+		}
 	}
 	a = []string{"admin", "principal", "list", "--remote", "production-admin", "--limit", "4097", "--format", "json"}
 	o, e := parseARMOptions(a, 3)
