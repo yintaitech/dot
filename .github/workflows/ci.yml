@@ -224,7 +224,7 @@ jobs:
           fi
           echo "DOT_VERSION=$version" >> "$GITHUB_ENV"
       - name: Test immutable release decision guards (offline)
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/authority -p test_release_guard.py -v
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/authority -p 'test_*.py' -v
       - name: Build Linux amd64 CLI
         shell: bash
         run: |

@@ -25,6 +25,15 @@ def tag(text, ref, commit):
     check(by_ref.get(ref + "^{}", by_ref[ref]) == commit, "remote tag moved")
 
 
+def head(text):
+    lines = text.splitlines()
+    check(len(lines) == 1, "ambiguous or absent main ref")
+    parts = lines[0].split("\t")
+    check(len(parts) == 2 and parts[1] == "refs/heads/main" and re.fullmatch(r"[0-9a-f]{40}", parts[0]),
+          "invalid main ref")
+    return parts[0]
+
+
 def manifest(status, headers, raw, local_config):
     check(SHA.fullmatch(local_config), "invalid expected config digest")
     d = json.loads(raw)
@@ -68,6 +77,8 @@ def main(args):
     kind, *a = args
     if kind == "tag":
         tag(Path(a[0]).read_text(), *a[1:])
+    elif kind == "head":
+        print(head(Path(a[0]).read_text()))
     elif kind == "manifest":
         print(manifest(a[0], Path(a[1]).read_text(), Path(a[2]).read_bytes(), a[3]))
     elif kind == "release":
