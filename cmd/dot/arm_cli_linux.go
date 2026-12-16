@@ -52,7 +52,7 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 	seen := map[string]bool{}
 	var form string
 	for i := n; i < len(args); i += 2 {
-		if i+1 == len(args) || seen[args[i]] || args[i+1] == "" || strings.HasPrefix(args[i+1], "--") {
+		if i+1 == len(args) || seen[args[i]] || args[i+1] == "" {
 			return o, store.ErrInvalidInput
 		}
 		seen[args[i]] = true
@@ -269,11 +269,11 @@ func runARM(args []string, n int) int {
 		if x != nil {
 			switch {
 			case errors.Is(x, wire.ErrLogDenied):
-				e.Status, e.Reason = "DENIED_OR_UNAVAILABLE", nil
+				e.Status, e.Reason, e.Serving = "DENIED_OR_UNAVAILABLE", nil, binding
 			case errors.Is(x, wire.ErrLogIntegrity):
-				e.Status, e.Reason = "INTEGRITY_ERROR", nil
+				e.Status, e.Reason, e.Serving = "INTEGRITY_ERROR", nil, binding
 			case errors.Is(x, wire.ErrLogLimit):
-				e.Status, e.Reason = "LIMIT_EXCEEDED", nil
+				e.Status, e.Reason, e.Serving = "LIMIT_EXCEEDED", nil, binding
 			}
 			return finish(nil, nil)
 		}

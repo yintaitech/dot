@@ -3,11 +3,13 @@
 package hostconfig
 
 import (
+	"io"
 	"os"
 	"os/user"
 	"strconv"
 
 	"github.com/yintaitech/dot/internal/wire"
+	"golang.org/x/sys/unix"
 )
 
 type ManagementConfig struct {
@@ -29,10 +31,25 @@ func LoadManagement(args []string, original string) (ManagementConfig, error) {
 	if e != nil || u.Uid != strconv.Itoa(os.Geteuid()) {
 		return c, ErrConfig
 	}
-	raw, e := readARMFile("management.json", 0137)
+	dir, e := openRootDir("/etc/dot")
 	if e != nil {
 		return c, e
 	}
+	defer unix.Close(dir)
+	f, e := openRootFile(dir, "management.json", 0137)
+	if e != nil {
+		return c, e
+	}
+	defer f.Close()
+	var st unix.Stat_t
+	if unix.Fstat(int(f.Fd()), &st) != nil || st.Mode&07777 != 0640 || strconv.FormatUint(uint64(st.Gid), 10) != u.Gid {
+		return c, ErrConfig
+	}
+	raw, e := io.ReadAll(io.LimitReader(f, 16385))
+	if e != nil {
+		return c, e
+	}
+
 	m, e := parseClientObject(raw, "version", "authority_id", "activation_id", "uid", "database_url")
 	if e != nil || m["version"] != "1" || m["uid"] != u.Uid || !validUUID(m["authority_id"]) ||
 		!validUUID(m["activation_id"]) || !validDatabaseURL(m["database_url"]) {

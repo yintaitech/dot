@@ -307,3 +307,30 @@ Repository init/clone support zero members; final clone authorization uses thin 
 ## Repo-Local-01 V0.3 — targeted clarifications (G-RL OPEN)
 
 For bound-strand snapshot/head/read used by checkout/update and verified watermark advancement, negotiate required expected_known_head={sequence,revision_id}. In existing snapshotData/read view pin current exact HEAD, verify entire required prefix including expected pair, and bind verified current HEAD/pair and selected target to same authenticated scope/identity/request and terminal EOF. Higher HEAD alone does not prove continuity: if old sequence is absent or different Revision return authorized INTEGRITY_ERROR/CONTINUITY_MISMATCH, no successful snapshot/fallback. Historical selected pin may be below known head; current verified prefix must still contain it. No unbound fallback if peer cannot provide verification; existing business Commit/Result/Resolve descriptor/keys untouched. Initial clone final repo admission after durable private build and immediately before rename; confirm-instance same exact published instance is serialized through existing structure lock, no full rescan after legal READY. While missing marker ordinary command admission blocked except diagnostics/confirmation. See V03-R01–03/T01–03.
+
+### Optional Authority management client (ARM-01B)
+
+See [ARM-01](ARM-01-authority-remote-management.md) for the separately reviewed
+management lane, binding and failure boundary. These commands require an
+explicit pinned `--remote PROFILE`; they require no local Repository:
+
+* `dot remote status --remote PROFILE` verifies the actual authenticated
+  Principal, Authority and Activation, database availability, lane and
+  implemented capability identifiers. It returns one identity item in JSONL.
+* `dot repository catalog --remote PROFILE --repository UUID` (or
+  `--name NAMESPACE/NAME`) is an ordinary authorized, complete catalogue.
+  Its Repository and independent Strand pins do not cause asset downloads.
+* `dot admin namespace create/list --remote ADMIN_PROFILE` and
+  `dot admin repository create/list --remote ADMIN_PROFILE` use the separate
+  `dot-admin` account and are distinct from ordinary Repository administration.
+  Use `--name NAME` for creation, `--admin PRINCIPAL_UUID` on repository create,
+  and optional `--namespace NAME` on repository list. Inventory shows only
+  the authenticated management Principal's effective Repository role.
+* `dot admin authority grant/list/revoke` remains trusted host-local only.
+  ARM-01B does not expose remote Principal, ordinary key or management key
+  enrollment.
+
+The verified stream and SSH exit must both complete before the CLI exposes
+success. A complete empty authorized list is distinct from a missing scope, a
+denial, or an interrupted exchange. A failed output sink exits 5; a mutation
+with uncertain execution requires reconciliation, not automatic retry.

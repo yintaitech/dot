@@ -231,6 +231,12 @@ Git imports
   exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
   Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
 
+Authenticated SSH queries (no local workspace)
+  remote status --remote PROFILE
+  repository catalog --remote PROFILE (--name NAMESPACE/NAME | --repository UUID)
+  admin namespace create/list --remote ADMIN_PROFILE
+  admin repository create/list --remote ADMIN_PROFILE
+Authority host management enrollment: admin authority grant/list/revoke.
 Authority host only: admin namespace create --name NAME; admin repository create --name NAMESPACE/NAME --admin UUID; admin principal create/list/key add/key list/key revoke.
 Configured trusted client only: admin registry verify.
 Other commands: strand, verify, admin. Use --version to print the build version.

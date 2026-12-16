@@ -74,6 +74,42 @@ for alias in release release-admin; do
  test "$rc" = 5; jq -e '.status=="UNKNOWN" and .data==null' "$root/wrong-db"
 done
 sudo install -o root -g root -m 0644 "$root/binding" "$root/authority/database-binding.json"
+# Local delivery failure must never certify acceptance to the caller.
+rc=0
+docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh  -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" "$image" -ec  '/opt/dot/bin/dot admin namespace create --remote release-admin --name unknown-to-caller --format json >/dev/full' || rc=$?
+test "$rc" = 5
+test "$(armq "SELECT count(*) FROM dot.namespaces WHERE name='unknown-to-caller'")" = 1
+# Database-role separation is verified against the actual authenticated login.
+armq 'GRANT dot_runtime TO dot_management_login'
+rc=0; armclient remote status --remote release-admin --format json >"$root/wrong-role" || rc=$?
+test "$rc" = 5; jq -e '.status=="UNKNOWN" and .data==null' "$root/wrong-role"
+armclient remote status --remote release --format json | jq -e '.status=="OK"'
+armq 'REVOKE dot_runtime FROM dot_management_login'
+# A confirmed database failure after repository insertion but before its
+# grant commits must leave neither partial repository nor ACL rows.
+docker exec -i "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+CREATE FUNCTION public.arm_test_abort_grant() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM dot.repositories WHERE repository_id=NEW.repository_id AND name='blocked')
+ THEN RAISE EXCEPTION 'arm fixture rejects matching initial grant'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER arm_test_abort_grant BEFORE INSERT ON dot.repository_grants
+FOR EACH ROW EXECUTE FUNCTION public.arm_test_abort_grant();
+SQL
+rc=0; armclient admin repository create --remote release-admin --name smoke/blocked --admin "$principal" --format json >"$root/atomic" || rc=$?
+test "$rc" = 5; jq -e '.status=="UNKNOWN" and .authority_outcome=="UNKNOWN" and .data==null' "$root/atomic"
+test "$(armq "SELECT count(*) FROM dot.repositories WHERE name='blocked'")" = 0
+armq 'DROP TRIGGER arm_test_abort_grant ON dot.repository_grants; DROP FUNCTION public.arm_test_abort_grant()'
+test "$(armq "SELECT count(*) FROM dot.repository_grants g LEFT JOIN dot.repositories r USING(repository_id) WHERE r.repository_id IS NULL")" = 0
+
+# Hold a real authenticated SSH session across local revocation and same-key
+# re-enrollment. Its old enrollment cannot authorize a later mutation.
+printf '[authority]:2222 ssh-ed25519 %s\n' "$public" | sudo tee "$root/fs/arm_known_hosts" >/dev/null
+sudo chmod 0644 "$root/fs/arm_known_hosts"
+python3 packaging/authority/arm-session-revoke.py "$network" "$image" "$root" "$authority" "$principal" "$authority_id" "$activation_id"
+test "$(armq "SELECT count(*) FROM dot.namespaces WHERE name='revoked-session-must-not-create'")" = 0
+armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
 # Ordinary authorization is never removed by a host-local manager revocation.
 dot_auth admin authority revoke --principal "$principal" --format json | jq -e '.status=="OK"'
 rc=0; armclient remote status --remote release-admin --format json >"$root/revoked" || rc=$?
@@ -82,4 +118,4 @@ armclient repository catalog --remote release --repository "$repo" --format json
 reenrolled=$(dot_auth admin authority grant --principal "$principal" --key-file /etc/dot/manager.pub --format json | jq -er '.data[0].enrollment_id')
 test "$first" != "$reenrolled"
 armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
-echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true exact_rows=true catalog=true'
+echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true retired_live_session_refused=true exact_rows=true atomic_rollback=true output_failure_unconfirmed=true wrong_role_refused=true catalog=true'

@@ -31,6 +31,7 @@ func (m ManagementKey) line() string {
 func parseManagementKeys(raw []byte) ([]ManagementKey, error) {
 	out := []ManagementKey{}
 	seen := map[string]bool{}
+	enrollmentIDs := map[string]bool{}
 	if len(raw) > maxAuthorizedKeys || (len(raw) > 0 && raw[len(raw)-1] != '\n') {
 		return nil, ErrConfig
 	}
@@ -47,7 +48,7 @@ func parseManagementKeys(raw []byte) ([]ManagementKey, error) {
 			return nil, ErrConfig
 		}
 		key, e := parsePublicKey([]byte(pub))
-		if e != nil || key.Fingerprint != t[2] || seen[key.Fingerprint] {
+		if e != nil || key.Fingerprint != t[2] || seen[key.Fingerprint] || enrollmentIDs[t[4]] {
 			return nil, ErrConfig
 		}
 		key.Principal = t[0]
@@ -56,6 +57,7 @@ func parseManagementKeys(raw []byte) ([]ManagementKey, error) {
 			return nil, ErrConfig
 		}
 		seen[key.Fingerprint] = true
+		enrollmentIDs[t[4]] = true
 		out = append(out, x)
 	}
 	return out, nil
