@@ -83,3 +83,7 @@ PR17–19 repository authorization, collection sync and host principal administr
 ### Repo-Local scale decision (2026-12-16 12:00 BJT)
 
 Independent implementation review and Foundation passed; [actual 1k/10k calibration](engineering/Repo-Local-calibration.md) passed at 15.439s/150.072s respectively. Owner accepts 10k as satisfying current performance requirements, closes the scale/performance gate, and cancels the former 120k physical/joint 200k metadata acceptance for this milestone. Existing bounds and historical data retained; no capacity claim beyond tested 10k. PR #21 remains Draft until separately approved for merge; longitudinal/E5/deployment separately gated.
+
+### E5 entry (2026-12-16 12:06 BJT)
+
+Owner authorized PR #21 merge and start E5. Merged at `2427c21`; initial scale/performance gate closed at accepted 10k. [E5](engineering/E5.md) OPEN: first disposable local whole-database backup/restore, continuous and controlled-loss recovery engineering evidence, then separately authorized actual RDS recovery and 39-Must independent verification. No larger scale rerun or production release.
