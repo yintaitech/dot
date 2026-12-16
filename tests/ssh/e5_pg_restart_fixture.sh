@@ -225,7 +225,12 @@ absent_req=$(field "$out/absent-freeze.json" data request_key request_id)
 barrier_strand=$(field "$out/barrier-add.json" scope strand_id)
 # Verify identical original result and local input before clearing accepted pending.
 recover result "$accepted_strand" "$accepted_req" >"$out/accepted-post.json";cmp "$out/accepted-pre.json" "$out/accepted-post.json"
-edit status customer --format json > "$out/accepted-still-pending.json"
+if edit status customer --format json > "$out/accepted-still-pending.json"; then
+  :
+else
+  rc=$?; cat "$out/accepted-still-pending.json" >&2
+  echo "E5B post-restart pending status failed rc=$rc" >&2; exit "$rc"
+fi
 grep -F '"local_state":"PENDING"' "$out/accepted-still-pending.json"
 grep -F "$(cat "$out/accepted-input")" "$out/accepted-still-pending.json"
 printf 'reviewed accepted\n'|cmp - "$(field "$out/accepted-freeze.json" data validation_view candidate_path)/facts.md"
