@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"github.com/yintaitech/dot/internal/wire"
 	"strconv"
 
@@ -69,6 +70,9 @@ func (r Reader) ReadContinuousSnapshotBytes(ctx context.Context, s history.Scope
 			}
 			var seq int64
 			e = tx.QueryRow(ctx, "SELECT seq FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND revision_id=$3", append(scopeArgs(s), sqlID(id))...).Scan(&seq)
+			if errors.Is(e, pgx.ErrNoRows) {
+				return ErrUnavailable
+			}
 			if e != nil {
 				return e
 			}

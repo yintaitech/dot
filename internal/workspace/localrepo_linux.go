@@ -44,7 +44,8 @@ type LocalConfig struct {
 }
 
 func (c LocalConfig) valid() bool {
-	return c.Version == 4 && validUUID(c.Instance) && validUUID(c.Repository) && c.Label != "" && validUUID(c.Principal) && validBinding(c.Authority) && c.Profile != "" && (c.Kind == "clone" || c.Kind == "init") && validAbsolute(c.Target) && c.Root.valid()
+	_, _, validLabel := history.SplitRepositoryName(c.Label)
+	return c.Version == 4 && validUUID(c.Instance) && validUUID(c.Repository) && validLabel && validUUID(c.Principal) && validBinding(c.Authority) && c.Profile != "" && (c.Kind == "clone" || c.Kind == "init") && validAbsolute(c.Target) && c.Root.valid()
 }
 
 type localSeal struct {

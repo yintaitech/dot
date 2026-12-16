@@ -154,11 +154,11 @@ func checkoutStatus(err error) (string, int) {
 		return "CONFLICT", 4
 	case errors.Is(err, wire.ErrInactivity), errors.Is(err, context.DeadlineExceeded):
 		return "RETRYABLE", 8
-	case errors.Is(err, history.ErrLimit):
+	case errors.Is(err, history.ErrLimit), errors.Is(err, wire.ErrLogLimit):
 		return "LIMIT_EXCEEDED", 8
-	case errors.Is(err, history.ErrIntegrity), errors.Is(err, wire.ErrRemoteIntegrity):
+	case errors.Is(err, history.ErrIntegrity), errors.Is(err, wire.ErrRemoteIntegrity), errors.Is(err, wire.ErrLogIntegrity):
 		return "INTEGRITY_ERROR", 6
-	case errors.Is(err, store.ErrUnavailable), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, wire.ErrRemoteDenied):
+	case errors.Is(err, store.ErrUnavailable), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, wire.ErrRemoteDenied), errors.Is(err, wire.ErrLogDenied):
 		return "DENIED_OR_UNAVAILABLE", 3
 	default:
 		// Do not leak paths, protected identifiers or remote stderr on

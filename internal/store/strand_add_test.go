@@ -79,3 +79,40 @@ func TestPostgresStrandAddTerminal(t *testing.T) {
 		t.Fatal(p, head, e)
 	}
 }
+
+// Real oracle history is internally valid through R7. A locally known
+// different R6 must not be replaced merely because R7 has higher sequence.
+func TestPostgresKnownHeadHigherPrefix(t *testing.T) {
+	if os.Getenv("DOT_E1_PG_FIXTURE") != "1" {
+		t.Skip("disposable PG fixture only")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	r := Reader{Conn: fixtureRuntime(t, ctx)}
+	scope := history.Scope{Repository: fixtureID(1), Strand: fixtureID(2)}
+	req := wire.SnapshotRequest{CheckHead: true, KnownRevision: wireUUID(fixtureID(60)), KnownSequence: "6"}
+	files, p, head, e := r.ReadContinuousSnapshotBytes(ctx, scope, req)
+	if e != nil || p != (Pin{fixtureID(70), 7}) || p != head || files == nil {
+		t.Fatal(p, head, e)
+	}
+	// Exact old known watermark must be verified even when explicitly
+	// checking out an earlier historical version.
+	req.RevisionID = wireUUID(fixtureID(5))
+	_, p, head, e = r.ReadContinuousSnapshotBytes(ctx, scope, req)
+	if e != nil || p.Sequence != 0 || head.Sequence != 7 {
+		t.Fatal(p, head, e)
+	}
+	fork, e := history.AllocateUUID()
+	if e != nil {
+		t.Fatal(e)
+	}
+	req.KnownRevision = wireUUID(fork)
+	if got, _, _, e := r.ReadContinuousSnapshotBytes(ctx, scope, req); !errors.Is(e, history.ErrIntegrity) || got != nil {
+		t.Fatal("accepted replaced known R6 under higher R7", e)
+	}
+	req.KnownRevision = wireUUID(fixtureID(60))
+	req.KnownSequence = "5"
+	if got, _, _, e := r.ReadContinuousSnapshotBytes(ctx, scope, req); !errors.Is(e, history.ErrIntegrity) || got != nil {
+		t.Fatal("accepted mismatched known sequence", e)
+	}
+}

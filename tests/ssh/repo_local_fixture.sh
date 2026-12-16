@@ -58,8 +58,23 @@ edit status customer1 --format json
 edit freeze customer1 --format json
 edit log customer1 --format json
 second=/client-fs/work/local-second
-run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --format json
+run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --format json | tee /fixture/local-second.json
 cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
+# Simulate an interrupted publication after the complete directory rename
+# but before READY. Only this synthetic new instance is modified here.
+instance=$(python3 -c 'import json;print(json.load(open("/fixture/local-empty.json"))["data"]["instance_id"])')
+second_instance=$(python3 -c 'import json;print(json.load(open("/fixture/local-second.json"))["data"]["instance_id"])')
+rm "$second/.dot/ready"
+rc=0;(cd "$second";run status) || rc=$?;test "$rc" != 0
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --confirm-instance "$second_instance" --format json > /fixture/confirm-a.json)& a=$!
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --confirm-instance "$second_instance" --format json > /fixture/confirm-b.json)& b=$!
+wait "$a";wait "$b"
+grep -F '"local_state":"READY"' /fixture/confirm-a.json
+grep -F '"local_state":"READY"' /fixture/confirm-b.json
+rc=0;run clone dotfixture@127.0.0.1:alternate/local-repo-fixture.dot "$second" --confirm-instance "$second_instance" --format json || rc=$?;test "$rc" != 0
+rc=0;run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --confirm-instance "$instance" --format json || rc=$?;test "$rc" != 0
+cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
+
 install -d -m 0700 -o "$uid" -g "$gid" "$root/customer2"
 edit add customer2 --format json
 # Existing clone has no customer2: update must not create or discover.
