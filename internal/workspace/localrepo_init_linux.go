@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/sshtransport"
@@ -96,13 +97,17 @@ func createLocalRepo(ctx context.Context, root string, c LocalConfig) (*localRep
 	return r, nil
 }
 func (r *localRepo) finishPrivate(ctx context.Context, catalog string, count int) error {
+	stage := e4metrics.Start("local_clone_inventory_verify")
 	inventory, n, e := r.inventory(ctx, true)
+	stage.Done()
 	if e != nil {
 		return e
 	}
 	if count != n {
 		return ErrUnsafe
 	}
+	persist := e4metrics.Start("local_clone_final_private_persist")
+	defer persist.Done()
 	if e = r.db.VerifyRepo(ctx); e != nil {
 		return e
 	}
@@ -159,10 +164,12 @@ func (r *localRepo) cloneMembers(ctx context.Context, p sshtransport.Profile, st
 	for start := 0; start < len(cat.Strands); {
 		count := min(wire.MaxBatchMembers, len(cat.Strands)-start)
 		h := wire.BatchHeader{Operation: "snapshot_batch_v1", Authority: p.AuthorityID, Activation: p.ActivationID, Principal: p.PrincipalID, Repository: r.config.Repository, Plan: digest}
+		fetch := e4metrics.Start("local_clone_batch_fetch")
 		batch, e := sshtransport.RunSnapshotBatch(ctx, p, r.config.Authority, stage, h, count, func(i int) (wire.BatchMember, map[binding.Digest][]byte, error) {
 			v := cat.Strands[start+i]
 			return wire.BatchMember{Operation: "batch_member", Request: wire.SnapshotRequest{AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, RepositoryID: v.RepositoryID, StrandID: v.StrandID, RevisionID: v.RevisionID}, Sequence: v.Sequence}, nil, nil
 		})
+		fetch.Done()
 		if e != nil {
 			return sessions, e
 		}
@@ -170,6 +177,7 @@ func (r *localRepo) cloneMembers(ctx context.Context, p sshtransport.Profile, st
 			return sessions, ErrUnsafe
 		}
 		sessions++
+		build := e4metrics.Start("local_clone_batch_build_wall")
 		rows := make([]registrydb.WorkspaceRow, len(batch))
 		errs := make([]error, len(batch))
 		sem := make(chan struct{}, 4)
@@ -184,12 +192,14 @@ func (r *localRepo) cloneMembers(ctx context.Context, p sshtransport.Profile, st
 			}(i, b)
 		}
 		wg.Wait()
+		build.Done()
 		for _, e = range errs {
 			if e != nil {
 				return sessions, e
 			}
 		}
-		if e = r.db.Write(ctx, func(tx *sql.Tx) error {
+		write := e4metrics.Start("local_clone_batch_sqlite_write")
+		e = r.db.Write(ctx, func(tx *sql.Tx) error {
 			stmt, e := tx.PrepareContext(ctx, "INSERT INTO workspace VALUES(?,?,?,?,?)")
 			if e != nil {
 				return e
@@ -201,9 +211,12 @@ func (r *localRepo) cloneMembers(ctx context.Context, p sshtransport.Profile, st
 				}
 			}
 			return nil
-		}); e != nil {
+		})
+		write.Done()
+		if e != nil {
 			return sessions, e
 		}
+		e4metrics.Count("local_clone_member_rows", uint64(len(batch)))
 		start += len(batch)
 	}
 	return sessions, nil
@@ -305,7 +318,9 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 			return z, e
 		}
 	}
+	catalogSpan := e4metrics.Start("local_clone_catalog")
 	cat, e := localCatalog(ctx, p, original, stage, repo, label)
+	catalogSpan.Done()
 	if e != nil {
 		return z, e
 	}
@@ -339,7 +354,9 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 		initialRoot = rootRecord(private.id)
 	}
 	config := LocalConfig{Version: 4, Instance: uuidText(uid), Repository: cat.Repository.RepositoryID, Label: cat.Repository.Name, Principal: p.PrincipalID, Authority: original, Profile: profile, Kind: kind, Target: target, Root: initialRoot}
+	initSpan := e4metrics.Start("local_clone_registry_init")
 	r, e := createLocalRepo(ctx, tmp, config)
+	initSpan.Done()
 	if e != nil {
 		return z, e
 	}
@@ -354,6 +371,8 @@ func InitializeLocal(ctx context.Context, p sshtransport.Profile, profile, stage
 	if e = r.finishPrivate(ctx, spec.Digest, len(cat.Strands)); e != nil {
 		return z, e
 	}
+	publish := e4metrics.Start("local_clone_final_publish")
+	defer publish.Done()
 	unlock, e := r.lock(ctx, "structure", true)
 	if e != nil {
 		return z, e

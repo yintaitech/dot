@@ -13,6 +13,7 @@ import (
 	"sort"
 
 	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/store"
 	"golang.org/x/sys/unix"
@@ -118,7 +119,10 @@ func newGenerationStream(parent *Root, name string, write func(io.Writer) error)
 	if err := f.Chmod(0400); err != nil {
 		return err
 	}
-	if err := f.Sync(); err != nil {
+	syncSpan := e4metrics.Start("workspace_file_fsync")
+	err = f.Sync()
+	syncSpan.Done()
+	if err != nil {
 		return err
 	}
 	st, err := stat(fd)

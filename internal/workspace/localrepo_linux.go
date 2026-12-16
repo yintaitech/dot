@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/sshtransport"
@@ -631,7 +632,10 @@ func createLocalFile(r *Root, name string, data []byte) error {
 	if n != len(data) {
 		return ErrUnsafe
 	}
-	if e = f.Sync(); e != nil {
+	syncSpan := e4metrics.Start("workspace_file_fsync")
+	e = f.Sync()
+	syncSpan.Done()
+	if e != nil {
 		return e
 	}
 	st, e := stat(fd)
