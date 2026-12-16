@@ -101,6 +101,22 @@ def db_calls():
       ('dot_bootstrap','dot_runtime','dot_management_login','dot_release_login','dot_host_bootstrap_login')"""))
 
 
+def db_principal_classified():
+    # PostgreSQL accounts these calls independently of compiled SSH counters.
+    # Match stable query structure, not literal values normalized by PG.
+    return json.loads(sql("""WITH classified AS (
+      SELECT calls,CASE
+        WHEN query ILIKE '%SELECT principal_id,CASE WHEN octet_length(display_label)%FROM dot.principals%ORDER BY principal_id LIMIT%' THEN 'page'
+        WHEN query ILIKE '%pg_catalog.to_regclass%pg_catalog.has_table_privilege%FROM dot.principals%' THEN 'role_reauthorization'
+        WHEN query ILIKE '%pg_catalog.has_table_privilege%pg_catalog.pg_attribute%attname%' THEN 'capability_reauthorization'
+        WHEN query ILIKE '%pg_catalog.pg_control_system()%pg_catalog.pg_auth_members%' THEN 'binding'
+        ELSE 'other' END AS category
+      FROM pg_stat_statements s JOIN pg_roles r ON r.oid=s.userid AND r.rolname IN
+       ('dot_bootstrap','dot_runtime','dot_management_login','dot_release_login','dot_host_bootstrap_login')
+     ), totals AS (SELECT category,sum(calls) calls FROM classified GROUP BY category)
+     SELECT coalesce(json_object_agg(category,calls),'{}'::json) FROM totals"""))
+
+
 def cli(*args):
     return command("docker", "exec", "-u", "10001:10001", client, "/opt/dot/bin/dot", *args)
 
@@ -128,11 +144,20 @@ def output_jsonl(raw, n):
     return [r["data"] for r in records[1:-1]], a["data"]
 
 
-def metric_trial(label, n, i, args, expected=None, authority_sessions=1):
+def metric_trial(label, n, i, args, expected=None, authority_sessions=1, principal_page=False):
     read_records()
-    before = db_calls()
-    raw = cli(*args)
-    after = db_calls()
+    if principal_page:
+        old_classes=db_principal_classified()
+        before=sum(old_classes.values())
+    else:
+        before=db_calls()
+    raw=cli(*args)
+    if principal_page:
+        classes=db_principal_classified()
+        after=sum(classes.values())
+        classes={k:classes.get(k,0)-old_classes.get(k,0) for k in ("page","role_reauthorization","capability_reauthorization","binding","other")}
+    else:
+        after=db_calls()
     rec = read_records()
     cs = [r for r in rec if r["role"] == "client"]
     ss = [r for r in rec if r["role"] == "authority"]
@@ -155,6 +180,12 @@ def metric_trial(label, n, i, args, expected=None, authority_sessions=1):
                digest_count=sum(count(r,"arm_helper_digest_checks") for r in rec),
                sudo_checks=sum(count(r,"arm_sudo_policy_checks") for r in rec),
                sudo_launches=sum(count(r,"arm_sudo_helper_launches") for r in rec))
+    if principal_page:
+        assert classes["page"]==1 and classes["role_reauthorization"]>0 and classes["capability_reauthorization"]>0 and sum(classes.values())==after-before, classes
+        assert sum(count(r,"arm_principal_page_sessions") for r in ss)==1,ss
+        assert sum(count(r,"arm_status_sessions") for r in ss)==1,ss
+        row.update({"db_"+k:v for k,v in classes.items()})
+        row.update(principal_data_ssh_sessions=1,capability_ssh_sessions=1)
     for span in ("arm_management_guard_held","arm_helper_management_guard_held","arm_key_audit_scan","arm_key_audit_reserve"):
         hold=[r["spans"][span] for r in rec if span in r["spans"]]
         row[span+"_calls"]=sum(x["calls"] for x in hold)
@@ -178,6 +209,10 @@ def summarize(last):
                     "arm_key_audit_scan_ms","arm_key_audit_reserve_ms"):
             v=sorted(t[key] for t in trial)
             record[key]=dict(p50=statistics.median(v),p95=v[math.ceil(.95*len(v))-1],min=v[0],max=v[-1])
+        for key in ("db_page","db_role_reauthorization","db_capability_reauthorization","db_binding","db_other"):
+            if key in trial[0]:
+                v=sorted(t[key] for t in trial)
+                record[key]=dict(p50=statistics.median(v),p95=v[math.ceil(.95*len(v))-1],min=v[0],max=v[-1])
         for span in ("arm_management_guard_held","arm_helper_management_guard_held"):
             v=sorted(s/1e6 for r in trial for s in r[span+"_samples_ns"])
             if v:
@@ -239,27 +274,44 @@ def principals():
       WHERE principal_id>'{PAGE_PREFIX}000000000000' ORDER BY principal_id LIMIT 4098""")
     assert len(expectation)==4097 and all(x["display_label"]=="\x01"*1024 for x in expectation)
     after=PAGE_PREFIX+"000000000000"
-    args=["admin","principal","list","--remote","release-admin","--limit","4096","--after"]
-    cursor=expectation[-2]["principal_id"]
+    args=["admin","principal","list","--remote","release-admin"]
+    read_records()
+    old=db_principal_classified()
+    denied=subprocess.run(["docker","exec","-u","10001:10001",client,"/opt/dot/bin/dot",
+                           *args,"--limit","4097","--format","json"],capture_output=True,timeout=30)
+    assert denied.returncode==2 and json.loads(denied.stdout)["status"]=="INVALID_INPUT"
+    assert db_principal_classified()==old
+    denied_metrics=read_records()
+    assert len(denied_metrics)==1 and denied_metrics[0]["role"]=="client" and denied_metrics[0]["exit"]==2
+    assert count(denied_metrics[0],"transport_write_bytes")==0
     total=0
-    for form in ("json","jsonl"):
-        raw=metric_trial("principal_"+form,4096,1,[*args,after,"--format",form],authority_sessions=2)
-        assert len(raw)>(24<<20)
+    def verified(raw, form, records, cursor):
+        assert len(raw)<32<<20
         if form=="json":
             result=json.loads(raw)
-            assert result["status"]=="OK" and result["data"]=={"principals":expectation[:4096],"next_after":cursor}
+            assert result["status"]=="OK" and result["data"]=={"principals":records,"next_after":cursor}
         else:
-            got,meta=output_jsonl(raw,4096)
-            assert got==expectation[:4096] and meta=={"next_after":cursor}
-        tail=metric_trial("principal_tail_"+form,1,1,[*args,cursor,"--format",form],authority_sessions=2)
-        if form=="json":
-            assert json.loads(tail)["data"]=={"principals":expectation[4096:],"next_after":""}
-        else:
-            got,meta=output_jsonl(tail,1)
-            assert got==expectation[4096:] and meta=={"next_after":""}
-        total+=len(raw)+len(tail)
+            got,meta=output_jsonl(raw,len(records))
+            assert got==records and meta=={"next_after":cursor}
+
+    for n in (1000,4096):
+        cursor=expectation[n-1]["principal_id"]
+        for form in ("json","jsonl"):
+            def run(prior):
+                return [*args,"--limit",str(n),"--after",prior,"--format",form]
+            for i in range(1,series+1):
+                raw=metric_trial("principal_"+form,n,i,run(after),authority_sessions=2,principal_page=True)
+                if n==4096:
+                    assert len(raw)>(24<<20)
+                verified(raw,form,expectation[:n],cursor)
+                total+=len(raw)
+            second=expectation[n:n+n]
+            next_cursor=expectation[2*n-1]["principal_id"] if len(expectation)>2*n else ""
+            tail=metric_trial("principal_cursor_"+form,len(second),1,run(cursor),authority_sessions=2,principal_page=True)
+            verified(tail,form,second,next_cursor)
+            total+=len(tail)
     summarize(0)
-    print(f"DOT_ARM_D_PRINCIPAL complete per_page=4096 rows=4097 label_utf8_bytes=1024 exact_json_jsonl_and_cursor=true combined_output_bytes={total}",flush=True)
+    print(f"DOT_ARM_D_PRINCIPAL complete samples={4*series} attempts={4*series} failures=0 cursor_checks=4 per_max_page=4096 rows=4097 label_utf8_bytes=1024 exact_json_jsonl_and_cursor=true limit_4097_refused_before_send=true ordered_queries_per_page=1 page_ssh_sessions=1 capability_ssh_sessions=1 combined_output_bytes={total}",flush=True)
 
 
 def seed_keys(kind):

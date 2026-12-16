@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
@@ -194,6 +195,7 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 	var advertised, keyAdvertised bool
 	e = admit(ctx, func() error {
 		if q.Operation == "arm_status" {
+			e4metrics.Count("arm_status_sessions", 1)
 			advertised, keyAdvertised = available(ctx), keysAvailable()
 			result.Remote = &wire.ARMStatus{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, PrincipalID: id.PrincipalID,
 				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMFeatureCapabilities(lane, advertised, keyAdvertised)}
@@ -203,6 +205,9 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 				return ErrUnavailable
 			}
 		} else if q.Principal() {
+			if q.Operation == "arm_principal_list" {
+				e4metrics.Count("arm_principal_page_sessions", 1)
+			}
 			if !available(ctx) {
 				return ErrUnavailable
 			}
