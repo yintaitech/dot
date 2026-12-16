@@ -236,7 +236,7 @@ func run(mode, principal string) error {
 	if waitErr != nil || terminal == nil {
 		return errors.New("real authority did not complete")
 	}
-	if mode == "lost-add-end" {
+	if mode == "lost-add-end" || mode == "lost-add-rejected-end" {
 		var add struct {
 			Query struct {
 				Operation string `json:"operation"`
@@ -244,11 +244,12 @@ func run(mode, principal string) error {
 			} `json:"query"`
 			Outcome string `json:"outcome"`
 			Genesis string `json:"genesis_revision_id"`
+			Reason  string `json:"reason"`
 		}
-		if json.Unmarshal(terminal[5:], &add) != nil || add.Query.Operation != "strand_add_v1" || add.Query.Request == "" || add.Outcome != "CREATED" || add.Genesis == "" {
-			return errors.New("expected real CREATED Add receipt")
+		if json.Unmarshal(terminal[5:], &add) != nil || add.Query.Operation != "strand_add_v1" || add.Query.Request == "" || (mode == "lost-add-end" && (add.Outcome != "CREATED" || add.Genesis == "" || add.Reason != "")) || (mode == "lost-add-rejected-end" && (add.Outcome != "REJECTED" || add.Genesis != "" || add.Reason != "NAME_CONFLICT")) {
+			return errors.New("expected exact real Add receipt")
 		}
-		// Real server accepted the structural request, but the client
+		// Real server durably decided the structural request, but the client
 		// sees no terminal bytes. Independent evidence stays outside it.
 		return evidence(mode, terminal[5:])
 	}
@@ -299,7 +300,7 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end":
+	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end", "lost-add-rejected-end":
 	default:
 		os.Exit(2)
 	}

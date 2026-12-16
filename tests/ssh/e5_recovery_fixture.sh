@@ -44,6 +44,8 @@ RESET ROLE;
 SQL
 run admin grant --remote fixture --repository "$repo" --principal "$revoked" --role operator --format json > "$out/grant.json"
 run clone dotfixture@127.0.0.1:fixture/synthetic.dot "$root" --format json > "$out/clone.json"
+rejectroot=/client-fs/work/e5-original-reject
+run clone dotfixture@127.0.0.1:fixture/synthetic.dot "$rejectroot" --format json > "$out/reject-clone.json"
 install -d -m 0700 -o "$uid" -g "$gid" "$root/customer"
 printf 'early accepted\n' > "$root/customer/facts.md";chown "$uid:$gid" "$root/customer/facts.md"
 edit add customer --format json > "$out/add.json"
@@ -69,6 +71,37 @@ rc=0;recover result "$original" "$unknown" > "$out/unknown.json" || rc=$?;test "
 run admin revoke --remote fixture --repository "$repo" --principal "$revoked" --format json > "$out/revoked.json"
 install -d -m 0700 -o "$uid" -g "$gid" "$root/later-added"
 edit add later-added --format json > "$out/later-add.json"
+# Drop only a real terminal END using the existing isolated fault adapter.
+# Retain the original local Add intent and independent exact receipt bytes.
+install -m 0755 /fixture/faultproxy /opt/dot/bin/faultproxy
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/fault-evidence
+lost_add() (
+ local localroot=$1 name=$2 mode=$3 tag=$4 profile=/etc/dot/profiles/fixture.json
+ cp -p "$profile" "$out/$tag-profile";cp -p /etc/dot/authorized_keys "$out/$tag-keys"
+ restore_add() { cp -p "$out/$tag-profile" "$profile";cp -p "$out/$tag-keys" /etc/dot/authorized_keys; }
+ trap restore_add EXIT
+ install -d -m 0700 -o "$uid" -g "$gid" "$localroot/$name"
+ printf 'preserve %s\n' "$tag" > "$localroot/$name/facts.md";chown "$uid:$gid" "$localroot/$name/facts.md"
+ ssh-keygen -q -t ed25519 -N '' -f "$out/$tag-fault-key"
+ install -m 0600 -o "$uid" -g "$gid" "$out/$tag-fault-key" "/client-fs/$tag-key"
+ printf 'restrict,command="/opt/dot/bin/faultproxy %s %s" %s\n' "$mode" "$owner" "$(cat "$out/$tag-fault-key.pub")" >> /etc/dot/authorized_keys
+ sed -i "s@/client-fs/client\"@/client-fs/$tag-key\"@" "$profile"
+ rc=0;(cd "$localroot";run add "$name" --format json)> "$out/$tag-lost.json" || rc=$?
+ test "$rc" = 5;grep -F '"status":"UNKNOWN"' "$out/$tag-lost.json"
+ test -s "/client-fs/fault-evidence/$mode";mv "/client-fs/fault-evidence/$mode" "$out/$tag-receipt.json"
+ python3 - "$localroot" "$out/$tag-receipt.json" "$out/$tag-intent.json" <<'PYADD'
+import json,sqlite3,sys
+root,receipt,output=sys.argv[1:];r=json.load(open(receipt));q=r['query']
+with sqlite3.connect(f'file:{root}/.dot/registry.sqlite?mode=ro',uri=True) as c:
+ row=c.execute('SELECT body FROM add_intent WHERE request_id=?',(q['request_id'],)).fetchone()
+ assert row is not None; intent=json.loads(row[0]);assert intent['request']==q and intent.get('terminal') is None
+ open(output,'w').write(row[0].decode() if isinstance(row[0],bytes) else row[0])
+PYADD
+)
+lost_add "$root" lost-created lost-add-end created
+lost_add "$rejectroot" customer lost-add-rejected-end rejected
+lost_add "$root" lost-retired lost-add-end retired
+
 # Create a separate read-only verification login, forced TLS. Backup
 # privileges are actually retained on restore; no runtime superuser.
 q postgres <<'SQL'
@@ -89,8 +122,21 @@ fence() {
  # disable and independent SQL drain, not a claim about remote infrastructure.
  q "$db" -c 'ALTER ROLE dot_fixture_login NOLOGIN; ALTER ROLE dot_fixture_bootstrap NOLOGIN;'
  q "$db" -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()"
+ # Terminate sends a signal; actual session exit is asynchronous.
+ for i in $(seq 1 100);do
+   if test "$(q "$db" -c 'SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()')" = 0;then break;fi
+   sleep 0.1
+ done
  test "$(q "$db" -c 'SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()')" = 0
  test "$(q "$db" -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('dot_fixture_login','dot_fixture_bootstrap') AND NOT rolcanlogin")" = 2
+ # Independent actual reconnect denial for both old login roles.
+ for login in dot_fixture_login dot_fixture_bootstrap;do
+   password=disposable-test-only;[ "$login" != dot_fixture_bootstrap ] || password=disposable-bootstrap-only
+   if PGCONNECT_TIMEOUT=2 PGPASSWORD="$password" psql -X "postgresql://$login@127.0.0.1:5432/$db?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem" -v ON_ERROR_STOP=1 -Atc 'SELECT 1' > "$out/$db-$login-fenced" 2>&1;then exit 1;fi
+   grep -F 'not permitted to log in' "$out/$db-$login-fenced"
+ done
+ echo 'E5_SESSION_DRAIN_AND_OLD_LOGIN_DENIED complete'
+
 }
 # Exact host config binding to an isolated restored target, still closed.
 config() {
@@ -141,6 +187,18 @@ test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.contents WHERE repository_id
 q dot_e5_stale -c "UPDATE dot.contents SET bytes=convert_to(E'early accepted\\n','UTF8') WHERE repository_id='$repo' AND strand_id='$strand' AND bytes=convert_to(E'Early accepted\\n','UTF8')"
 capture dot_e5_stale > "$out/stale-repaired.rows";cmp "$out/early.rows" "$out/stale-repaired.rows"
 echo 'E5_CORRUPT_RESTORE rejected_without_repair'
+# Same-length invalid Add digest in an actual restored database.
+old_add_digest=$(q dot_e5_stale -c "SELECT encode(request_digest,'hex') FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND proposed_strand_id='$strand' AND outcome='CREATED'")
+test "${#old_add_digest}" = 64
+bad_add_digest=$(printf '%064d' 0)
+q dot_e5_stale -c "UPDATE dot.strand_creation_receipt SET request_digest=decode('$bad_add_digest','hex') WHERE repository_id='$repo' AND proposed_strand_id='$strand' AND outcome='CREATED'"
+rc=0;/opt/dot/bin/dot verify --authority --format json > "$out/corrupt-add.verify" || rc=$?
+test "$rc" = 6;grep -F '"status":"INTEGRITY_ERROR"' "$out/corrupt-add.verify"
+test "$(q dot_e5_stale -c "SELECT encode(request_digest,'hex') FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND proposed_strand_id='$strand' AND outcome='CREATED'")" = "$bad_add_digest"
+q dot_e5_stale -c "UPDATE dot.strand_creation_receipt SET request_digest=decode('$old_add_digest','hex') WHERE repository_id='$repo' AND proposed_strand_id='$strand' AND outcome='CREATED'"
+capture dot_e5_stale > "$out/stale-add-repaired.rows";cmp "$out/early.rows" "$out/stale-add-repaired.rows"
+echo 'E5_CORRUPT_ADD_RECEIPT rejected_without_repair'
+
 verify stale
 config dot_e5_complete "$old_authority" "$old_activation" "$old_hash";verify complete
 printf 'E5_COMPLETE_RESTORE exact_tables=all accepted_X=present barrier_Y=present revoked_grant=absent\n'
@@ -176,6 +234,16 @@ recover result "$original" "$later" > "$out/complete-accepted.json";grep -F '"au
 recover result "$original" "$barrier" > "$out/complete-barrier.json";grep -F '"reason":"RESOLVED"' "$out/complete-barrier.json"
 rc=0;recover result "$original" "$unknown" > "$out/complete-unknown.json" || rc=$?;test "$rc" = 5;grep -F '"authority_outcome":"UNKNOWN"' "$out/complete-unknown.json"
 edit update customer --format json > "$out/complete-update.json";printf 'later accepted\n'|cmp - "$root/customer/facts.md"
+# Replaying both distinct original Add keys through the restored SSH
+# endpoint must reproduce the exact saved terminal, not allocate anything.
+edit add lost-created --format json > "$out/created-replayed.json"
+test "$(field "$out/created-replayed.json" scope strand_id)" = "$(field "$out/created-receipt.json" query strand_id)"
+test "$(field "$out/created-replayed.json" data revision_id)" = "$(field "$out/created-receipt.json" genesis_revision_id)"
+rc=0;(cd "$rejectroot";run add customer --format json)> "$out/rejected-replayed.json" || rc=$?
+test "$rc" = 4;grep -F NAME_CONFLICT "$out/rejected-replayed.json"
+printf 'preserve rejected\n'|cmp - "$rejectroot/customer/facts.md"
+capture dot_e5_complete > "$out/complete-after-add.rows";cmp "$out/final.rows" "$out/complete-after-add.rows"
+echo 'E5_CONTINUOUS_ADD_REPLAY created_original_genesis=true rejected_original_barrier=true no_new_rows=true'
 echo 'E5_CONTINUOUS_SUCCESSOR complete'
 fence dot_e5_complete "$active_pid";wait "$active_pid" || true
 q template1 -c 'ALTER DATABASE dot_e5_complete ALLOW_CONNECTIONS false'
@@ -202,8 +270,25 @@ done
 test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.request_results WHERE request_id IN ('$later','$barrier','$unknown')")" = 0
 rc=0;edit update customer --format json > "$out/loss-old-update.json" || rc=$?;test "$rc" != 0;printf 'later accepted\n'|cmp - "$root/customer/facts.md"
 rc=0;run clone dotfixture@127.0.0.1:fixture/e5-withheld.dot /client-fs/work/withheld --format json > "$out/withheld.json" || rc=$?;test "$rc" != 0;test ! -e /client-fs/work/withheld
+retired_request=$(field "$out/retired-receipt.json" query request_id)
+rc=0;edit add lost-retired --format json > "$out/retired-add-denied.json" || rc=$?;test "$rc" != 0
+python3 - "$root" "$retired_request" "$out/retired-intent.json" <<'PYADD'
+import json,sqlite3,sys
+root,request,preserved=sys.argv[1:]
+with sqlite3.connect(f'file:{root}/.dot/registry.sqlite?mode=ro',uri=True) as c:
+ row=c.execute('SELECT body FROM add_intent WHERE request_id=?',(request,)).fetchone()
+ assert row and json.loads(row[0])==json.load(open(preserved))
+PYADD
+printf 'preserve retired\n'|cmp - "$root/lost-retired/facts.md"
+test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.strand_creation_receipt WHERE request_id='$retired_request'")" = 0
+echo 'E5_RETIRED_ADD blocked_original_intent_preserved'
 new=/client-fs/work/e5-new-lineage
 run clone dotfixture@127.0.0.1:fixture/synthetic.dot "$new" --format json > "$out/new-clone.json";printf 'early accepted\n'|cmp - "$new/customer/facts.md"
+install -d -m 0700 -o "$uid" -g "$gid" "$new/fresh-after-loss"
+(cd "$new";run add fresh-after-loss --format json)> "$out/new-add.json"
+new_strand=$(field "$out/new-add.json" scope strand_id);new_genesis=$(field "$out/new-add.json" data revision_id)
+test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND proposed_strand_id='$new_strand' AND genesis_revision_id='$new_genesis' AND original_authority_binding='$active' AND outcome='CREATED'")" = 1
+echo 'E5_FRESH_LINEAGE_ADD created'
 printf 'new lineage independently approved\n' > "$new/customer/facts.md"
 (cd "$new";run commit customer -m 'E5 fresh lineage work' --format json) > "$out/new-commit.json";grep -F '"authority_outcome":"ACCEPTED"' "$out/new-commit.json"
 test "$(q dot_e5_stale -c "SELECT count(*) FROM dot.request_results WHERE request_id IN ('$later','$barrier','$unknown')")" = 0

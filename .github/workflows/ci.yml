@@ -158,7 +158,7 @@ jobs:
           wait_e5_pg
           docker exec "$e5" psql -X -U postgres -v ON_ERROR_STOP=1 -f /src/tests/sql/setup.sql
           docker exec "$e5" mkdir -m 700 /fixture
-          for b in dot ssh.test store.test; do docker cp "$e1_dir/$b" "$e5:/fixture/$b"; done
+          for b in dot ssh.test store.test faultproxy; do docker cp "$e1_dir/$b" "$e5:/fixture/$b"; done
           bash -n tests/ssh/e5_recovery_fixture.sh
           docker exec -e DOT_E3_SSH_FIXTURE=1 "$e5" bash /src/tests/ssh/fixture.sh prepare
           docker restart --time 30 "$e5"
