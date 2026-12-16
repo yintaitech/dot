@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"golang.org/x/sys/unix"
 )
 
@@ -57,6 +58,7 @@ func (r armAuditRecord) valid() bool {
 }
 
 func validateARMAudit(r io.Reader) error {
+	defer e4metrics.Start("arm_key_audit_scan").Done()
 	b := bufio.NewReaderSize(r, armAuditRecordLimit)
 	var admit armAuditRecord
 	for {
@@ -128,7 +130,7 @@ func openARMKeyAudit() (*armKeyAudit, error) {
 		fileMount.Mask&unix.STATX_MNT_ID == 0 || fileMount.Mnt_id != selected.Mnt_id || a.st.Uid != 0 || a.st.Gid != 0 || a.st.Nlink != 1 ||
 		a.st.Mode != (unix.S_IFREG|0600) || a.st.Size < 0 || a.st.Size > armAuditLimit-2*armAuditRecordLimit ||
 		!a.selected() || validateARMAudit(io.NewSectionReader(a.f, 0, a.st.Size)) != nil ||
-		unix.Fallocate(fd, unix.FALLOC_FL_KEEP_SIZE, a.st.Size, 2*armAuditRecordLimit) != nil {
+		reserveARMAudit(fd, a.st.Size) != nil {
 		a.close()
 		return nil, ErrConfig
 	}
@@ -232,4 +234,9 @@ func ARMKeyAuditMountReady() bool {
 		return false
 	}
 	return string(raw) == fmt.Sprintf("%d %d %d\n", m.Mnt_id, s.Dev, s.Ino)
+}
+
+func reserveARMAudit(fd int, offset int64) error {
+	defer e4metrics.Start("arm_key_audit_reserve").Done()
+	return unix.Fallocate(fd, unix.FALLOC_FL_KEEP_SIZE, offset, 2*armAuditRecordLimit)
 }

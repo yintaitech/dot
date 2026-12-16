@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"golang.org/x/sys/unix"
 )
@@ -157,6 +158,7 @@ func WithManagementEnrollment(ctx context.Context, principal, fingerprint, enrol
 		return e
 	}
 	defer lock.Close()
+	defer e4metrics.Start("arm_management_guard_held").Done()
 	entries, e := readManagementAt(dir)
 	if e != nil {
 		return e
