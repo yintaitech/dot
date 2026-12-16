@@ -14,7 +14,7 @@ c2_fixture() (
    golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 \
    sh -ec 'go mod download; go mod verify; go build -trimpath -o /out/inert-helper ./packaging/authority/arm-c2/helper; go build -trimpath -o /out/launcher ./packaging/authority/arm-c2/launcher'
  cat > "$c2/Dockerfile" <<'DOCKER'
-ARG AUTHORITY_IMAGE
+ARG AUTHORITY_IMAGE=dot-authority:ci
 FROM ${AUTHORITY_IMAGE}
 RUN apt-get update && apt-get install -y --no-install-recommends sudo && rm -rf /var/lib/apt/lists/*
 COPY --chmod=0755 inert-helper launcher /opt/dot/c2/
@@ -24,7 +24,7 @@ RUN install -d -m 0755 /fixture /var/empty && cp /opt/dot/c2/inert-helper /opt/d
  && chmod 0440 /etc/sudoers.d/dot-c2 && visudo -c
 DOCKER
  docker build --build-arg "AUTHORITY_IMAGE=$image" -t "$proof_image" "$c2"
- docker run -d --name "$node" --network none --entrypoint /bin/sh "$proof_image" -ec '
+ docker run -d --name "$node" --network none --hostname localhost --entrypoint /bin/sh "$proof_image" -ec '
   . /etc/os-release; test "$VERSION_CODENAME" = bookworm
   ssh-keygen -qt ed25519 -N "" -f /fixture/sshd
   ssh-keygen -qt ed25519 -N "" -f /fixture/client
@@ -38,6 +38,11 @@ DOCKER
   docker exec -i "$node" /usr/bin/ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/fixture/known_hosts -i /fixture/client dot-admin@127.0.0.1 "$@"
  }
  test "$(docker inspect -f '{{.HostConfig.Privileged}}/{{.HostConfig.NetworkMode}}/{{len .Mounts}}' "$node")" = false/none/0
+ c2_processes(){
+  # Docker needs the PID field to validate namespace membership even
+  # though the independent assertions below need only UID and argv.
+  docker top "$node" -eo pid,uid,args | awk 'NR>1 {$1=""; sub(/^ +/,""); print}'
+ }
  c2_state(){
   docker exec "$node" sha256sum /fixture/ordinary-key-sentinel /fixture/authorized_keys /fixture/sshd.pub
  }
@@ -61,6 +66,7 @@ DOCKER
  docker exec "$node" cp /fixture/original-helper /opt/dot/c2/inert-helper
  test "$(docker exec -e SSH_ORIGINAL_COMMAND=wrong-peer "$node" /opt/dot/c2/launcher)" = "C2_DENIED wrong-peer"
  c2_ssh probe | grep -Eq '^C2_OK uid=10002 gid=10002 root=0 pid=[0-9]+$'
+ echo "DOT_ARM_C2_POLICY exact_sudo_and_socket_denials=verified"
  # Require an independently observed root command before canceling the SSH
  # request. The supervisor must reap sudo and no sudo/helper remains alive.
  mkfifo "$c2/cancel.input"
@@ -69,7 +75,7 @@ DOCKER
  exec {c2_fd}>"$c2/cancel.input"
  local processes
  for _ in $(seq 1 50); do
-  processes="$(docker top "$node" -eo uid,args)"
+  processes="$(c2_processes)"
   if grep -Eq '^0 +/opt/dot/c2/inert-helper$' <<<"$processes" && grep -q '^C2_CANCEL_WAIT' "$c2/cancel.out"; then break; fi
   sleep .1
  done
@@ -78,7 +84,8 @@ DOCKER
  wait "$cancel_job"
  grep -Eq '^C2_REAPED sudo_pid=[0-9]+$' "$c2/cancel.out"
  c2_ssh timeout | grep -Eq '^C2_REAPED sudo_pid=[0-9]+$'
- if docker top "$node" -eo uid,args | grep -E '(/usr/bin/sudo.+/opt/dot/c2/inert-helper|/opt/dot/c2/inert-helper$)'; then return 1; fi
+ if c2_processes | grep -E '(/usr/bin/sudo.+/opt/dot/c2/inert-helper|/opt/dot/c2/inert-helper$)'; then return 1; fi
+ echo "DOT_ARM_C2_SUPERVISION cancel_timeout=verified"
  # Killing the nonroot dispatcher (as its own UID) closes the only
  # request-side socket FD even when the normal supervisor cannot run.
  mkfifo "$c2/death.input"
@@ -86,7 +93,7 @@ DOCKER
  local death_job=$! dispatcher
  exec {c2_fd}>"$c2/death.input"
  for _ in $(seq 1 50); do
-  processes="$(docker top "$node" -eo uid,args)"
+  processes="$(c2_processes)"
   if grep -Eq '^0 +/opt/dot/c2/inert-helper$' <<<"$processes" && grep -q '^C2_CANCEL_WAIT' "$c2/death.out"; then break; fi
   sleep .1
  done
@@ -97,7 +104,7 @@ DOCKER
  exec {c2_fd}>&-
  if wait "$death_job"; then return 1; fi
  for _ in $(seq 1 50); do
-  processes="$(docker top "$node" -eo uid,args)"
+  processes="$(c2_processes)"
   if ! grep -Eq '(/usr/bin/sudo.+/opt/dot/c2/inert-helper|/opt/dot/c2/inert-helper$)' <<<"$processes"; then break; fi
   sleep .1
  done
