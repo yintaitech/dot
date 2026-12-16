@@ -212,8 +212,16 @@ query.update(operation="repository_admit_v1", repository_id=repo,
              authority_id=profile["authority_id"], activation_id=profile["activation_id"])
 operation = frame(3, json.dumps(query).encode())
 valid = frame(1, b'{"protocol_min":1,"protocol_max":1}')
+# The restricted fixture deliberately uses /nonexistent as the SSH user's
+# home; sshd may emit precisely this setup diagnostic on stderr. Strip only
+# that single known line, never Dot diagnostics or any other text.
+fixture_home_warning = b"Could not chdir to home directory /nonexistent: No such file or directory\n"
+
+def ssh_diagnostic(stderr):
+    return stderr.removeprefix(fixture_home_warning)
+
 p = subprocess.run(ssh, input=valid + operation, capture_output=True, timeout=30)
-assert p.returncode == 0 and not p.stderr, (p.returncode, p.stderr)
+assert p.returncode == 0 and ssh_diagnostic(p.stderr) == b"", (p.returncode, p.stderr)
 response = list(frames(p.stdout))
 assert [kind for kind, _ in response] == [2, 3, 4, 3, 5], response
 ack, begin, data, close, end = (raw for _, raw in response)
@@ -234,7 +242,7 @@ for bad in (
     valid[:-1],
 ):
     p = subprocess.run(ssh, input=bad, capture_output=True, timeout=30)
-    assert p.returncode == 5 and p.stdout == b"" and p.stderr == b"INCOMPLETE\n", (
+    assert p.returncode == 5 and p.stdout == b"" and ssh_diagnostic(p.stderr) == b"INCOMPLETE\n", (
         p.returncode, p.stdout, p.stderr,
     )
 assert authority_rows() == before_read
