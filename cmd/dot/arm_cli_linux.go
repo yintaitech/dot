@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ import (
 
 type armOptions struct {
 	command, format, remote, name, repository, admin, principal, key, fingerprint string
+	limit, after                                                                  string
 }
 
 func armRoute(args []string) int {
@@ -30,6 +32,9 @@ func armRoute(args []string) int {
 	}
 	if len(args) >= 3 && args[0] == "admin" {
 		if args[1] == "authority" {
+			return 3
+		}
+		if args[1] == "principal" && (args[2] == "create" || args[2] == "list") && hasOption(args[3:], "--remote") {
 			return 3
 		}
 		if (args[1] == "namespace" || args[1] == "repository") && (args[2] == "list" || hasOption(args[3:], "--remote")) {
@@ -73,6 +78,10 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 			o.key = args[i+1]
 		case "--fingerprint":
 			o.fingerprint = args[i+1]
+		case "--limit":
+			o.limit = args[i+1]
+		case "--after":
+			o.after = args[i+1]
 		default:
 			return o, store.ErrInvalidInput
 		}
@@ -84,6 +93,8 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 		"admin namespace list":    {"--remote"},
 		"admin repository create": {"--remote", "--name", "--admin"},
 		"admin repository list":   {"--remote", "--namespace"},
+		"admin principal create":  {"--remote", "--name"},
+		"admin principal list":    {"--remote", "--limit", "--after"},
 		"admin authority grant":   {"--principal", "--key-file"},
 		"admin authority list":    {},
 		"admin authority revoke":  {"--principal", "--fingerprint"},
@@ -115,6 +126,14 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 	case "repository catalog":
 		if (o.name == "") == (o.repository == "") || (o.name != "" && !wire.ValidRepositoryLocator(o.name)) ||
 			(o.repository != "" && !exactARMUUID(o.repository)) {
+			return o, store.ErrInvalidInput
+		}
+	case "admin principal create":
+		if !wire.ValidARMPrincipalName(o.name) {
+			return o, store.ErrInvalidInput
+		}
+	case "admin principal list":
+		if (wire.ARMRequest{Limit: o.limit}).PrincipalLimit() == 0 || (o.after != "" && !exactARMUUID(o.after)) {
 			return o, store.ErrInvalidInput
 		}
 	case "admin namespace create":
@@ -226,6 +245,13 @@ func writeARMOutput(out, diag io.Writer, o armOptions, e armEnvelope, items []an
 				return 5
 			}
 		}
+		if o.command == "admin principal list" {
+			if cursor, ok := scope.(map[string]string); ok && cursor["next_after"] != "" {
+				if _, err := fmt.Fprintln(out, "NEXT_AFTER", cursor["next_after"]); err != nil {
+					return 5
+				}
+			}
+		}
 	}
 	return exit
 }
@@ -281,13 +307,34 @@ func runARM(args []string, n int) int {
 		e.Data = map[string]any{"repository": r.Repository, "strands": r.Strands}
 		return finish(armItems(r.Strands), r.Repository)
 	}
-	op := map[string]string{"remote status": "arm_status", "admin namespace list": "arm_namespace_list", "admin namespace create": "arm_namespace_create", "admin repository list": "arm_repository_list", "admin repository create": "arm_repository_create"}[o.command]
+	op := map[string]string{
+		"remote status":        "arm_status",
+		"admin namespace list": "arm_namespace_list", "admin namespace create": "arm_namespace_create",
+		"admin repository list": "arm_repository_list", "admin repository create": "arm_repository_create",
+		"admin principal list": "arm_principal_list", "admin principal create": "arm_principal_create",
+	}[o.command]
 	management := p.User == "dot-admin"
 	if op != "arm_status" && !management {
 		e.Status, e.Reason = "INVALID_INPUT", "MANAGEMENT_PROFILE_REQUIRED"
 		return finish(nil, nil)
 	}
-	q := wire.ARMRequest{Operation: op, AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, Name: o.name, Admin: o.admin}
+	q := wire.ARMRequest{Operation: op, AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, Name: o.name, Admin: o.admin, Limit: o.limit, After: o.after}
+	if q.Principal() {
+		probe := wire.ARMRequest{Operation: "arm_status", AuthorityID: p.AuthorityID, ActivationID: p.ActivationID}
+		r, _, err := sshtransport.RunARM(ctx, p, probe, stage, true)
+		if err != nil {
+			return finish(nil, nil)
+		}
+		e.Serving = binding
+		if r.Status != "OK" {
+			e.Status, e.Reason = r.Status, nil
+			return finish(nil, nil)
+		}
+		if r.Remote == nil || !slices.Contains(r.Remote.Capabilities, wire.ARMPrincipalCapability) {
+			e.Status, e.Reason = "UNSUPPORTED", "PRINCIPAL_MANAGEMENT_NOT_ADVERTISED"
+			return finish(nil, nil)
+		}
+	}
 	r, sent, x := sshtransport.RunARM(ctx, p, q, stage, management)
 	if x != nil {
 		if sent {
@@ -315,6 +362,19 @@ func runARM(args []string, n int) int {
 	if r.Remote != nil {
 		e.Data = r.Remote
 		return finish([]any{r.Remote}, nil)
+	}
+	if r.PrincipalPage != nil {
+		page := r.PrincipalPage
+		if q.Mutation() {
+			e.Data = page.Principals[0]
+		} else {
+			e.Data = page
+		}
+		var meta any
+		if !q.Mutation() {
+			meta = map[string]string{"next_after": page.NextAfter}
+		}
+		return finish(armItems(page.Principals), meta)
 	}
 	scope := map[string]string{}
 	if op == "arm_repository_list" && o.name != "" {

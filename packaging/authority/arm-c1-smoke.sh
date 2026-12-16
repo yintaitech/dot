@@ -1,0 +1,139 @@
+# Sourced by smoke.sh after ARM-01B. All work is in its disposable network.
+# C1 must remain nonroot and work without a privileged helper or sudo.
+c1files="$root/arm-c1"
+mkdir "$c1files"
+c1_expect(){
+ local rc=0 expected=$1 output=$2
+ shift 2
+ "$@" >"$output" || rc=$?
+ test "$rc" = "$expected"
+}
+old_armclient(){
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /opt/dot/bin/dot \
+   -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" \
+   -v "$DOT_ARM_B_COMPAT_BINARY:/opt/dot/bin/dot:ro" "$image" "$@"
+}
+disable_c1_auth(){
+ docker rm -f "$authority" >/dev/null
+ if docker inspect "$authority" >/dev/null 2>&1; then return 1; fi
+}
+c1_no_principal(){
+ test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='$1'")" = 0
+}
+
+c1_expect 2 "$c1files/disabled" armclient admin principal create --remote release-admin --name disabled-must-not-create --format json
+jq -e '.status=="UNSUPPORTED" and .authority_outcome==null and .data==null' "$c1files/disabled"
+c1_no_principal disabled-must-not-create
+
+# Independently build the exact merged B source using the same pinned Go
+# image as the normal CLI build; no legacy binary enters dist or the image.
+# Mount only archived source and the empty output directory, not fixture keys.
+c1_build_b(){
+ local base=4d2f2a83ee2fe8e0c226d97cf5a3393924506d17
+ git merge-base --is-ancestor "$base" HEAD
+ mkdir "$root/b-source" "$root/b-bin"
+ git archive "$base" | tar -x -C "$root/b-source"
+ docker run --rm -v "$root/b-source:/src:ro" -v "$root/b-bin:/out" -w /src \
+   -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" \
+   -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 \
+   golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 \
+   sh -ec 'go mod download; go mod verify; go build -trimpath -o /out/dot-arm-b-compat ./cmd/dot'
+ DOT_ARM_B_COMPAT_BINARY="$root/b-bin/dot-arm-b-compat"
+ test -x "$DOT_ARM_B_COMPAT_BINARY"
+}
+c1_build_b
+disable_c1_auth
+arm_fixture_b_authority=$DOT_ARM_B_COMPAT_BINARY
+start_authority
+old_armclient remote status --remote release-admin --format json | jq -e '.status=="OK" and .data.capabilities==["namespace_management","repository_inventory"]'
+armclient remote status --remote release-admin --format json | jq -e '.status=="OK" and .data.capabilities==["namespace_management","repository_inventory"]'
+c1_expect 2 "$c1files/b-unsupported" armclient admin principal create --remote release-admin --name old-b-must-not-create --format json
+jq -e '.status=="UNSUPPORTED" and .authority_outcome==null' "$c1files/b-unsupported"
+c1_no_principal old-b-must-not-create
+disable_c1_auth
+unset arm_fixture_b_authority
+printf '{"version":"1","authority_id":"%s","activation_id":"%s","principal_management":true,"ordinary_key_management":false}\n' \
+ "$authority_id" "$activation_id" >"$c1files/enabled-config"
+sudo install -o root -g root -m 0644 "$c1files/enabled-config" "$root/authority/arm-01c.json"
+start_authority
+
+docker exec --user 10002:10002 "$authority" sh -ec 'test "$(id -u)" = 10002; test ! -x /usr/bin/sudo; test ! -e /opt/dot/libexec/dot-key-helper'
+armclient remote status --remote release-admin --format jsonl | jq -se 'length==3 and .[1].data.capabilities==["namespace_management","principal_management","repository_inventory"]'
+armclient remote status --remote release --format json | jq -e '.status=="OK" and .data.capabilities==["asset_history","repository_access","repository_catalog"]'
+# A B management client does not recognize the new exact status set.
+c1_expect 5 "$c1files/old-management-status" old_armclient remote status --remote release-admin --format json
+jq -e '.status=="UNKNOWN" and .data==null' "$c1files/old-management-status"
+old_armclient remote status --remote release --format json | jq -e '.status=="OK"'
+old_armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
+echo 'DOT_ARM_C1_REAL_B_BINARY_MATRIX complete B_on_B=true C_on_B=true B_on_partial_C=true C_on_partial_C=true'
+
+c1_expect 2 "$c1files/ordinary-denied" armclient admin principal create --remote release --name ordinary-must-not-create --format json
+jq -e '.status=="INVALID_INPUT" and .reason=="MANAGEMENT_PROFILE_REQUIRED" and .authority_outcome==null' "$c1files/ordinary-denied"
+c1_no_principal ordinary-must-not-create
+
+one=$(armclient admin principal create --remote release-admin --name 'C1 same label' --format json |  jq -er 'select(.status=="OK" and .authority_outcome=="ACCEPTED" and .data.display_label=="C1 same label")|.data.principal_id')
+two=$(armclient admin principal create --remote release-admin --name 'C1 same label' --format jsonl |  jq -ser 'select(length==3 and .[1].type=="item" and .[1].authority_outcome=="ACCEPTED" and .[2].type=="complete")|.[1].data.principal_id')
+test "$one" != "$two"
+test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='C1 same label' AND principal_id IN ('$one','$two')")" = 2
+test "$(armq "SELECT count(*) FROM dot.repository_grants WHERE principal_id IN ('$one','$two')")" = 0
+
+# Independently insert a legacy display label longer than the new limit.
+legacy=01000000-0000-4000-8000-000000000056
+armq "INSERT INTO dot.principals VALUES('$legacy',repeat('x',1025))"
+cursor=""
+: >"$c1files/page-ids"
+for i in $(seq 1 20); do
+ opts=()
+ if [[ -n "$cursor" ]]; then opts=(--after "$cursor"); fi
+ armclient admin principal list --remote release-admin --limit 1 "${opts[@]}" --format json >"$c1files/page"
+ jq -e '.status=="OK" and .authority_outcome==null and (.data.principals|length)<=1' "$c1files/page"
+ jq -er '.data.principals[].principal_id' "$c1files/page" >>"$c1files/page-ids"
+ cursor=$(jq -r '.data.next_after' "$c1files/page")
+ [[ -n "$cursor" ]] || break
+done
+test -z "$cursor"
+armq 'SELECT principal_id FROM dot.principals ORDER BY principal_id' >"$c1files/sql-ids"
+cmp "$c1files/page-ids" "$c1files/sql-ids"
+armclient admin principal list --remote release-admin --format json |  jq -e --arg id "$legacy" 'any(.data.principals[]; .principal_id==$id and .display_label_omitted and .display_label_bytes==1025 and .display_label=="")'
+armclient admin principal list --remote release-admin --after ffffffff-ffff-4fff-bfff-ffffffffffff --format jsonl |  jq -se 'length==2 and .[0].type=="begin" and .[1].type=="complete" and .[1].item_count=="0" and .[1].data.next_after==""'
+
+docker exec -i "$pg" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+CREATE FUNCTION public.c1_principal_null_or_rewrite() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.display_label='c1-suppressed' THEN RETURN NULL; END IF;
+ IF NEW.display_label='c1-rewritten' THEN NEW.display_label='c1-unexpected-label'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER c1_principal_bad_insert BEFORE INSERT ON dot.principals
+FOR EACH ROW EXECUTE FUNCTION public.c1_principal_null_or_rewrite();
+SQL
+for defect in c1-suppressed c1-rewritten; do
+ c1_expect 6 "$c1files/$defect" armclient admin principal create --remote release-admin --name "$defect" --format json
+ jq -e '.status=="INTEGRITY_ERROR" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$c1files/$defect"
+ c1_no_principal "$defect"
+done
+c1_no_principal c1-unexpected-label
+armq 'DROP TRIGGER c1_principal_bad_insert ON dot.principals; DROP FUNCTION public.c1_principal_null_or_rewrite()'
+
+# End-to-end terminal sink failure: one committed row, no CLI success, no retry.
+rc=0
+docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh \
+ -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" "$image" -ec \
+ '/opt/dot/bin/dot admin principal create --remote release-admin --name c1-unconfirmed --format json >/dev/full' || rc=$?
+test "$rc" = 5
+test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-unconfirmed'")" = 1
+
+# Abandon the real SSH reply at its first result frame; no terminal is
+# consumed and the independent SQL oracle, not the caller, proves one row.
+python3 packaging/authority/arm-c1-drop.py "$network" "$image" "$root" "$principal" "$authority_id" "$activation_id"
+test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-dropped-ssh-reply'")" = 1
+
+# Operator deactivation is a stop/verify/restart, not a live toggle.
+disable_c1_auth
+sudo rm "$root/authority/arm-01c.json"
+start_authority
+c1_expect 2 "$c1files/disabled-after" armclient admin principal list --remote release-admin --format json
+jq -e '.status=="UNSUPPORTED" and .data==null' "$c1files/disabled-after"
+armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK"'
+test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id IN ('$one','$two')")" = 2
+echo 'DOT_ARM_C1_REAL_NONROOT_PRINCIPAL complete sudo_absent=true default_off=true verified_paging=true exact_insert=true zero_grants=true suppressed_rewritten_rolled_back=true lost_sink_not_success=true dropped_ssh_reply=true stopped_disable=true'

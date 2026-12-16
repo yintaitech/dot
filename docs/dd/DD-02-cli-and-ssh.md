@@ -358,3 +358,17 @@ own current gate; an operation, helper and protected response must not use
 stale status. Change gates only while stopped and drained. The proposal is
 for independent security re-review; it does not install, enable or claim
 implementation of C.
+
+#### ARM-01C1 implementation slice
+
+C1 enables only `admin principal create/list --remote PROFILE`, with
+nonroot execution and the opt-in and stop/restart contract above. Status on
+an enabled eligible management connection advertises `principal_management`,
+not `ordinary_key_management`. B control/result encodings are unchanged.
+Create uses canonical `--name` and returns the exact committed Principal
+item; list default/max limits are 1000/4096 and `--after` is the exclusive
+UUID cursor. JSON's list data is `principals` and `next_after`. JSONL
+has the Principal rows as items with matching begin/complete scope
+`next_after`; it is not a cross-page snapshot. Updates to privileges or
+key files are not part of Principal creation. C2/C3 remain independently
+gated and are not shipped by C1.

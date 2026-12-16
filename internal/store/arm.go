@@ -160,7 +160,7 @@ func armKnownStatus(e error) string {
 
 // ServeManagementSession never reaches the ordinary runtime dispatcher.
 // Authenticated actor comes exclusively from the fixed forced command.
-func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, admit ARMAdmission) error {
+func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, admit ARMAdmission, principalGate func() bool) error {
 	if wire.ReadHello(r) != nil {
 		return wire.ErrProtocol
 	}
@@ -170,9 +170,9 @@ func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wi
 	if e := wire.WriteHelloAck(w, id); e != nil {
 		return e
 	}
-	return serveARM(ctx, r, w, id, c, "management", admit)
+	return serveARM(ctx, r, w, id, c, "management", admit, principalGate)
 }
-func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, lane string, admit ARMAdmission) error {
+func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, lane string, admit ARMAdmission, principalGate func() bool) error {
 	q, e := wire.ReadARMRequest(r, id)
 	if e != nil || (lane == "ordinary" && q.Operation != "arm_status") {
 		return wire.ErrProtocol
@@ -181,11 +181,25 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 	if e != nil {
 		return wire.ErrProtocol
 	}
+	available := func(ctx context.Context) bool {
+		return lane == "management" && principalGate != nil && principalGate() && armPrincipalAvailable(ctx, c)
+	}
 	result := wire.ARMResult{Query: q, Status: "OK", Items: []wire.ARMItem{}}
+	var advertised bool
 	e = admit(ctx, func() error {
 		if q.Operation == "arm_status" {
+			advertised = available(ctx)
 			result.Remote = &wire.ARMStatus{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, PrincipalID: id.PrincipalID,
-				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMCapabilities(lane)}
+				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMFeatureCapabilities(lane, advertised, false)}
+		} else if q.Principal() {
+			if !available(ctx) {
+				return ErrUnavailable
+			}
+			page, err := armPrincipal(ctx, c, q)
+			if err != nil {
+				return err
+			}
+			result.PrincipalPage = &page
 		} else if q.Mutation() {
 			item, x := armCreate(ctx, c, q)
 			if x != nil {
@@ -204,10 +218,18 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 		if status == "" {
 			return e
 		}
-		result.Status, result.Items, result.Remote = status, []wire.ARMItem{}, nil
+		result.Status, result.Items, result.Remote, result.PrincipalPage = status, []wire.ARMItem{}, nil, nil
 	}
 	protect := wire.NewProtectedSender(ctx, w, func(ctx context.Context) error {
-		check := func() error { return admit(ctx, func() error { return nil }) }
+		check := func() error {
+			return admit(ctx, func() error {
+				if (result.Remote != nil && available(ctx) != advertised) ||
+					(result.PrincipalPage != nil && !available(ctx)) {
+					return ErrUnavailable
+				}
+				return nil
+			})
+		}
 		err := check()
 		if result.Status != "RETRYABLE" || !errors.Is(err, ErrARMContention) {
 			return err

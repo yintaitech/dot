@@ -36,11 +36,11 @@ func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "admin" && os.Args[2] == "registry" {
 		measuredExit(runClientRegistry(os.Args[1:]))
 	}
-	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
-		measuredExit(runPrincipalAdmin(os.Args[1:]))
-	}
 	if n := armRoute(os.Args[1:]); n > 0 {
 		measuredExit(runARM(os.Args[1:], n))
+	}
+	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
+		measuredExit(runPrincipalAdmin(os.Args[1:]))
 	}
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && (os.Args[2] == "repository" || os.Args[2] == "namespace") {
 		measuredExit(runRepositoryCreate(os.Args[1:]))
@@ -236,6 +236,9 @@ Authenticated SSH queries (no local workspace)
   repository catalog --remote PROFILE (--name NAMESPACE/NAME | --repository UUID)
   admin namespace create/list --remote ADMIN_PROFILE
   admin repository create/list --remote ADMIN_PROFILE
+  admin principal create --name LABEL --remote ADMIN_PROFILE
+  admin principal list [--limit N] [--after UUID] --remote ADMIN_PROFILE
+      Requires explicitly enabled nonroot Principal management.
 Authority host management enrollment: admin authority grant/list/revoke.
 Authority host only: admin namespace create --name NAME; admin repository create --name NAMESPACE/NAME --admin UUID; admin principal create/list/key add/key list/key revoke.
 Configured trusted client only: admin registry verify.
