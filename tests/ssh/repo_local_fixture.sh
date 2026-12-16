@@ -1,0 +1,176 @@
+#!/bin/bash
+# Real SSH/PG/ext4 check, only in disposable fixture.
+set -euo pipefail
+test "${DOT_E3_SSH_FIXTURE:-}" = 1
+test "$(id -u)" = 0
+test "$(findmnt -T /client-fs -no FSTYPE)" = ext4
+uid=$(id -u dotfixture); gid=$(id -g dotfixture)
+chown root:root /client-fs; chmod 0755 /client-fs
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work /client-fs/stage
+install -m 0600 -o "$uid" -g "$gid" /fixture/client /client-fs/client
+install -d -m 0755 /etc/dot/profiles
+printf '{"version":"2","mode":"trusted-editor","uid":"%s","default_profile":"fixture"}' "$uid" > /etc/dot/client.json
+printf '{"host":"127.0.0.1","port":"2222","user":"dotfixture","identity_file":"/client-fs/client","host_key":"%s","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","principal_id":"00000000-0000-4000-8000-000000000003"}' "$(awk '{print $2}' /fixture/host.pub)" > /etc/dot/profiles/fixture.json
+chown root:"$gid" /etc/dot/client.json /etc/dot/profiles/fixture.json
+chmod 0640 /etc/dot/client.json /etc/dot/profiles/fixture.json
+dot=/opt/dot/bin/dot
+printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
+chmod 0600 /etc/dot/bootstrap.json
+"$dot" admin repository create --name fixture/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/local-init-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/operator-bootstrap-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin namespace create --name alternate --format json > /fixture/namespace-create.json
+"$dot" admin repository create --name alternate/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json > /fixture/namespace-other-repo.json
+rc=0;"$dot" admin repository create --name alternate/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
+rc=0;"$dot" admin namespace create --name alternate --format json || rc=$?;test "$rc" != 0
+rc=0;"$dot" admin repository create --name absent/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
+
+rm /etc/dot/bootstrap.json
+run() { runuser -u dotfixture -- "$dot" "$@"; }
+root=/client-fs/work/local
+empty=/client-fs/work/empty
+run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$root" --format json | tee /fixture/local-empty.json
+test -d "$root/.dot"
+test "$(ls -A "$root")" = ".dot"
+run clone dotfixture@127.0.0.1:alternate/local-repo-fixture.dot /client-fs/work/alternate --format json > /fixture/alternate-clone.json
+python3 - <<'PY2'
+import json
+a=json.load(open('/fixture/local-empty.json'))['data']
+b=json.load(open('/fixture/alternate-clone.json'))['data']
+assert a['repository_id']!=b['repository_id'] and a['member_count']==b['member_count']==0
+PY2
+rc=0;run clone dotfixture@127.0.0.1:local-repo-fixture.dot /client-fs/work/invalid --format json || rc=$?;test "$rc" = 2
+test ! -e /client-fs/work/invalid
+
+edit() { (cd "$root"; run "$@"); }
+edit status --format jsonl
+rc=0;edit update --format json || rc=$?;test "$rc" = 2
+rc=0;edit commit -m forbidden --format json || rc=$?;test "$rc" = 2
+install -d -m 0700 -o "$uid" -g "$gid" "$root/customer1"
+printf 'first customer\n' > "$root/customer1/profile.md";chown "$uid:$gid" "$root/customer1/profile.md"
+edit add customer1 --format json | tee /fixture/local-add.json
+grep -F '"status":"OK"' /fixture/local-add.json
+edit add customer1 --format json | grep -F ALREADY_MANAGED
+printf 'first customer\n' | cmp - "$root/customer1/profile.md"
+edit commit customer1 -m 'Initial data' --format json | tee /fixture/local-commit.json
+grep -F 'ACCEPTED' /fixture/local-commit.json
+# Two fully independent first-clone attempts target the same pathname.
+# A definite no-replace loser must not leave a full private Repo behind.
+race=/client-fs/work/clone-race
+find /client-fs/work -maxdepth 1 -type d -name '.dot-init-*' -printf '%f\n' | sort > /fixture/clone-race-before
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$race" --format json > /fixture/clone-race-a.json)& a=$!
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$race" --format json > /fixture/clone-race-b.json)& b=$!
+ra=0;wait "$a" || ra=$?
+rb=0;wait "$b" || rb=$?
+test "$(( (ra==0) + (rb==0) ))" = 1
+find /client-fs/work -maxdepth 1 -type d -name '.dot-init-*' -printf '%f\n' | sort > /fixture/clone-race-after
+cmp /fixture/clone-race-before /fixture/clone-race-after
+cmp "$root/customer1/profile.md" "$race/customer1/profile.md"
+(cd "$race";run status customer1 --format json)
+echo 'CLONE_NO_REPLACE_LOSER_CLEANUP complete'
+
+edit status customer1 --format json
+edit freeze customer1 --format json
+edit log customer1 --format json
+second=/client-fs/work/local-second
+run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --format json | tee /fixture/local-second.json
+cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
+# Simulate an interrupted publication after the complete directory rename
+# but before READY. Only this synthetic new instance is modified here.
+instance=$(python3 -c 'import json;print(json.load(open("/fixture/local-empty.json"))["data"]["instance_id"])')
+second_instance=$(python3 -c 'import json;print(json.load(open("/fixture/local-second.json"))["data"]["instance_id"])')
+rm "$second/.dot/ready"
+rc=0;(cd "$second";run status) || rc=$?;test "$rc" != 0
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --confirm-instance "$second_instance" --format json > /fixture/confirm-a.json)& a=$!
+(run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --confirm-instance "$second_instance" --format json > /fixture/confirm-b.json)& b=$!
+wait "$a";wait "$b"
+grep -F '"local_state":"READY"' /fixture/confirm-a.json
+grep -F '"local_state":"READY"' /fixture/confirm-b.json
+rc=0;run clone dotfixture@127.0.0.1:alternate/local-repo-fixture.dot "$second" --confirm-instance "$second_instance" --format json || rc=$?;test "$rc" != 0
+rc=0;run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --confirm-instance "$instance" --format json || rc=$?;test "$rc" != 0
+cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
+
+install -d -m 0700 -o "$uid" -g "$gid" "$root/customer2"
+edit add customer2 --format json
+# Existing clone has no customer2: update must not create or discover.
+rc=0;(cd "$second";run update customer2 --format json) || rc=$?;test "$rc" = 2
+test ! -e "$second/customer2"
+(cd "$second";run checkout customer2 --format json)
+test -d "$second/customer2"
+printf 'updated\n' > "$root/customer1/profile.md";chown "$uid:$gid" "$root/customer1/profile.md"
+edit commit customer1 -m 'update' --format json
+(cd "$second";run update customer1 --format json)
+cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
+# Definitive conflict from a distinct clone releases local intent.
+install -d -m 0700 -o "$uid" -g "$gid" "$root/customer3" "$second/customer3"
+printf 'do not overwrite\n' > "$second/customer3/local.md"; chown "$uid:$gid" "$second/customer3/local.md"
+edit add customer3 --format json
+rc=0;(cd "$second";run add customer3 --format json) > /fixture/local-conflict.json || rc=$?
+test "$rc" = 4;grep -F NAME_CONFLICT /fixture/local-conflict.json
+printf 'do not overwrite\n' | cmp - "$second/customer3/local.md"
+mv "$second" "$second-moved"
+(cd "$second-moved";run status customer1 --format json)
+install -d -m 0700 -o "$uid" -g "$gid" "$empty" "$empty/existing"
+printf 'retain\n' > "$empty/existing/profile.md";chown "$uid:$gid" "$empty/existing/profile.md"
+(cd "$empty";run init dotfixture@127.0.0.1:fixture/local-init-fixture.dot --format json;run add existing --format json)
+printf 'retain\n' | cmp - "$empty/existing/profile.md"
+# Check actual authority rows and local SQLite format with independent oracles.
+repo=$(psql -X -U postgres -Atc "SELECT r.repository_id FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) WHERE r.name='local-repo-fixture' AND n.name='fixture'")
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo'")" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND outcome='REJECTED'")" = 1
+# Lost structural-create receipt: exact request persisted server-side,
+# no client terminal. Restore the original endpoint and replay Add.
+(
+  install -m 0755 /fixture/faultproxy /opt/dot/bin/faultproxy
+  install -d -m 0700 -o "$uid" -g "$gid" /client-fs/fault-evidence
+  profile=/etc/dot/profiles/fixture.json
+  cp -p "$profile" /fixture/add-profile-original
+  cp -p /etc/dot/authorized_keys /fixture/add-keys-original
+  restore_add() { cp -p /fixture/add-profile-original "$profile";cp -p /fixture/add-keys-original /etc/dot/authorized_keys; }
+  trap restore_add EXIT
+  install -d -m 0700 -o "$uid" -g "$gid" "$root/lost-add"
+  printf 'existing data\n' > "$root/lost-add/facts.md";chown "$uid:$gid" "$root/lost-add/facts.md"
+  ssh-keygen -q -t ed25519 -N '' -f /fixture/add-fault-key
+  install -m 0600 -o "$uid" -g "$gid" /fixture/add-fault-key /client-fs/add-fault-key
+  printf 'restrict,command="/opt/dot/bin/faultproxy lost-add-end 00000000-0000-4000-8000-000000000003" %s\n' "$(cat /fixture/add-fault-key.pub)" >> /etc/dot/authorized_keys
+  sed -i 's@/client-fs/client"@/client-fs/add-fault-key"@' "$profile"
+  rc=0;(cd "$root";run add lost-add --format json)>/fixture/add-lost.json || rc=$?
+  test "$rc" = 5;grep -F '"status":"UNKNOWN"' /fixture/add-lost.json
+  test -s /client-fs/fault-evidence/lost-add-end
+  restore_add
+  python3 - "$root" <<'PY3'
+import json,sqlite3,sys
+r=json.load(open('/client-fs/fault-evidence/lost-add-end'))
+c=sqlite3.connect(f'file:{sys.argv[1]}/.dot/registry.sqlite?mode=ro',uri=True)
+row=c.execute("select request_id,body from add_intent").fetchone()
+assert row[0]==r['query']['request_id']
+assert json.loads(row[1])['request']['strand_id']==r['query']['strand_id']
+PY3
+  (cd "$root";run add lost-add --format json)>/fixture/add-replayed.json
+  grep -F '"status":"OK"' /fixture/add-replayed.json
+  printf 'existing data\n' | cmp - "$root/lost-add/facts.md"
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo' AND name='lost-add'")" = 1
+  test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND name='lost-add'")" = 1
+  echo 'ADD_LOST_RECEIPT complete'
+)
+install -d -m 0700 -o "$uid" -g "$gid" "$root/concurrent-add"
+(cd "$root";run add concurrent-add --format json)>/fixture/add-a.json & a=$!
+(cd "$root";run add concurrent-add --format json)>/fixture/add-b.json & b=$!
+wait "$a";wait "$b"
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo' AND name='concurrent-add'")" = 1
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND name='concurrent-add'")" = 1
+echo 'ADD_CONCURRENT complete'
+python3 - "$root" "$second-moved" <<'PY'
+import sqlite3,sys
+from pathlib import Path
+for p in sys.argv[1:]:
+ c=sqlite3.connect(f'file:{p}/.dot/registry.sqlite?mode=ro',uri=True)
+ assert c.execute('pragma user_version').fetchone()==(4,)
+ assert {r[0] for r in c.execute("select name from sqlite_schema where type='table'")}=={'repo_meta','workspace','add_intent','checkout_intent'}
+ assert c.execute('select count(*) from add_intent').fetchone()==(0,)
+ assert c.execute('select count(*) from checkout_intent').fetchone()==(0,)
+ assert all((Path(p)/row[0]).is_dir() for row in c.execute("select name from workspace where phase='REGISTERED'"))
+print("LOCAL_REPOSITORY_SQLITE oracle complete")
+PY
+(cd "$root";run admin registry verify)
+echo 'REPO_LOCAL_SSH_FIXTURE complete'

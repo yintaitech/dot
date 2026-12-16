@@ -30,7 +30,7 @@ func TestCollectionPinnedResume(t *testing.T) {
 	}
 	catalogCalls := 0
 	a, b, newMember := testUUID(30), testUUID(31), testUUID(32)
-	pins := []wire.CatalogStrand{{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: a, Name: "same", RevisionID: testUUID(40), Sequence: "1", Role: "admin"}, {RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: b, Name: "same", RevisionID: testUUID(41), Sequence: "1", Role: "admin"}}
+	pins := []wire.CatalogStrand{{RepositoryID: testUUID(1), RepositoryName: "fixture/customers", StrandID: a, Name: "same", RevisionID: testUUID(40), Sequence: "1", Role: "admin"}, {RepositoryID: testUUID(1), RepositoryName: "fixture/customers", StrandID: b, Name: "different", RevisionID: testUUID(41), Sequence: "1", Role: "admin"}}
 	sequences := map[string]uint64{testUUID(40): 1, testUUID(41): 1, testUUID(42): 2, testUUID(43): 1}
 	fetch := func(_ context.Context, host CheckoutHost, active string, repo, name string) (wire.CatalogResult, error) {
 		catalogCalls++
@@ -41,10 +41,10 @@ func TestCollectionPinnedResume(t *testing.T) {
 		if repo != "" && repo != testUUID(1) {
 			t.Fatal(repo)
 		}
-		if name != "" && name != "customers" {
+		if name != "" && name != "fixture/customers" {
 			t.Fatal(name)
 		}
-		return wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: host.Profile.AuthorityID, ActivationID: host.Profile.ActivationID, RepositoryID: repo, Name: name}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: append([]wire.CatalogStrand{}, pins...), Grants: []wire.CatalogGrant{}}, nil
+		return wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: host.Profile.AuthorityID, ActivationID: host.Profile.ActivationID, RepositoryID: repo, Name: name}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "fixture/customers", Role: "admin"}, Strands: append([]wire.CatalogStrand{}, pins...), Grants: []wire.CatalogGrant{}}, nil
 	}
 	calls := []string{}
 	halted := true
@@ -82,7 +82,7 @@ func TestCollectionPinnedResume(t *testing.T) {
 			return wire.SnapshotData{Manifest: wire.SnapshotManifest{Revision: rev, Sequence: seq, Entries: entries, Digest: md}, Contents: map[binding.Digest][]byte{digest: data}}, nil
 		}, limit, true, false)
 	}
-	r, e := syncCollection(ctx, h, path, "", "customers", true, fetch, materialize)
+	r, e := syncCollection(ctx, h, path, "", "fixture/customers", true, fetch, materialize)
 	if e == nil || r.State != "INCOMPLETE" {
 		t.Fatal(r, e)
 	}
@@ -118,7 +118,7 @@ func TestCollectionPinnedResume(t *testing.T) {
 	halted = false
 	pins[1].RevisionID = testUUID(42)
 	pins[1].Sequence = "2"
-	pins = append(pins, wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: newMember, Name: "new", RevisionID: testUUID(43), Sequence: "1", Role: "admin"})
+	pins = append(pins, wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "fixture/customers", StrandID: newMember, Name: "new", RevisionID: testUUID(43), Sequence: "1", Role: "admin"})
 	// Persist watermark even if another interruption occurs before the
 	// old plan becomes complete.
 	interruptAgain = true
@@ -221,7 +221,7 @@ func TestCollectionPinnedResume(t *testing.T) {
 	// ceiling using the private test-only bounded admission entry.
 	lo := 3
 	safePins := append([]wire.CatalogStrand(nil), pins...)
-	extra := wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: testUUID(33), Name: "fourth", RevisionID: testUUID(44), Sequence: "1", Role: "admin"}
+	extra := wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "fixture/customers", StrandID: testUUID(33), Name: "fourth", RevisionID: testUUID(44), Sequence: "1", Role: "admin"}
 	pins = append(pins, extra)
 	beforeCatalog = catalogCalls
 	if r, e = syncCollectionV2WithLimit(ctx, h, path, "", "", false, fetch, materialize, lo); !errors.Is(e, history.ErrLimit) || r.State != "STALE" {

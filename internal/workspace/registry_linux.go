@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"golang.org/x/sys/unix"
 )
 
@@ -26,7 +27,10 @@ func syncDir(r *Root) error {
 		return err
 	}
 	defer unix.Close(fd)
-	if err := unix.Fsync(fd); err != nil {
+	syncSpan := e4metrics.Start("workspace_directory_fsync")
+	err = unix.Fsync(fd)
+	syncSpan.Done()
+	if err != nil {
 		return err
 	}
 	return r.Check()
@@ -52,7 +56,10 @@ func createProtectedFile(r *Root, name string, data []byte) error {
 	if n != len(data) {
 		return io.ErrShortWrite
 	}
-	if err := f.Sync(); err != nil {
+	syncSpan := e4metrics.Start("workspace_file_fsync")
+	err = f.Sync()
+	syncSpan.Done()
+	if err != nil {
 		return err
 	}
 	st, err := stat(fd)

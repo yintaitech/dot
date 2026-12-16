@@ -423,7 +423,7 @@ func localFreezeChecked(ctx context.Context, d *RecordDir, live *Root, registere
 	}
 	s, err := decodeState(raw)
 	if err != nil || s.Phase != "READY" || s.Workspace != registeredWorkspace ||
-		s.Root != rootRecord(live.id) || s.RootPath != live.path || s.CommitCleanup ||
+		!s.matchesLive(live) || s.CommitCleanup ||
 		s.Disposition != nil || s.Cleanup != nil {
 		return nil, ErrUnsafe
 	}

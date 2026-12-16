@@ -161,6 +161,10 @@ func syncTarget(ctx context.Context, d *RecordDir, s stateRecord, ref baseRef) (
 // before materialization; a completed slot association is immutable.
 func openInitialCheckout(regPath string, regID RootIdentity, live *Root) (*RecordDir, error) {
 	ctx := context.Background()
+	if filepath.Base(regPath) == ".dot" {
+		d, _, e := openLocalRecord(ctx, regPath, live, true)
+		return d, e
+	}
 	reg, e := openRegistryV2(ctx, regPath, regID)
 	if e != nil {
 		return nil, e
@@ -179,7 +183,7 @@ func beginInitialCheckout(ctx context.Context, d *RecordDir, live *Root, pin his
 		return err
 	}
 	s, err := decodeState(raw)
-	if err != nil || s.Phase != "INITIALIZING" || s.RootPath != live.path || s.Root != rootRecord(live.id) {
+	if err != nil || s.Phase != "INITIALIZING" || !s.matchesLive(live) {
 		return ErrUnsafe
 	}
 	if _, err := live.List(".", 0); err != nil {
@@ -237,7 +241,7 @@ func loadCheckout(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *
 	}
 	s, err := decodeState(raw)
 	if err != nil || s.Phase != "MATERIALIZING" || s.Checkout == nil || s.Transition == nil ||
-		s.Root != rootRecord(live.id) || s.RootPath != live.path {
+		!s.matchesLive(live) {
 		return fail(ErrUnsafe)
 	}
 	dir, err := openChild(d.root, "checkout")

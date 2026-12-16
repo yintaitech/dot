@@ -12,6 +12,14 @@ import (
 )
 
 const MaxCatalogRows = 100000
+const MaxRepositoryCatalogRows = 200000
+
+func catalogRowLimit(q CatalogRequest) int {
+	if q.Operation == "repository_catalog" {
+		return MaxRepositoryCatalogRows
+	}
+	return MaxCatalogRows
+}
 
 type CatalogRequest struct {
 	Operation    string `json:"operation"`
@@ -35,11 +43,15 @@ func (q CatalogRequest) valid() bool {
 	}
 	switch q.Operation {
 	case "repository_catalog":
-		return (q.RepositoryID != "") != (q.Name != "") && (q.Name == "" || ValidLocatorLabel(q.Name)) && q.StrandID == "" && q.PrincipalID == "" && q.Role == ""
+		return (q.RepositoryID != "") != (q.Name != "") && (q.Name == "" || ValidRepositoryLocator(q.Name)) && q.StrandID == "" && q.PrincipalID == "" && q.Role == ""
+	case "repository_admit_v1":
+		return q.RepositoryID != "" && q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
+	case "strand_find_v1":
+		return q.RepositoryID != "" && q.StrandID == "" && history.ValidStrandName(q.Name) && q.PrincipalID == "" && q.Role == ""
 	case "strand_list":
 		return q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "strand_create":
-		return q.RepositoryID != "" && q.StrandID == "" && catalogLabel(q.Name) && q.PrincipalID == "" && q.Role == ""
+		return q.RepositoryID != "" && q.StrandID == "" && history.ValidStrandName(q.Name) && q.PrincipalID == "" && q.Role == ""
 	case "verify":
 		return q.RepositoryID != "" && q.StrandID != "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "admin_list":
@@ -118,15 +130,15 @@ func catalogRole(s string) bool { return s == "operator" || s == "admin" }
 
 func (r CatalogResult) valid(q CatalogRequest) bool {
 	if !q.valid() || q != r.Query || r.Strands == nil || r.Grants == nil ||
-		len(r.Strands) > MaxCatalogRows || len(r.Grants) > MaxCatalogRows {
+		len(r.Strands) > catalogRowLimit(q) || len(r.Grants) > MaxCatalogRows {
 		return false
 	}
-	if q.Operation != "strand_list" && q.Operation != "strand_create" && q.Operation != "repository_catalog" && len(r.Strands) != 0 ||
+	if q.Operation != "strand_find_v1" && q.Operation != "strand_list" && q.Operation != "strand_create" && q.Operation != "repository_catalog" && len(r.Strands) != 0 ||
 		q.Operation != "admin_list" && len(r.Grants) != 0 {
 		return false
 	}
 	if q.Operation == "repository_catalog" {
-		if r.Repository == nil || !uuid(r.Repository.RepositoryID) || !catalogLabel(r.Repository.Name) || !catalogRole(r.Repository.Role) ||
+		if r.Repository == nil || !uuid(r.Repository.RepositoryID) || !history.ValidCatalogLabel(r.Repository.Name) || !catalogRole(r.Repository.Role) ||
 			q.RepositoryID != "" && r.Repository.RepositoryID != q.RepositoryID || q.Name != "" && r.Repository.Name != q.Name {
 			return false
 		}
@@ -146,18 +158,23 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 	if q.Operation == "strand_create" && (len(r.Strands) != 1 || r.Strands[0].Sequence != "0" || r.Strands[0].Name != q.Name) {
 		return false
 	}
+	if q.Operation == "strand_find_v1" && (len(r.Strands) != 1 || r.Strands[0].Name != q.Name) {
+		return false
+	}
 	last := ""
+	names := map[string]bool{}
 	for _, s := range r.Strands {
 		key := s.RepositoryID + s.StrandID
 		_, ok := detailDecimal(s.Sequence, history.MaxRevisions)
 		if !uuid(s.RepositoryID) || !uuid(s.StrandID) || !uuid(s.RevisionID) || !catalogLabel(s.RepositoryName) ||
-			!catalogLabel(s.Name) || !catalogRole(s.Role) || !ok || key <= last ||
+			!history.ValidStrandName(s.Name) || names[s.RepositoryID+"\x00"+s.Name] || !catalogRole(s.Role) || !ok || key <= last ||
 			q.RepositoryID != "" && s.RepositoryID != q.RepositoryID {
 			return false
 		}
-		if r.Repository != nil && (s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
+		if r.Repository != nil && (!history.ValidStrandName(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
 			return false
 		}
+		names[s.RepositoryID+"\x00"+s.Name] = true
 		last = key
 	}
 	last = ""
@@ -187,6 +204,20 @@ func catalogCompletion(q CatalogRequest, r CatalogResult, spec StreamSpec) catal
 func SendCatalog(send func(Frame) error, q CatalogRequest, r CatalogResult) error {
 	if !r.valid(q) {
 		return ErrProtocol
+	}
+	if q.Operation == "repository_catalog" {
+		spec, err := RepositoryCatalogSpec(r)
+		if err != nil {
+			return err
+		}
+		if err = SendStream(send, CatalogEncoding(r), spec); err != nil {
+			return err
+		}
+		end, err := json.Marshal(catalogCompletion(q, r, spec))
+		if err != nil {
+			return err
+		}
+		return send(Frame{Type: End, Payload: end})
 	}
 	raw, err := json.Marshal(r)
 	if err != nil {

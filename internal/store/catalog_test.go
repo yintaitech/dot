@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,17 +34,17 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	defer admin.Close(ctx)
 	owner := Actor{Principal: fixtureID(3)}
 	a := Authority{Conn: conn, Actor: owner}
-	if _, e = BootstrapRepository(ctx, conn, "not runtime", owner.Principal); e == nil {
+	if _, e = BootstrapRepository(ctx, conn, "fixture/not runtime", owner.Principal); e == nil {
 		t.Fatal("runtime bootstrapped")
 	}
-	if _, e = BootstrapRepository(ctx, bootstrap, "unknown", fixtureID(194)); !errors.Is(e, ErrUnavailable) {
+	if _, e = BootstrapRepository(ctx, bootstrap, "fixture/unknown", fixtureID(194)); !errors.Is(e, ErrUnavailable) {
 		t.Fatal(e)
 	}
-	repo, e := BootstrapRepository(ctx, bootstrap, "E2 test repo", owner.Principal)
+	repo, e := BootstrapRepository(ctx, bootstrap, "fixture/E2 test repo", owner.Principal)
 	if e != nil {
 		t.Fatal(e)
 	}
-	q := wire.CatalogRequest{Operation: "repository_catalog", Name: "E2 test repo"}
+	q := wire.CatalogRequest{Operation: "repository_catalog", Name: "fixture/E2 test repo"}
 	row, list, e := a.repositoryCatalog(ctx, q)
 	if e != nil || row == nil || row.RepositoryID != wireUUID(repo) || len(list) != 0 {
 		t.Fatal(row, list, e)
@@ -56,7 +57,10 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	if m, e := r.Snapshot(ctx, s, p); e != nil || len(m) != 0 {
 		t.Fatal(m, e)
 	}
-	s2, p2, e := a.CreateStrand(ctx, repo, "same name")
+	if _, _, e = a.CreateStrand(ctx, repo, "same name"); e == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	s2, p2, e := a.CreateStrand(ctx, repo, "second name")
 	if e != nil || s2 == s || p2.ID == p.ID {
 		t.Fatal(s2, p2, e)
 	}
@@ -75,6 +79,18 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	row, list, e = u.repositoryCatalog(ctx, q)
 	if e != nil || row == nil || row.Role != "operator" || len(list) != 3 {
 		t.Fatal(row, list, e)
+	}
+	expected := map[string]string{wireUUID(s.Strand): wireUUID(p.ID), wireUUID(s2.Strand): wireUUID(p2.ID), wireUUID(created.Strand): wireUUID(p3.ID)}
+	last := ""
+	for _, member := range list {
+		if member.StrandID <= last || member.RepositoryID != wireUUID(repo) || member.Sequence != "0" || member.RevisionID != expected[member.StrandID] || member.Role != "operator" {
+			t.Fatal("wrong set-query exact pin", member)
+		}
+		last = member.StrandID
+		delete(expected, member.StrandID)
+	}
+	if len(expected) != 0 {
+		t.Fatal("missing catalogue members", expected)
 	}
 	if _, _, e = u.repositoryCatalog(ctx, wire.CatalogRequest{RepositoryID: wireUUID(fixtureID(1))}); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("cross repository catalog", e)
@@ -107,5 +123,54 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	}
 	if e = r.VerifyAuthorityOffline(ctx); e != nil {
 		t.Fatal(e)
+	}
+}
+
+func TestPostgresCatalogLabelBoundary(t *testing.T) {
+	if os.Getenv("DOT_E1_PG_FIXTURE") != "1" {
+		t.Skip("disposable PG fixture only")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	admin, e := pgx.Connect(ctx, fixtureDSN)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer admin.Close(ctx)
+	bootstrap, e := pgx.Connect(ctx, fixtureDSN)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer bootstrap.Close(ctx)
+	if _, e = bootstrap.Exec(ctx, "SET ROLE dot_bootstrap"); e != nil {
+		t.Fatal(e)
+	}
+	a := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: fixtureID(3)}}
+	name := "fixture/" + strings.Repeat("é", 127) + "a"
+	oversized := name + "a"
+	if _, e = BootstrapRepository(ctx, bootstrap, oversized, a.Actor.Principal); !errors.Is(e, ErrInvalidInput) {
+		t.Fatal("oversized repository", e)
+	}
+	repo, e := BootstrapRepository(ctx, bootstrap, name, a.Actor.Principal)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e = a.CreateStrand(ctx, repo, oversized); !errors.Is(e, ErrInvalidInput) {
+		t.Fatal("oversized strand", e)
+	}
+	strandName := strings.Repeat("é", 127) + "a"
+	s, _, e := a.CreateStrand(ctx, repo, strandName)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := wire.Identity{AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", PrincipalID: wireUUID(a.Actor.Principal)}
+	q := wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, RepositoryID: wireUUID(repo)}
+	row, members, e := a.repositoryCatalog(ctx, q)
+	if e != nil || row.Name != name || len(members) != 1 || members[0].Name != strandName {
+		t.Fatal("valid boundary must sync", e)
+	}
+	// Database constraint applies even to direct SQL.
+	if _, e = admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", oversized, sqlID(repo), sqlID(s.Strand)); e == nil {
+		t.Fatal("database accepted invalid Strand name")
 	}
 }

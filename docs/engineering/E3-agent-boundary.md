@@ -1,5 +1,7 @@
 # E3 — External Agent isolation and trusted review boundary
 
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Historical E3 optional stricter Harness profile remains evidence. V0.2 .dot belongs to local trusted Repo, direct unique names, single-Strand operations; no external Workspace Registry, Agent isolation is configured by Harness. Actual revalidation separately authorized. See [current candidate](../dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
+
 Status: disposable Linux/ext4 CI profile candidate, not a production sandbox certification.
 
 Dot's existing trusted-editor client is a **trusted Harness/editor** process. It is not the Agent process. It owns the protected registry, packages, Pending records, private keys and trusted profile configuration. Never run an untrusted model-generated shell or command under this same identity, and never expose a Dot credential to it. An Agent request to commit is a proposal to the trusted Harness, not an instruction to execute arbitrary CLI or shell arguments.

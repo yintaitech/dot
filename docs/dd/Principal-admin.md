@@ -10,7 +10,7 @@ sudo dot admin principal list --limit 1000 --format json
 sudo dot admin principal key add --principal P --key-file /secure/path/agent.pub
 sudo dot admin principal key list --principal P
 sudo dot admin principal key revoke --principal P --fingerprint SHA256:...
-sudo dot admin repository create --name customers --owner P
+sudo dot admin repository create --name yintaitech/customers --admin P
 ```
 Create/list and key-add registration check use existing root-owned bootstrap config, TLS verify-full, only dot_bootstrap role (no schema expansion, runtime cannot INSERT principal). Generated UUID immutable; duplicate labels allowed; no automatic role, deletion or ID reuse. Incomplete creation must be reconciled by paginated list; don't blindly reissue. List uses exclusive UUID cursor (default 1,000, max 4,096 rows); JSON data includes principals and next_after (empty at end). New-label limit 1,024 bytes and worst-case escape expansion keep each page below 32 MiB. Legacy labels exceeding 1,024 bytes have explicit display_label_omitted and display_label_bytes, retaining UUID without an unbounded response. This is not a multi-page transactional snapshot; quiesce creation or repeat from the beginning when reconciling an uncertain create amid concurrent registration. Principal remains after key removal so historical requests/transactions retain identity.
 

@@ -7,7 +7,7 @@ import (
 
 func TestScopeLocatorExactEnd(t *testing.T) {
 	id := Identity{AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", PrincipalID: "00000000-0000-4000-8000-000000000003"}
-	q := ScopeRequest{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, Repository: "客户", Strand: "Case A"}
+	q := ScopeRequest{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, Repository: "fixture/客户", Strand: "Case A"}
 	var b bytes.Buffer
 	if err := WriteScopeRequest(&b, q); err != nil {
 		t.Fatal(err)

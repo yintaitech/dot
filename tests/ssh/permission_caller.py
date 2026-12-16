@@ -72,12 +72,38 @@ def head(repo, strand):
     return sql(f"SELECT head_seq FROM dot.strands WHERE repository_id='{repo}' AND strand_id='{strand}'")
 
 
+def clone_repo(profile, repo, instance, fail=False):
+    label = sql(f"SELECT n.name||'/'||r.name FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) WHERE r.repository_id='{repo}'")
+    assert label
+    config = Path("/etc/dot/client.json")
+    before = config.read_bytes()
+    selected = json.loads(before)
+    selected["default_profile"] = profile
+    config.write_text(json.dumps(selected,separators=(",",":")))
+    try:
+        return call(None, "clone", f"dotfixture@127.0.0.1:{label}.dot", str(instance), fail=fail)
+    finally:
+        config.write_bytes(before)
+
+
+def create_strand(profile, repo, name):
+    instance = WORK / f"create-{name}"
+    clone_repo(profile,repo,instance)
+    root = instance/name
+    root.mkdir(mode=0o700)
+    os.chown(root,USER.pw_uid,USER.pw_gid)
+    call(None,"add",name,cwd=instance)
+    return root
+
+
 def checkout(profile, repo, strand, name, revision=None):
-    root = WORK / name
-    args = ["checkout", *scope(repo, strand), "--workspace", str(root)]
+    label = sql(f"SELECT name FROM dot.strands WHERE repository_id='{repo}' AND strand_id='{strand}'")
+    assert label
+    instance = WORK / name
+    clone_repo(profile,repo,instance)
+    root = instance / label
     if revision:
-        args += ["--revision", revision]
-    call(profile, *args)
+        call(None,"checkout",label,"--revision",revision,cwd=instance)
     return root
 
 
@@ -115,7 +141,7 @@ os.chmod(p, 0o640)
 
 repo = sql("SELECT repository_id FROM dot.repositories WHERE name='operator-bootstrap-fixture'")
 assert repo
-call("fixture", "strand", "create", "--repository", repo, "--name", "permission-matrix")
+create_strand("fixture",repo,"permission-matrix")
 strand = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{repo}' AND name='permission-matrix'")
 assert strand
 grant(HIST_REPO, A, "operator")
@@ -176,7 +202,7 @@ assert barrier["authority_outcome"] == "NOT_ACCEPTED" and barrier["reason"] == "
 assert barrier["terminal"]["input_digest"] is None
 assert int(rows(repo, strand)) == int(before) + 1
 # A valid missing pin leaves the selected workspace unchanged.
-missing = call(A_PROFILE, "checkout", "--revision", str(uuid.uuid4()), cwd=root, code=3)
+missing = call(None, "checkout", "--revision", str(uuid.uuid4()), cwd=root, code=3)
 assert missing["status"] == "DENIED_OR_UNAVAILABLE", missing
 assert (root / "permission.txt").read_bytes() == b"two\n"
 assert recover(A_PROFILE, "result", repo, strand, A, akey)["accepted"] == two["accepted"]
@@ -236,7 +262,8 @@ denied = call(B_PROFILE, "show", *scope(HIST_REPO, HIST_STRAND), "--asset",
 assert denied.get("data") is None and denied.get("item_count") is None, denied
 denied = call(B_PROFILE, "admin", "list", "--repository", HIST_REPO, fail=True)
 assert denied.get("data") is None, denied
-call(B_PROFILE, "strand", "create", "--repository", HIST_REPO, "--name", "permission-forbidden", fail=True)
+clone_repo(B_PROFILE,HIST_REPO,WORK/"permission-forbidden",fail=True)
+assert not (WORK/"permission-forbidden").exists()
 assert sql(f"SELECT count(*) FROM dot.strands WHERE repository_id='{HIST_REPO}' AND name='permission-forbidden'") == "0"
 assert rows(repo, strand) == before and head(repo, strand) == "3"
 marker("P10")
@@ -250,7 +277,7 @@ import struct
 import time
 from contextlib import contextmanager
 
-call("fixture", "strand", "create", "--repository", repo, "--name", "permission-concurrent")
+create_strand("fixture",repo,"permission-concurrent")
 concurrent = sql(f"SELECT strand_id FROM dot.strands WHERE repository_id='{repo}' AND name='permission-concurrent'")
 assert concurrent
 grant(repo, A, "operator")

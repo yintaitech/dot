@@ -19,18 +19,20 @@ import (
 )
 
 type bootstrapOptions struct {
-	Name   string
-	Owner  history.UUID
-	Format string
+	Name      string
+	Admin     history.UUID
+	Format    string
+	Namespace bool
 }
 
 // Accept only the exact local operator command. No remote, database URL,
 // role or credential overrides, nor a public SSH operation.
 func parseBootstrapArgs(args []string) (bootstrapOptions, error) {
 	o := bootstrapOptions{Format: "human"}
-	if len(args) < 3 || args[0] != "admin" || args[1] != "repository" || args[2] != "create" {
+	if len(args) < 3 || args[0] != "admin" || (args[1] != "repository" && args[1] != "namespace") || args[2] != "create" {
 		return o, store.ErrInvalidInput
 	}
+	o.Namespace = args[1] == "namespace"
 	seen := map[string]bool{}
 	for i := 3; i < len(args); i += 2 {
 		if i+1 == len(args) || seen[args[i]] || args[i+1] == "" {
@@ -40,10 +42,10 @@ func parseBootstrapArgs(args []string) (bootstrapOptions, error) {
 		switch args[i] {
 		case "--name":
 			o.Name = args[i+1]
-		case "--owner":
+		case "--admin":
 			var err error
-			o.Owner, err = history.ParseUUID(args[i+1])
-			if err != nil || o.Owner[6]>>4 != 4 || o.Owner[8]>>6 != 2 {
+			o.Admin, err = history.ParseUUID(args[i+1])
+			if err != nil || o.Admin[6]>>4 != 4 || o.Admin[8]>>6 != 2 {
 				return o, store.ErrInvalidInput
 			}
 		case "--format":
@@ -52,9 +54,18 @@ func parseBootstrapArgs(args []string) (bootstrapOptions, error) {
 			return o, store.ErrInvalidInput
 		}
 	}
-	if !seen["--name"] || !seen["--owner"] || !utf8.ValidString(o.Name) || strings.ContainsRune(o.Name, 0) ||
+	if !seen["--name"] || (o.Namespace && seen["--admin"]) || (!o.Namespace && !seen["--admin"]) || !utf8.ValidString(o.Name) || strings.ContainsRune(o.Name, 0) ||
 		(o.Format != "human" && o.Format != "json" && o.Format != "jsonl") {
 		return o, store.ErrInvalidInput
+	}
+	if o.Namespace {
+		if !history.ValidRepositoryComponent(o.Name) {
+			return o, store.ErrInvalidInput
+		}
+	} else {
+		if _, _, ok := history.SplitRepositoryName(o.Name); !ok {
+			return o, store.ErrInvalidInput
+		}
 	}
 	return o, nil
 }
@@ -94,7 +105,14 @@ func runRepositoryCreate(args []string) int {
 	if _, err := conn.Exec(ctx, "SET ROLE dot_bootstrap"); err != nil {
 		return 3
 	}
-	id, err := store.BootstrapRepository(ctx, conn, o.Name, o.Owner)
+	var id history.UUID
+	command, key := "admin repository create", "repository_id"
+	if o.Namespace {
+		command, key = "admin namespace create", "namespace_id"
+		id, err = store.BootstrapNamespace(ctx, conn, o.Name)
+	} else {
+		id, err = store.BootstrapRepository(ctx, conn, o.Name, o.Admin)
+	}
 	if err != nil {
 		// No automatic retry: a lost SQL completion is not proof that
 		// creation failed. Operator must inspect actual catalog state.
@@ -108,8 +126,8 @@ func runRepositoryCreate(args []string) int {
 			return 5
 		}
 	} else if err := json.NewEncoder(os.Stdout).Encode(map[string]any{
-		"schema": "dot-cli/1", "command": "admin repository create", "status": "OK",
-		"data": map[string]string{"repository_id": repository},
+		"schema": "dot-cli/1", "command": command, "status": "OK",
+		"data": map[string]string{key: repository},
 	}); err != nil {
 		return 5
 	}

@@ -2,12 +2,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/yintaitech/dot/internal/e4metrics"
+	"github.com/yintaitech/dot/internal/hostconfig"
 	"os"
 )
 
-func measuredExit(code int) { e4metrics.Finish(code); os.Exit(code) }
+func measuredExit(code int) { hostconfig.CleanupClientScratch(); e4metrics.Finish(code); os.Exit(code) }
 
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "serve" {
@@ -31,11 +33,22 @@ func main() {
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
 		measuredExit(runPrincipalAdmin(os.Args[1:]))
 	}
-	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
+	if len(os.Args) >= 4 && os.Args[1] == "admin" && (os.Args[2] == "repository" || os.Args[2] == "namespace") {
 		measuredExit(runRepositoryCreate(os.Args[1:]))
 	}
 	args := os.Args[1:]
-	switch commandRoute(args) {
+	route := commandRoute(args)
+	if route == "checkout" || route == "clone" || route == "add" {
+		measuredExit(runRepoLifecycle(args))
+	}
+	if route == "log" || route == "commit" || route == "freeze" || route == "detail" || route == "observe" {
+		converted, e := positionalDirectory(args)
+		if e != nil {
+			measuredExit(writeInvalidArgs(args))
+		}
+		args = converted
+	}
+	switch route {
 	case "catalog":
 		measuredExit(runCatalog(args))
 	case "log":
@@ -50,13 +63,50 @@ func main() {
 		measuredExit(runDetail(args))
 	case "observe":
 		measuredExit(runObserve(args))
-	case "checkout":
-		measuredExit(runCheckout(args))
-	case "clone":
-		measuredExit(runClone(args))
+
 	}
 	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	measuredExit(2)
+}
+
+// Fail closed with the ordinary machine-readable error envelope even when
+// positional normalization rejects input before the typed command parser.
+func invalidArgEnvelope(args []string) (string, map[string]any) {
+	format, command := "human", ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if valueOption(a) || a == "--confirm-instance" {
+			if i+1 >= len(args) {
+				break
+			}
+			if a == "--format" {
+				format = args[i+1]
+			}
+			i++
+			continue
+		}
+		if command == "" {
+			command = a
+		}
+	}
+	env := map[string]any{"schema": "dot-cli/1", "command": command, "status": "INVALID_INPUT"}
+	return format, env
+}
+func writeInvalidArgs(args []string) int {
+	format, env := invalidArgEnvelope(args)
+	if format == "json" || format == "jsonl" {
+		if format == "jsonl" {
+			env["type"] = "error"
+		}
+		if e := json.NewEncoder(os.Stdout).Encode(env); e != nil {
+			return 7
+		}
+	} else {
+		if _, e := fmt.Fprintln(os.Stderr, "INVALID_INPUT"); e != nil {
+			return 7
+		}
+	}
+	return 2
 }
 
 // Only options with a value can precede the public command. Consume their
@@ -117,6 +167,8 @@ func commandRoute(args []string) string {
 			return "observe"
 		case "clone":
 			return "clone"
+		case "add":
+			return "add"
 		case "checkout", "init", "update":
 			return "checkout"
 		default:
@@ -129,13 +181,15 @@ func commandRoute(args []string) string {
 const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
 
 Working directory
-  init REMOTE:REPOSITORY/STRAND [DIR]      Register files against an empty Strand.
-  checkout REMOTE:REPOSITORY/STRAND [DIR]  Download a snapshot. Default is the current directory.
+  init USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Bind existing files to an empty Repository.
+  add DIRECTORY                            Create and enroll one Strand.
+  checkout DIRECTORY                       Retrieve an existing Strand by unique name.
   checkout --revision ID                  Switch a clean workspace to an exact revision.
-  clone REMOTE:REPOSITORY DIR             Download all current Strand snapshots.
-  update                                  Advance a clean Strand, or sync at a collection root.
-  status                                  At a Repo root: verify the captured collection pins.
+  clone USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Download all current Strand snapshots.
+  update [DIRECTORY]                       Advance one clean, registered Strand.
+  status [DIRECTORY]                       At a Repo root: local registered member overview.
                                           At a Strand: show base, pending and changed paths.
+  At a collection root, --format summary gives counts, --format jsonl lists members.
   diff                                    Compare local sizes and SHA-256 digests with the base.
 
 History
@@ -163,7 +217,7 @@ Git imports
   exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
   Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
 
-Authority host only: admin principal create/list/key add/key list/key revoke.
-Configured trusted client only: admin registry init | admin registry verify.
+Authority host only: admin namespace create --name NAME; admin repository create --name NAMESPACE/NAME --admin UUID; admin principal create/list/key add/key list/key revoke.
+Configured trusted client only: admin registry verify.
 Other commands: strand, verify, admin. Use --version to print the build version.
 `

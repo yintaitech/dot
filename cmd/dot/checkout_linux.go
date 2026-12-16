@@ -12,11 +12,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
-	"github.com/yintaitech/dot/internal/sshtransport"
 	"github.com/yintaitech/dot/internal/store"
 	"github.com/yintaitech/dot/internal/wire"
 	"github.com/yintaitech/dot/internal/workspace"
@@ -81,7 +79,7 @@ func parseCheckoutArgs(args []string) (checkoutOptions, error) {
 			o.Format = value
 		}
 	}
-	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl") ||
+	if o.Command == "" || (o.Format != "human" && o.Format != "json" && o.Format != "jsonl" && !(o.Command == "update" && o.Format == "summary")) ||
 		(o.Command == "init" && seen["--revision"]) || len(positional) > 2 ||
 		seen["--repository"] != seen["--strand"] {
 		return o, store.ErrInvalidInput
@@ -146,15 +144,19 @@ func checkoutStatus(err error) (string, int) {
 	switch {
 	case err == nil:
 		return "OK", 0
-	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, workspace.ErrGitImport):
+	case errors.Is(err, store.ErrInvalidInput), errors.Is(err, workspace.ErrGitImport), errors.Is(err, workspace.ErrUnmanaged), errors.Is(err, workspace.ErrNotRepository):
 		return "INVALID_INPUT", 2
+	case errors.Is(err, store.ErrUnknown):
+		return "UNKNOWN", 5
+	case errors.Is(err, workspace.ErrNameConflict):
+		return "CONFLICT", 4
 	case errors.Is(err, wire.ErrInactivity), errors.Is(err, context.DeadlineExceeded):
 		return "RETRYABLE", 8
-	case errors.Is(err, history.ErrLimit):
+	case errors.Is(err, history.ErrLimit), errors.Is(err, wire.ErrLogLimit):
 		return "LIMIT_EXCEEDED", 8
-	case errors.Is(err, history.ErrIntegrity), errors.Is(err, wire.ErrRemoteIntegrity):
+	case errors.Is(err, history.ErrIntegrity), errors.Is(err, wire.ErrRemoteIntegrity), errors.Is(err, wire.ErrLogIntegrity):
 		return "INTEGRITY_ERROR", 6
-	case errors.Is(err, store.ErrUnavailable), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, wire.ErrRemoteDenied):
+	case errors.Is(err, store.ErrUnavailable), errors.Is(err, os.ErrPermission), errors.Is(err, hostconfig.ErrConfig), errors.Is(err, wire.ErrRemoteDenied), errors.Is(err, wire.ErrLogDenied):
 		return "DENIED_OR_UNAVAILABLE", 3
 	default:
 		// Do not leak paths, protected identifiers or remote stderr on
@@ -225,74 +227,4 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 		return 7
 	}
 	return code
-}
-
-func runCheckout(args []string) int {
-	o, err := parseCheckoutArgs(args)
-	command := o.Command
-	if command == "" {
-		command = "checkout"
-	}
-	fail := func(err error) int {
-		return writeWorkspaceResult(os.Stdout, command, o.Format, workspace.CheckoutResult{}, err)
-	}
-	if err != nil {
-		return fail(err)
-	}
-	if o.Command == "update" {
-		profile, found, e := hostconfig.LocalCollectionProfile(o.Selection.Root)
-		if e != nil {
-			return fail(e)
-		}
-		if found {
-			return runCollectionUpdate(o, profile)
-		}
-		if o.Refresh {
-			return fail(store.ErrInvalidInput)
-		}
-	}
-	if o.Command == "update" || o.Command == "checkout" && (o.Implicit || o.Selection.Repository == "" && o.Repository == "") {
-		selection, profile, found, err := hostconfig.LocateRegisteredWorkspace(o.Selection.Root, o.Implicit)
-		if err != nil {
-			return fail(err)
-		}
-		if o.Command == "update" && !found {
-			return fail(workspace.ErrUnsafe)
-		}
-		if found {
-			o.Selection.Root = selection.Root
-			if o.Repository == "" && o.Selection.Repository == "" {
-				o.Selection.Repository, o.Selection.Strand = selection.Repository, selection.Strand
-			}
-			if o.Remote == "" {
-				o.Remote = profile
-			}
-		}
-	}
-	if o.Selection.Repository == "" && o.Repository == "" {
-		return fail(store.ErrInvalidInput)
-	}
-	h, err := hostconfig.LoadCheckoutClient(o.Remote, o.Selection.Root)
-	if err != nil {
-		return fail(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
-	defer cancel()
-	if o.Repository != "" {
-		q := wire.ScopeRequest{AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, Repository: o.Repository, Strand: o.Strand}
-		s, err := sshtransport.ResolveScope(ctx, h.Profile, q, h.StageDir)
-		if err != nil {
-			return fail(store.ErrUnavailable)
-		}
-		o.Selection.Repository, o.Selection.Strand = s.RepositoryID, s.StrandID
-	}
-	var r workspace.CheckoutResult
-	if o.Command == "init" {
-		r, err = workspace.InitExisting(ctx, h, o.Selection)
-	} else if o.Command == "update" {
-		r, err = workspace.UpdateExisting(ctx, h, o.Selection)
-	} else {
-		r, err = workspace.CheckoutInitial(ctx, h, o.Selection)
-	}
-	return writeWorkspaceResult(os.Stdout, command, o.Format, r, err)
 }

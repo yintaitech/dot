@@ -1,4 +1,4 @@
-name: Dot core engineering
+name: Dot CI
 on:
   pull_request:
     branches: [main]
@@ -13,9 +13,9 @@ concurrency:
 
 jobs:
   foundation:
-    # Existing isolated Linux self-hosted CI runner; never use a production host.
+    # Disposable GitHub-hosted Linux VM; no dependency on private runners.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       DOT_E3_LONGITUDINAL: regression
@@ -163,7 +163,7 @@ jobs:
     # The operator selects the candidate branch/ref and verifies its SHA.
     needs: foundation
     if: ${{ github.event_name == 'workflow_dispatch' }}
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       DOT_E3_LONGITUDINAL: full

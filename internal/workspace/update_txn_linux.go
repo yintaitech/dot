@@ -295,7 +295,7 @@ func beginUpdate(ctx context.Context, d *RecordDir, live *Root, pin history.UUID
 	s, err := decodeState(selected)
 	if err != nil || s.Phase != "READY" || s.Base == nil || s.RetiredPackage != nil ||
 		s.Disposition != nil || s.Cleanup != nil || s.CommitCleanup ||
-		s.Root != rootRecord(live.id) || s.RootPath != live.path {
+		!s.matchesLive(live) {
 		return ErrUnsafe
 	}
 	base, err := syncTarget(ctx, d, s, *s.Base)
@@ -440,7 +440,7 @@ func loadUpdate(ctx context.Context, d *RecordDir, live *Root) (stateRecord, *Ro
 	}
 	s, err := decodeState(selected)
 	if err != nil || s.Phase != "MATERIALIZING" || s.Base == nil || s.Transition == nil ||
-		s.UpdateCursor == nil || s.Root != rootRecord(live.id) || s.RootPath != live.path {
+		s.UpdateCursor == nil || !s.matchesLive(live) {
 		return fail(ErrUnsafe)
 	}
 	stage, err := openChild(d.root, "update")

@@ -1,5 +1,7 @@
 # Dot · Reference Scenarios
 
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** V0.2 lifecycle tests use Clone/Init, unique directory name, Add or on-demand Checkout, and single Update/Commit. No full Repo Update. All existing accepted-history S1–S4 oracles retained; new terminal creation/name constraint cases unexecuted. See [current candidate](../dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
+
 Version: V0.9 — Approved initial CLI scope (unexecuted)
 All fixtures are synthetic, deterministic and domain-neutral at the infrastructure layer. The notation below is logical, not CLI syntax or a persistence schema. Rn and Vn are illustrative labels, not mandated ID formats. Compare against an independent expected-state oracle, not a second Dot query alone. Each case uses the same six core concepts.
 

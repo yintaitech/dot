@@ -9,6 +9,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/store"
@@ -23,6 +24,7 @@ func (v *registryV2) collectionLock(path string) (func(), error) {
 }
 
 func v2ObserveMember(ctx context.Context, v *registryV2, path string) (WorkspaceObservation, error) {
+	defer e4metrics.Start("collection_local_observe").Done()
 	var zero WorkspaceObservation
 	r, found, e := v.lookup(ctx, path, false)
 	if e != nil || !found || r.Slot == nil {
@@ -70,6 +72,9 @@ func syncCollectionV2(ctx context.Context, h CheckoutHost, path, repo, name stri
 	return syncCollectionV2WithLimit(ctx, h, path, repo, name, clone, fetch, materialize, registrydb.MaxClaims, restart...)
 }
 func syncCollectionV2WithLimit(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, fetch fetchCollection, materialize materializeMember, limit int, restart ...bool) (CollectionResult, error) {
+	return syncCollectionV2Mode(ctx, h, path, repo, name, clone, fetch, materialize, limit, false, restart...)
+}
+func syncCollectionV2Mode(ctx context.Context, h CheckoutHost, path, repo, name string, clone bool, fetch fetchCollection, materialize materializeMember, limit int, batch bool, restart ...bool) (CollectionResult, error) {
 	var zero CollectionResult
 	if fetch == nil || materialize == nil || !validAbsolute(path) || filepath.Dir(path) != h.WorkspaceParent || history.ValidatePath(filepath.Base(path)) != nil || len(restart) > 1 || clone && len(restart) == 1 && restart[0] {
 		return zero, store.ErrInvalidInput
@@ -263,42 +268,48 @@ func syncCollectionV2WithLimit(ctx context.Context, h CheckoutHost, path, repo, 
 	childHost := h
 	childHost.WorkspaceParent = c.Path
 	childHost.WorkspaceParentID = parentID
-	for i, p := range c.Pins {
-		if e = ctx.Err(); e != nil {
+	if batch {
+		if e = materializeCollectionBatches(ctx, v, childHost, c, selected.Plan, &r, materialize); e != nil {
 			return r, e
 		}
-		target := filepath.Join(c.Path, p.Strand)
-		o, oe := v2ObserveMember(ctx, v, target)
-		if oe == nil {
-			r.Members[i].Current = o.Revision
-			if o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != original || o.Principal != c.Principal || o.Dirty || o.Phase != "READY" || o.PendingKey != nil {
+	} else {
+		for i, p := range c.Pins {
+			if e = ctx.Err(); e != nil {
+				return r, e
+			}
+			target := filepath.Join(c.Path, p.Strand)
+			o, oe := v2ObserveMember(ctx, v, target)
+			if oe == nil {
+				r.Members[i].Current = o.Revision
+				if o.Repository != c.Repository || o.Strand != p.Strand || o.Authority != original || o.Principal != c.Principal || o.Dirty || o.Phase != "READY" || o.PendingKey != nil {
+					r.Members[i].State = "BLOCKED"
+					return r, ErrUnsafe
+				}
+				if o.Revision == p.Revision && o.Sequence == p.Sequence {
+					r.Skipped++
+					r.Members[i].State = "READY"
+					continue
+				}
+				local, _ := parseDecimal(o.Sequence)
+				remote, _ := parseDecimal(p.Sequence)
+				if local >= remote {
+					r.Members[i].State = "BLOCKED"
+					r.RefreshRequired = true
+					return r, ErrUnsafe
+				}
+			}
+			got, e := materialize(ctx, childHost, CheckoutSelection{Root: target, Repository: c.Repository, Strand: p.Strand, Revision: p.Revision})
+			if e != nil {
 				r.Members[i].State = "BLOCKED"
-				return r, ErrUnsafe
+				return r, e
 			}
-			if o.Revision == p.Revision && o.Sequence == p.Sequence {
-				r.Skipped++
-				r.Members[i].State = "READY"
-				continue
+			if got.Revision != p.Revision || decimalText(got.Sequence) != p.Sequence || got.Repository != c.Repository || got.Strand != p.Strand || got.Authority != original || got.Principal != c.Principal || got.Dirty != nil && *got.Dirty {
+				return r, history.ErrIntegrity
 			}
-			local, _ := parseDecimal(o.Sequence)
-			remote, _ := parseDecimal(p.Sequence)
-			if local >= remote {
-				r.Members[i].State = "BLOCKED"
-				r.RefreshRequired = true
-				return r, ErrUnsafe
-			}
+			r.Updated++
+			r.Members[i].Current = got.Revision
+			r.Members[i].State = "READY"
 		}
-		got, e := materialize(ctx, childHost, CheckoutSelection{Root: target, Repository: c.Repository, Strand: p.Strand, Revision: p.Revision})
-		if e != nil {
-			r.Members[i].State = "BLOCKED"
-			return r, e
-		}
-		if got.Revision != p.Revision || decimalText(got.Sequence) != p.Sequence || got.Repository != c.Repository || got.Strand != p.Strand || got.Authority != original || got.Principal != c.Principal || got.Dirty != nil && *got.Dirty {
-			return r, history.ErrIntegrity
-		}
-		r.Updated++
-		r.Members[i].Current = got.Revision
-		r.Members[i].State = "READY"
 	}
 	if e = checkCollectionChildren(c, root, true); e != nil {
 		return r, e

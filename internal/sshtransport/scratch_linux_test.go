@@ -41,6 +41,9 @@ func TestTransferScratchCrashChild(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "known_hosts"), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "catalog"), []byte("partial catalogue"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := unix.Kill(os.Getpid(), unix.SIGKILL); err != nil {
 		t.Fatal(err)
 	}

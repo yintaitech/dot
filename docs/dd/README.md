@@ -102,3 +102,15 @@ Owner requested simple fixed historical start for log. PR #10 additionally propo
 Owner supplied the second-round Approve review and authorized the design freeze of PR #10 at reviewed technical head `519cfa91fc464c1fbba514f6c1b617f3ac0858dd`, with P3-01 expressly permitted as a nonblocking freeze clarification. DD-02 V0.6 and DD-05 V0.3 frozen; P1-01/P2-01/P2-02 closed, D05-01–07 approved, P3-01 clarified: log --limit 1–100000, invalid values exit 2, positive values above supported range exit 8, no silent clamp. All five detailed design volumes complete. G-DD PASSED; earlier candidate/pending/open notes are historical. No other technical change to reviewed design. 39 Must mapped, original golden fixture section unchanged (independent review reported 23/23); no engineering test executed, RDS and consumer verification pending. E0/M0 is the next engineering stage, subject to separate explicit owner implementation authorization. No coding, cloud provisioning, paid experiments, production, or formal consumer implementation authorized by G-DD. G-DOT and G-INTEGRATION remain future gates.
 
 2026-12-15 owner-approved limited CLI amendment: DD-02 V0.7 / DD-03 V0.5 (friendly checkout/init, exact authorized label resolution, explicit Genesis-only local init and renamed operator bootstrap). DD-01/04/05 companion amendment sections apply only to this limited change. Prior frozen decisions outside this scope remain binding; implementation/independent review open.
+
+## Repository scale follow-up
+
+[Registry Scale-01](Registry-Scale-01.md) code reviewed and merged, coordinated capacity acceptance still OPEN. [Repo Scale-02](Repo-Scale-02.md) is a separate design candidate for complete remote catalogues and bounded synchronization; no frozen DD baseline or historic acceptance is silently changed.
+
+## Initial clone performance follow-up
+
+[Repo-Fast-Init-01](Repo-Fast-Init-01.md) is a detailed design review candidate responding to the actual 1k/10k calibration and the owner speed-first fresh clone preference. Formal large scale remains paused.
+
+## Repository self-contained architecture (2026-12-16)
+
+[Repo-Local-01 V0.3](Repo-Local-01.md) + [impact and retirement map](Repo-Local-01-impact.md) are the current **G-RL re-review candidates**. Cancels whole-Repo Update, persistent catalog/observation, complex name mapping. Unique legal Strand name=directory; Add terminal safe release, thin clone final authorization. V0.2 scope retained; V0.3 final targeted review (exact known-head continuity, last auth after private fsync, concurrent READY confirmation). Earlier V0.1 superseded; old global registry source remains until separately authorized replacement. PR21 Draft, no coding/scale/E5. Remote Catalog/batch snapshot and prior performance evidence retained.

@@ -1,5 +1,7 @@
 # Dot · Requirements Traceability
 
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Map unchanged 39 Must to revised V0.2 T01–24: zero/unique exact directory name, Add terminal, on-demand checkout, single update and root no-target failure, per-Strand head/authority/pending. Previous full collection update is not new acceptance. See [current candidate](../dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
+
 Version: V0.9 — Approved initial CLI scope (unexecuted)
 
 Source: approved Definition V1.1 / SRS V0.9; predecessor merged V0.11 at `4cd9026050721cb822369389ab6ab2e6b9253e39`. V0.7 approved on 2026-12-14 at e9922c0; V0.9 approved by owner on 2026-12-14. All acceptance evidence remains unexecuted. Each row maps one candidate requirement to its Definition source and acceptance assertion in SRS. Scenario references identify the main fixture context, not an assertion of coverage by execution. All rows are unexecuted. The consumer-specific clause-by-clause mappings and decisions remain in respective private consumer records.

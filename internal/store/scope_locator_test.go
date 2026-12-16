@@ -32,7 +32,7 @@ func TestPostgresScopeLocator(t *testing.T) {
 	defer admin.Close(ctx)
 	owner := Actor{Principal: fixtureID(3)}
 	a := Authority{Conn: conn, Actor: owner}
-	repo, err := BootstrapRepository(ctx, bootstrap, "locator fixture", owner.Principal)
+	repo, err := BootstrapRepository(ctx, bootstrap, "fixture/locator fixture", owner.Principal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,18 +40,18 @@ func TestPostgresScopeLocator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := a.ResolveScope(ctx, "locator fixture", "Exact label"); err != nil || got != s {
+	if got, err := a.ResolveScope(ctx, "fixture/locator fixture", "Exact label"); err != nil || got != s {
 		t.Fatal(got, err)
 	}
-	if _, err := a.ResolveScope(ctx, "locator fixture", "exact label"); !errors.Is(err, ErrUnavailable) {
+	if _, err := a.ResolveScope(ctx, "fixture/locator fixture", "exact label"); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("case-folded label", err)
 	}
 	_, _, err = a.CreateStrand(ctx, repo, "Exact label")
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		t.Fatal("duplicate Strand name accepted")
 	}
-	if _, err := a.ResolveScope(ctx, "locator fixture", "Exact label"); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("ambiguous label", err)
+	if got, err := a.ResolveScope(ctx, "fixture/locator fixture", "Exact label"); err != nil || got != s {
+		t.Fatal(got, err)
 	}
 	user := fixtureID(196)
 	if _, err := admin.Exec(ctx, "INSERT INTO dot.principals VALUES($1,'locator user') ON CONFLICT DO NOTHING", sqlID(user)); err != nil {
@@ -59,7 +59,7 @@ func TestPostgresScopeLocator(t *testing.T) {
 	}
 	// Separate Repository with the same exact names stays hidden unless
 	// authorized. All duplicate Strands in an authorized repo are visible.
-	other, e := BootstrapRepository(ctx, bootstrap, "locator fixture", owner.Principal)
+	other, e := BootstrapRepository(ctx, bootstrap, "other/locator fixture", owner.Principal)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -71,13 +71,13 @@ func TestPostgresScopeLocator(t *testing.T) {
 	if e = a.SetRepositoryGrant(ctx, other, user, Operator); e != nil {
 		t.Fatal(e)
 	}
-	if got, e := u.ResolveScope(ctx, "locator fixture", "Exact label"); e != nil || got != otherStrand {
+	if got, e := u.ResolveScope(ctx, "other/locator fixture", "Exact label"); e != nil || got != otherStrand {
 		t.Fatal(got, e)
 	}
 	if e = a.SetRepositoryGrant(ctx, repo, user, Operator); e != nil {
 		t.Fatal(e)
 	}
-	if e = u.admitResolvedScope(ctx, otherStrand, "locator fixture", "Exact label"); !errors.Is(e, ErrUnavailable) {
+	if e = u.admitResolvedScope(ctx, otherStrand, "other/locator fixture", "Exact label"); e != nil {
 		t.Fatal("stale unique resolution admitted", e)
 	}
 	if e = a.SetRepositoryGrant(ctx, repo, user, NoRole); e != nil {
@@ -86,7 +86,7 @@ func TestPostgresScopeLocator(t *testing.T) {
 	if e = a.SetRepositoryGrant(ctx, other, user, NoRole); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = u.ResolveScope(ctx, "locator fixture", "Exact label"); !errors.Is(e, ErrUnavailable) {
+	if _, e = u.ResolveScope(ctx, "fixture/locator fixture", "Exact label"); !errors.Is(e, ErrUnavailable) {
 		t.Fatal(e)
 	}
 }

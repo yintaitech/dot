@@ -44,6 +44,9 @@ func readSnapshotNeed(r io.Reader, wanted map[binding.Digest]uint64) (map[bindin
 }
 
 func requestSnapshotNeed(input io.WriteCloser, m SnapshotManifest, reuse, selected map[binding.Digest][]byte) error {
+	return requestSnapshotNeedMode(input, m, reuse, selected, true)
+}
+func requestSnapshotNeedMode(input io.WriteCloser, m SnapshotManifest, reuse, selected map[binding.Digest][]byte, closeInput bool) error {
 	seen := map[binding.Digest]history.Content{}
 	missing := []binding.Digest{}
 	for _, p := range SnapshotPaths(m) {
@@ -69,5 +72,8 @@ func requestSnapshotNeed(input io.WriteCloser, m SnapshotManifest, reuse, select
 	if err := SendCommitBytes(func(f Frame) error { return WriteFrame(input, f) }, "snapshot_needed", raw); err != nil {
 		return err
 	}
-	return input.Close()
+	if closeInput {
+		return input.Close()
+	}
+	return nil
 }

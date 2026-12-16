@@ -5,8 +5,10 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/wire"
 )
 
@@ -53,6 +55,9 @@ type WorkspaceObservation struct {
 // artifacts and unfinished states are deliberately rejected.
 func ObserveWorkspace(ctx context.Context, regPath string, regID RootIdentity, path string) (WorkspaceObservation, error) {
 	var zero WorkspaceObservation
+	if filepath.Base(regPath) == ".dot" {
+		return observeLocalRegistered(ctx, regPath, path)
+	}
 	reg, err := openRegistryV2(ctx, regPath, regID)
 	if err != nil {
 		return zero, err
@@ -111,7 +116,7 @@ func observeRegistered(ctx context.Context, slots *Root, e registration, scope v
 	}
 	s, err := decodeState(raw)
 	if err != nil || (s.Phase != "READY" && s.Phase != "PENDING" && s.Phase != "TERMINAL_FINALIZING") || s.Base == nil || s.Root != e.Root ||
-		s.RootPath != e.RootPath || s.Workspace != e.Workspace || scopeV2(s) != scope || s.RetiredPackage != nil ||
+		!s.matchesLive(live) || s.Workspace != e.Workspace || scopeV2(s) != scope || s.RetiredPackage != nil ||
 		s.Transition != nil || s.Cleanup != nil || s.CommitCleanup {
 		return zero, ErrUnsafe
 	}
@@ -191,4 +196,92 @@ func observeRegistered(ctx context.Context, slots *Root, e registration, scope v
 		return zero, ErrUnsafe
 	}
 	return out, nil
+}
+
+func observeLocalRegistered(ctx context.Context, regPath, path string) (WorkspaceObservation, error) {
+	r, e := openLocalRepo(ctx, filepath.Dir(regPath), true)
+	if e != nil {
+		return WorkspaceObservation{}, e
+	}
+	defer r.Close()
+	w, e := r.locate(path, false)
+	if e != nil || w.Phase != "REGISTERED" {
+		return WorkspaceObservation{}, ErrUnsafe
+	}
+	live, e := openLocalRoot(path)
+	if e != nil {
+		return WorkspaceObservation{}, e
+	}
+	defer live.Close()
+	d, s, e := r.openRecord(w, live, false)
+	if e != nil {
+		return WorkspaceObservation{}, e
+	}
+	d.Close()
+	slots, e := openChild(r.dot, "workspaces")
+	if e != nil {
+		return WorkspaceObservation{}, e
+	}
+	defer slots.Close()
+	slot, e := openChild(slots, w.ID)
+	if e != nil {
+		return WorkspaceObservation{}, e
+	}
+	id := rootRecord(slot.id)
+	slot.Close()
+	return observeRegistered(ctx, slots, registration{Workspace: w.ID, RootPath: path, Root: s.Root, Slot: &id}, scopeV2(s))
+}
+
+type LocalOverviewMember struct {
+	Name        string                `json:"name"`
+	Strand      string                `json:"strand_id"`
+	Phase       string                `json:"state"`
+	Observation *WorkspaceObservation `json:"observation,omitempty"`
+}
+
+func LocalOverview(ctx context.Context, root string, visit func(LocalOverviewMember) error) error {
+	r, e := openLocalRepo(ctx, root, true)
+	if e != nil {
+		return e
+	}
+	defer r.Close()
+	rows, e := r.db.Workspaces(ctx)
+	if e != nil {
+		return e
+	}
+	names := map[string]bool{}
+	for _, w := range rows {
+		names[w.Name] = true
+		m := LocalOverviewMember{Name: w.Name, Strand: w.Strand, Phase: w.Phase}
+		if w.Phase == "REGISTERED" {
+			o, e := observeLocalRegistered(ctx, r.dot.path, filepath.Join(root, w.Name))
+			if e == nil {
+				m.Observation = &o
+				m.Phase = o.Phase
+			} else {
+				m.Phase = "BLOCKED"
+			}
+		}
+		if e = visit(m); e != nil {
+			return e
+		}
+	}
+	live, e := openLocalRoot(root)
+	if e != nil {
+		return e
+	}
+	defer live.Close()
+	live.child = true
+	children, e := live.listBounded(".", registrydb.MaxClaims+1, registrydb.MaxClaims+1)
+	if e != nil {
+		return e
+	}
+	for _, name := range children {
+		if name != ".dot" && !names[name] {
+			if e = visit(LocalOverviewMember{Name: name, Phase: "UNMANAGED"}); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
 }

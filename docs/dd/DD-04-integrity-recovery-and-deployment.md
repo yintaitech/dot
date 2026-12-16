@@ -1,5 +1,7 @@
 # DD-04 · Integrity, backup/recovery and Alibaba Cloud RDS deployment
 
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Authority restore proof extends to immutable positive and negative Add receipt/key/digest and valid Genesis exactly; rejected original keys cannot be recreated by late retry. Different-lineage unknown create/commit never replays. Per-Repo state/relative move, no copy reset; unchanged RDS and authority control. See [current candidate](Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
+
 Version: V0.2 — Frozen (2026-12-14)
 Review baseline: `aa028b97fef489cbeea7459cb1bc323f216bac2a` (V0.1); predecessor frozen design `e26debbe24f21da50d45fd21463e6c0072c03de3`.
 Owner direction: Alibaba Cloud RDS for PostgreSQL; trust provider-managed normal operation, allow explicitly approved disaster recovery with loss, simplify operational design. R01–R07 review response. Companion limited amendments to Definition/SRS/HLD/DD-01–03 in this PR and Business Joint Commit revision must pass review together; previous frozen baselines remain normative until approved. No implementation or paid resource authorization.
@@ -121,7 +123,7 @@ Owner confirmed joint re-review passed and authorized freezing Dot PR #9 reviewe
 
 ## Limited CLI naming alignment (2026-12-15)
 
-The former operator bootstrap `dot init --repository NAME --owner PRINCIPAL_ID` is now named `dot admin repository create --name NAME --owner PRINCIPAL_ID`. It remains strictly authority-host local operator-only using existing bootstrap role; never in restricted SSH runtime dispatch. Public `dot init` is local workspace registration against an existing current Genesis Strand with Repository Operator/Admin permission, no authority mutation or privilege escalation. Profile alias or exact user@host locator selects only one root-owned trusted profile; original binding, host key and authenticated principal unchanged. No deployment/RDS/Agent isolation changes authorized.
+The former operator bootstrap `dot init --repository NAME --owner PRINCIPAL_ID` is now named `dot admin repository create --name NAME --admin PRINCIPAL_ID`. It remains strictly authority-host local operator-only using existing bootstrap role; never in restricted SSH runtime dispatch. Public `dot init` is local workspace registration against an existing current Genesis Strand with Repository Operator/Admin permission, no authority mutation or privilege escalation. Profile alias or exact user@host locator selects only one root-owned trusted profile; original binding, host key and authenticated principal unchanged. No deployment/RDS/Agent isolation changes authorized.
 
 Local operator bootstrap implementation uses root-only `/etc/dot/bootstrap.json` (version string `1`, exact `database_url`, root ownership and mode at most 0600), existing TLS verify-full CA, dedicated dot_bootstrap role and no runtime credentials or remote dispatch. No automatic retry after incomplete SQL acknowledgement; operator inspects actual catalog. No secrets in argv/env/output. Provisioning remains operator-controlled.
 

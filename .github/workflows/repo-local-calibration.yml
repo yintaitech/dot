@@ -1,0 +1,24 @@
+name: Dot Repo-Local Calibration
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: dot-repo-local-calibration-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  calibration:
+    # Explicit maintainer trigger; never runs merely on push/PR open.
+    if: github.event.label.name == 'repo-local-calibration' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Provenance and isolated calibration (1k, 10k only)
+        shell: bash
+        run: bash tests/scale/run-repo-local-calibration.sh

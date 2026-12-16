@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/yintaitech/dot/internal/history"
 )
 
 // An observation remains present until exact sealed generation publication.
@@ -37,7 +39,7 @@ func ReadObservation(ctx context.Context, tx *sql.Tx, path string) (Observation,
 	return o, e
 }
 func VerifyObservation(ctx context.Context, tx *sql.Tx, o Observation) error {
-	if len(o.Attempt) != 16 || len(o.Digest) != 32 || !o.Count.Valid || o.Count.Int64 < 0 || o.Count.Int64 > 100000 {
+	if len(o.Attempt) != 16 || len(o.Digest) != 32 || !o.Count.Valid || o.Count.Int64 < 0 || o.Count.Int64 > MaxCatalogMembers {
 		return ErrUnsafe
 	}
 	existing, e := ReadObservation(ctx, tx, o.Path)
@@ -122,7 +124,7 @@ func StageMembers(ctx context.Context, tx *sql.Tx, generation []byte, members []
 	defer stmt.Close()
 	added := int64(0)
 	for _, m := range members {
-		if len(m.Strand) != 16 || len(m.Revision) != 16 || m.Sequence < 0 || m.Sequence > 100000 || len(m.Name) == 0 || len(m.Name) > 4096 {
+		if len(m.Strand) != 16 || len(m.Revision) != 16 || m.Sequence < 0 || m.Sequence > 100000 || !history.ValidCatalogLabel(m.Name) {
 			return ErrUnsafe
 		}
 		res, e := stmt.ExecContext(ctx, generation, m.Strand, m.Revision, m.Sequence, m.Name)

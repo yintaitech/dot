@@ -2,6 +2,7 @@
 # Planned activation/key rotation of one disposable, fully fenced intact
 # database. No RDS failover, restore, production activation, or loss claim.
 set -euo pipefail
+source /src/tests/ssh/repo_fixture_helpers.sh
 test "${DOT_E3_SSH_FIXTURE:-}" = 1
 test "$(id -u)" = 0
 authority=11111111-1111-4111-8111-111111111111
@@ -15,7 +16,7 @@ barrier=00000000-0000-4000-8000-0000000000ee
 absent=00000000-0000-4000-8000-0000000000f8
 old_hash=$(awk '{print $2}' /fixture/host.pub | base64 -d | sha256sum | cut -d' ' -f1)
 original="v1:$authority:$old_activation:$old_hash"
-root=/client-fs/work/agent-fixture
+root="/client-fs/work/agent-fixture/catalog child"
 editor() {
   (cd "$root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
 }
@@ -120,7 +121,7 @@ test "$rc" = 5
 grep -F '"reason":"AUTHORITY_UNVERIFIED"' /fixture/successor-unapproved.json
 # Previously registered collection must not accept an unapproved endpoint.
 rc=0
-runuser -u dotfixture -- /opt/dot/bin/dot update --workspace /client-fs/work/empty-collection --format json > /fixture/collection-unapproved-successor.json || rc=$?
+(cd /client-fs/work/empty-collection;fixture_run update equal-name --format json) > /fixture/collection-unapproved-successor.json || rc=$?
 test "$rc" != 0
 ! grep -F '"status":"OK"' /fixture/collection-unapproved-successor.json
 mv "$chain.disabled" "$chain"
@@ -163,19 +164,15 @@ editor log --limit 1 --format json > /fixture/successor-log.json
 grep -F '"sequence":"2"' /fixture/successor-log.json
 editor update --format json > /fixture/successor-update.json
 grep -F '"sequence":"2"' /fixture/successor-update.json
-# Actual approved successor can retain existing original-bound member
-# snapshots and register a new customer without rebinding collection lineage.
+# Approved successor preserves existing repository and member binding.
 collection_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='repository-collection-fixture'")
-runuser -u dotfixture -- /opt/dot/bin/dot --remote fixture strand create --repository "$collection_repo" --name succession-customer --format json > /fixture/collection-successor-created.json
-new_customer=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND name='succession-customer'")
-runuser -u dotfixture -- /opt/dot/bin/dot update --workspace /client-fs/work/empty-collection --format json > /fixture/collection-successor-update.json
-grep -F '"updated":1' /fixture/collection-successor-update.json
-grep -F '"skipped":3' /fixture/collection-successor-update.json
-grep -F '"local_state":"READY"' /fixture/collection-successor-update.json
-runuser -u dotfixture -- /opt/dot/bin/dot status --workspace "/client-fs/work/empty-collection/$new_customer" --format json > /fixture/collection-successor-member.json
+source_root=/client-fs/work/collection-source
+install -d -m 0700 -o "$(id -u dotfixture)" -g "$(id -g dotfixture)" "$source_root/succession-customer"
+(cd "$source_root";fixture_run add succession-customer --format json) > /fixture/collection-successor-created.json
+(cd /client-fs/work/empty-collection;fixture_run checkout succession-customer --format json) > /fixture/collection-successor-checkout.json
+(cd /client-fs/work/empty-collection;fixture_run status succession-customer --format json) > /fixture/collection-successor-member.json
 grep -F "\"authority_binding\":\"$original\"" /fixture/collection-successor-member.json
-echo 'REPOSITORY_COLLECTION_SUCCESSION complete'
-test -z "$(ls -A /client-fs/stage)"
+echo 'REPOSITORY_LOCAL_SUCCESSION complete'
 # End disposable successor operation without reopening predecessor.
 sed -i 's/"enabled":true/"enabled":false/' /etc/dot/authority.json
 kill "$pid"

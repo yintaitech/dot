@@ -44,7 +44,7 @@ func openCommitWorkspace(h CheckoutHost, q CheckoutSelection) (*Root, *RecordDir
 	}
 	s, err := loadSelectedState(d)
 	if err != nil || s.Repository != q.Repository || s.Strand != q.Strand ||
-		s.RootPath != q.Root || s.Root != rootRecord(id) {
+		!s.matchesLive(live) {
 		d.Close()
 		live.Close()
 		return nil, nil, zero, ErrUnsafe
@@ -257,9 +257,18 @@ func reconcileCommit(ctx context.Context, d *RecordDir, h CheckoutHost, p pendin
 			AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID,
 			RepositoryID: p.Record.Repository, StrandID: p.Record.Strand, RevisionID: *e.Revision,
 		}
+		s.checkedRequest(&req)
 		data, err := fetch(ctx, h.Profile, p.Record.Authority, req, h.StageDir)
 		if err != nil {
 			return result, err
+		}
+		if s.Version == 2 {
+			if err = s.acceptCheckedHead(data.Manifest); err != nil {
+				return result, err
+			}
+			if err = localWriteInitial(d, s); err != nil {
+				return result, err
+			}
 		}
 		snapshot = &data
 	}

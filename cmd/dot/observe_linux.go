@@ -47,7 +47,7 @@ func parseObserveArgs(args []string) (observeOptions, error) {
 			o.Path, o.Implicit = args[i], false
 		}
 	}
-	if o.Command == "" || o.Format != "human" && o.Format != "json" && o.Format != "jsonl" {
+	if o.Command == "" || o.Format != "human" && o.Format != "json" && o.Format != "jsonl" && !(o.Command == "status" && o.Format == "summary") {
 		return o, store.ErrInvalidInput
 	}
 	for _, part := range strings.Split(o.Path, "/") {
@@ -173,14 +173,56 @@ func runObserve(args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
 	if o.Command == "status" {
-		r, found, e := hostconfig.ObserveLocalCollection(ctx, o.Path)
-		if found {
-			return writeCollectionResult(os.Stdout, o.Command, o.Format, r, e)
-		}
-		if e != nil {
-			return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, e)
+		root, e := workspace.FindLocalRepo(o.Path)
+		if e == nil && root == o.Path {
+			cfg, x := workspace.InspectLocalRepository(ctx, root)
+			if x != nil {
+				return localFormat(os.Stdout, "status", o.Format, map[string]string{"instance_id": cfg.Instance, "local_state": "INIT_PUBLICATION_UNCERTAIN"}, x, false)
+			}
+			count := 0
+			members := []workspace.LocalOverviewMember{}
+			totalBytes := 0
+			enc := json.NewEncoder(os.Stdout)
+			e = workspace.LocalOverview(ctx, root, func(m workspace.LocalOverviewMember) error {
+				count++
+				if o.Format == "summary" {
+					return nil
+				}
+				if o.Format == "json" {
+					raw, e := json.Marshal(m)
+					if e != nil {
+						return e
+					}
+					totalBytes += len(raw) + 1
+					if totalBytes > maxLogJSON-512 {
+						return history.ErrLimit
+					}
+					members = append(members, m)
+					return nil
+				}
+				if o.Format == "human" {
+					_, e := fmt.Fprintf(os.Stdout, "%s %s\n", m.Name, m.Phase)
+					return e
+				}
+				return enc.Encode(map[string]any{"schema": "dot-cli/1", "type": "member", "data": m})
+			})
+			if e != nil {
+				return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, e)
+			}
+			if o.Format == "human" {
+				_, e = fmt.Fprintf(os.Stdout, "READY (%d local entries)\n", count)
+			} else if o.Format == "json" {
+				e = enc.Encode(map[string]any{"schema": "dot-cli/1", "command": "status", "status": "OK", "local_state": "READY", "member_count": count, "data": members})
+			} else {
+				e = enc.Encode(map[string]any{"schema": "dot-cli/1", "type": "complete", "status": "OK", "local_state": "READY", "member_count": count})
+			}
+			if e != nil {
+				return 7
+			}
+			return 0
 		}
 	}
+
 	data, err := hostconfig.ObserveLocalWorkspace(ctx, o.Path, o.Implicit)
 	return writeObservation(os.Stdout, o, data, err)
 }

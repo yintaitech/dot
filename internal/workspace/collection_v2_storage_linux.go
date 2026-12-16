@@ -10,6 +10,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/registrydb"
 	"github.com/yintaitech/dot/internal/wire"
@@ -267,6 +268,9 @@ func stageCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observat
 // both prior watermarks, then reserve every missing member and change
 // pointers/clear marker in ONE SQLite writer transaction.
 func publishCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observation, prior v2Collection, explicitRefresh bool, limit int) (v2Collection, error) {
+	defer e4metrics.Start("collection_publish_total").Done()
+	var hold e4metrics.Span
+	defer func() { hold.Done() }()
 	var out v2Collection
 	anchor, e := observationRetirementAnchor(v, o)
 	if e != nil {
@@ -275,6 +279,7 @@ func publishCollectionV2(ctx context.Context, v *registryV2, o registrydb.Observ
 	regressed := false
 	e = v.db.Write(ctx, func(tx *sql.Tx) error {
 		// The test-only observer sees the beginning of the acquired writer.
+		hold = e4metrics.Start("collection_publish_writer_hold_upper")
 		v.completedStep("catalog-publish-write-acquired")
 		c, e := collectionV2In(ctx, tx, o.Path)
 		if e != nil || c.Record.ID != prior.Record.ID || !bytes.Equal(c.Plan, prior.Plan) || !bytes.Equal(c.Observed, prior.Observed) {

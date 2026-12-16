@@ -236,6 +236,22 @@ func run(mode, principal string) error {
 	if waitErr != nil || terminal == nil {
 		return errors.New("real authority did not complete")
 	}
+	if mode == "lost-add-end" {
+		var add struct {
+			Query struct {
+				Operation string `json:"operation"`
+				Request   string `json:"request_id"`
+			} `json:"query"`
+			Outcome string `json:"outcome"`
+			Genesis string `json:"genesis_revision_id"`
+		}
+		if json.Unmarshal(terminal[5:], &add) != nil || add.Query.Operation != "strand_add_v1" || add.Query.Request == "" || add.Outcome != "CREATED" || add.Genesis == "" {
+			return errors.New("expected real CREATED Add receipt")
+		}
+		// Real server accepted the structural request, but the client
+		// sees no terminal bytes. Independent evidence stays outside it.
+		return evidence(mode, terminal[5:])
+	}
 	var end struct {
 		Operation string `json:"operation"`
 		Status    string `json:"status"`
@@ -283,7 +299,7 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read":
+	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end":
 	default:
 		os.Exit(2)
 	}

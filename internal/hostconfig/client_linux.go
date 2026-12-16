@@ -193,97 +193,6 @@ func checkPrivateClientPath(path string, uid uint32, directory bool) error {
 	return nil
 }
 
-// LoadCheckoutClient loads fixed root-owned configuration. CLI selects
-// only a profile alias and a direct child of the trusted work
-// parent; no option/environment can override protected state or key paths.
-// Agent mount isolation is not enabled in this trusted-editor adapter.
-func LoadCheckoutClient(alias, root string) (workspace.CheckoutHost, error) {
-	var zero workspace.CheckoutHost
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return zero, ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) {
-		return zero, ErrConfig
-	}
-	if alias == "" {
-		alias = c.DefaultProfile
-	}
-	alias, err = selectClientProfile(alias)
-	if err != nil || !clientPath(root) {
-		return zero, ErrConfig
-	}
-	for _, path := range []string{c.Registry, c.Stage, c.WorkspaceParent} {
-		if err := checkPrivateClientPath(path, c.UID, true); err != nil {
-			return zero, err
-		}
-	}
-	parentID, err := workspace.ObserveRoot(c.WorkspaceParent)
-	if err != nil || parentID.Device != c.RegistryID.Device || parentID.Mount != c.RegistryID.Mount {
-		return zero, ErrConfig
-	}
-	parentPath := c.WorkspaceParent
-	if filepath.Dir(root) != c.WorkspaceParent {
-		if filepath.Dir(filepath.Dir(root)) != c.WorkspaceParent {
-			return zero, ErrConfig
-		}
-		parentID, err = workspace.CollectionParent(c.Registry, c.RegistryID, root, alias)
-		if err != nil {
-			return zero, err
-		}
-		parentPath = filepath.Dir(root)
-	}
-	// Existing roots must be ordinary private directories; missing roots
-	// are created only by the durable registry reservation coordinator.
-	parent, err := unix.Open(parentPath, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return zero, ErrConfig
-	}
-	defer unix.Close(parent)
-	var st unix.Stat_t
-	if err := unix.Fstatat(parent, filepath.Base(root), &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
-		if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != c.UID || st.Mode&0777 != 0700 {
-			return zero, ErrConfig
-		}
-	} else if err != unix.ENOENT {
-		return zero, ErrConfig
-	}
-	id, err := workspace.ObserveRoot(c.Registry)
-	if err != nil || id != c.RegistryID {
-		return zero, ErrConfig
-	}
-	raw, err = readClientFile("/etc/dot/profiles", alias+".json")
-	if err != nil {
-		return zero, ErrConfig
-	}
-	p, err := parseClientProfile(raw)
-	if err != nil || checkPrivateClientPath(p.IdentityFile, c.UID, false) != nil ||
-		!separateClientPaths(p.IdentityFile, c.WorkspaceParent) {
-		return zero, ErrConfig
-	}
-	p, err = attachSuccession(p)
-	if err != nil {
-		return zero, err
-	}
-	return workspace.CheckoutHost{
-		RegistryPath: c.Registry, RegistryID: c.RegistryID, StageDir: c.Stage,
-		WorkspaceParent: parentPath, WorkspaceParentID: parentID, ProfileName: alias, Profile: p,
-	}, nil
-}
-
-func LocateRegisteredWorkspace(path string, implicit bool) (workspace.CheckoutSelection, string, bool, error) {
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return workspace.CheckoutSelection{}, "", false, ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
-		return workspace.CheckoutSelection{}, "", false, ErrConfig
-	}
-	return workspace.LocateRegisteredWorkspace(c.Registry, c.RegistryID, path, implicit)
-}
-
 // A user@host locator is a selector of one already trusted profile,
 // never an endpoint constructed from untrusted command-line text.
 func selectClientProfile(selector string) (string, error) {
@@ -337,141 +246,72 @@ func selectClientProfile(selector string) (string, error) {
 }
 
 func ObserveLocalWorkspace(ctx context.Context, path string, implicit bool) (workspace.WorkspaceObservation, error) {
-	var zero workspace.WorkspaceObservation
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return zero, ErrConfig
+	q, _, root, e := workspace.LocateLocalWorkspace(ctx, path, implicit)
+	if e != nil {
+		return workspace.WorkspaceObservation{}, e
 	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
-		return zero, ErrConfig
+	reg := filepath.Join(root, ".dot")
+	id, e := workspace.ObserveRoot(reg)
+	if e != nil {
+		return workspace.WorkspaceObservation{}, e
 	}
-	q, _, found, err := workspace.LocateRegisteredWorkspace(c.Registry, c.RegistryID, path, implicit)
-	if err != nil {
-		return zero, err
-	}
-	if !found {
-		return zero, workspace.ErrUnsafe
-	}
-	// No remote profile or key load: local reads are still available
-	// when the original authority is offline or revokes remote access.
-	return workspace.ObserveWorkspace(ctx, c.Registry, c.RegistryID, q.Root)
+	return workspace.ObserveWorkspace(ctx, reg, id, q.Root)
 }
-
 func FreezeLocalWorkspace(ctx context.Context, path string, implicit bool) (workspace.FreezeResult, error) {
-	var zero workspace.FreezeResult
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return zero, ErrConfig
+	q, _, root, e := workspace.LocateLocalWorkspace(ctx, path, implicit)
+	if e != nil {
+		return workspace.FreezeResult{}, e
 	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
-		return zero, ErrConfig
+	reg := filepath.Join(root, ".dot")
+	id, e := workspace.ObserveRoot(reg)
+	if e != nil {
+		return workspace.FreezeResult{}, e
 	}
-	q, _, found, err := workspace.LocateRegisteredWorkspace(c.Registry, c.RegistryID, path, implicit)
-	if err != nil {
-		return zero, err
-	}
-	if !found {
-		return zero, workspace.ErrUnsafe
-	}
-	return workspace.FreezeWorkspace(ctx, c.Registry, c.RegistryID, q.Root)
+	return workspace.FreezeWorkspace(ctx, reg, id, q.Root)
 }
 
 // LoadRecoveryClient needs no workspace or existing registry. Only a
 // trusted configured profile, private stage and credential are selected.
 func LoadRecoveryClient(alias string) (sshtransport.Profile, string, error) {
-	var zero sshtransport.Profile
-	if !profileName(alias) {
-		return zero, "", ErrConfig
-	}
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return zero, "", ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Stage, c.UID, true) != nil {
-		return zero, "", ErrConfig
-	}
-	raw, err = readClientFile("/etc/dot/profiles", alias+".json")
-	if err != nil {
-		return zero, "", ErrConfig
-	}
-	p, err := parseClientProfile(raw)
-	if err != nil || checkPrivateClientPath(p.IdentityFile, c.UID, false) != nil ||
-		!separateClientPaths(p.IdentityFile, c.WorkspaceParent) {
-		return zero, "", ErrConfig
-	}
-	p, err = attachSuccession(p)
-	if err != nil {
-		return zero, "", err
-	}
-	return p, c.Stage, nil
+	p, _, stage, e := LoadRepoProfile(alias)
+	return p, stage, e
 }
-
 func LoadRegisteredClient(path, remote string, implicit bool) (workspace.CheckoutHost, workspace.CheckoutSelection, error) {
-	q, profile, found, err := LocateRegisteredWorkspace(path, implicit)
-	if err != nil {
-		return workspace.CheckoutHost{}, q, err
+	q, c, root, e := workspace.LocateLocalWorkspace(context.Background(), path, implicit)
+	if e != nil {
+		return workspace.CheckoutHost{}, q, e
 	}
-	if !found {
-		return workspace.CheckoutHost{}, q, workspace.ErrUnsafe
+	if remote != "" && remote != c.Profile {
+		return workspace.CheckoutHost{}, q, ErrConfig
 	}
-	if remote != "" {
-		profile = remote
-	}
-	h, err := LoadCheckoutClient(profile, q.Root)
-	return h, q, err
+	h, e := RepoCheckoutHost(c, root)
+	return h, q, e
 }
-
-// LoadHistoryClient selects an explicit authorized scope or the original
-// registered scope, without scanning or changing the workspace.
 func LoadHistoryClient(path, remote string, implicit bool, repository, strand string) (sshtransport.Profile, string, string, string, string, error) {
-	var zero sshtransport.Profile
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return zero, "", "", "", "", ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) {
-		return zero, "", "", "", "", ErrConfig
-	}
+	var z sshtransport.Profile
 	original := ""
 	if repository == "" && strand == "" {
-		if checkPrivateClientPath(c.Registry, c.UID, true) != nil {
-			return zero, "", "", "", "", ErrConfig
+		q, c, _, e := workspace.LocateLocalWorkspace(context.Background(), path, implicit)
+		if e != nil {
+			return z, "", "", "", "", e
 		}
-		q, hint, binding, found, err := workspace.LocateReadScope(c.Registry, c.RegistryID, path, implicit)
-		if err != nil {
-			return zero, "", "", "", "", err
+		if remote != "" && remote != c.Profile {
+			return z, "", "", "", "", ErrConfig
 		}
-		if !found {
-			return zero, "", "", "", "", workspace.ErrUnsafe
-		}
-		repository, strand, original = q.Repository, q.Strand, binding
-		if remote == "" {
-			remote = hint
-		}
+		remote, original, repository, strand = c.Profile, c.Authority, q.Repository, q.Strand
 	} else if repository == "" || strand == "" {
-		return zero, "", "", "", "", ErrConfig
+		return z, "", "", "", "", ErrConfig
 	}
-	if remote == "" {
-		remote = c.DefaultProfile
+	p, _, stage, e := LoadRepoProfile(remote)
+	if e != nil {
+		return z, "", "", "", "", e
 	}
-	alias, err := selectClientProfile(remote)
-	if err != nil {
-		return zero, "", "", "", "", ErrConfig
-	}
-	p, stage, err := LoadRecoveryClient(alias)
-	if err != nil {
-		return zero, "", "", "", "", err
-	}
-	binding, err := p.Binding()
-	if err != nil || original != "" && !p.AllowsOriginal(original) {
-		return zero, "", "", "", "", sshtransport.ErrAuthority
+	b, e := p.Binding()
+	if e != nil || original != "" && !p.AllowsOriginal(original) {
+		return z, "", "", "", "", sshtransport.ErrAuthority
 	}
 	if original == "" {
-		original = binding
+		original = b
 	}
 	return p, stage, original, repository, strand, nil
 }
@@ -479,15 +319,15 @@ func LoadHistoryClient(path, remote string, implicit bool, repository, strand st
 // Export paths are explicit user output, never protected registry,
 // credentials, configuration or private transfer staging.
 func CheckExportPath(path, identity string) error {
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
+	if _, _, e := loadRepoTrust(); e != nil || !clientPath(path) {
 		return ErrConfig
 	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || !clientPath(path) {
-		return ErrConfig
+	for _, part := range strings.Split(path, "/") {
+		if part == ".dot" {
+			return ErrConfig
+		}
 	}
-	for _, protected := range []string{c.Registry, c.Stage, identity, "/etc/dot"} {
+	for _, protected := range []string{identity, "/etc/dot"} {
 		if !separateClientPaths(path, protected) {
 			return ErrConfig
 		}
@@ -530,87 +370,6 @@ func CheckExportPath(path, identity string) error {
 // Catalog selection is independent of any workspace. Only an installed
 // trusted profile can select the endpoint and principal.
 func LoadCatalogClient(remote string) (sshtransport.Profile, string, error) {
-	var zero sshtransport.Profile
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return zero, "", ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) {
-		return zero, "", ErrConfig
-	}
-	if remote == "" {
-		remote = c.DefaultProfile
-	}
-	alias, err := selectClientProfile(remote)
-	if err != nil {
-		return zero, "", err
-	}
-	return LoadRecoveryClient(alias)
-}
-
-func LocalCollectionProfile(path string) (string, bool, error) {
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return "", false, ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
-		return "", false, ErrConfig
-	}
-	return workspace.CollectionProfile(c.Registry, c.RegistryID, path)
-}
-func ObserveLocalCollection(ctx context.Context, path string) (workspace.CollectionResult, bool, error) {
-	raw, err := readClientFile("/etc/dot", "client.json")
-	if err != nil {
-		return workspace.CollectionResult{}, false, ErrConfig
-	}
-	c, err := parseClient(raw)
-	if err != nil || c.UID != uint32(os.Geteuid()) || checkPrivateClientPath(c.Registry, c.UID, true) != nil {
-		return workspace.CollectionResult{}, false, ErrConfig
-	}
-	return workspace.CollectionStatus(ctx, c.Registry, c.RegistryID, path)
-}
-
-// Registry setup is restricted to the configured trusted client UID. This
-// command has no argument that can override the protected directory.
-func ClientRegistry(ctx context.Context, initialize bool) error {
-	raw, e := readClientFile("/etc/dot", "client.json")
-	if e != nil {
-		return ErrConfig
-	}
-	c, e := parseClient(raw)
-	if e != nil || c.UID != uint32(os.Geteuid()) {
-		return ErrConfig
-	}
-	for _, p := range []string{c.Registry, c.Stage, c.WorkspaceParent} {
-		if checkPrivateClientPath(p, c.UID, true) != nil {
-			return ErrConfig
-		}
-	}
-	id, e := workspace.ObserveRoot(c.Registry)
-	if e != nil || id != c.RegistryID {
-		return ErrConfig
-	}
-	if !initialize {
-		return workspace.VerifyRegistryV2(ctx, c.Registry, id)
-	}
-	// No live old workspaces or unaccounted protected stage may be silently
-	// treated as a clean v2 deployment.
-	for _, p := range []string{c.WorkspaceParent, c.Stage} {
-		got, e := workspace.ObserveRoot(p)
-		if e != nil || got.Device != id.Device || got.Mount != id.Mount {
-			return ErrConfig
-		}
-		r, e := workspace.OpenRoot(p, got)
-		if e != nil {
-			return ErrConfig
-		}
-		_, e = r.List(".", 0)
-		r.Close()
-		if e != nil {
-			return ErrConfig
-		}
-	}
-	return workspace.InitializeRegistryV2(ctx, c.Registry, id)
+	p, _, stage, e := LoadRepoProfile(remote)
+	return p, stage, e
 }

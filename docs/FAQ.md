@@ -1,5 +1,7 @@
 # Dot · FAQ
 
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** V0.2: empty Repo Init/Clone, directory Add creates one Strand/Genesis but no business commit; same legal name unique and exactly directory. Checkout existing remote member by name (not implicit Add). dot update customer1 updates only that managed Strand; root no-target update/commit rejected. No durable all-member synchronization. See [current candidate](dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
+
 ## Is Dot a database?
 
 No. Dot aims to provide transactional version control for persistent state on top of a mature transactional storage engine. It is not a general-purpose database replacement.
@@ -34,7 +36,7 @@ Not yet. Dot is in design; there is no released implementation or verified produ
 
 ## How does the initial CLI recognize changes?
 
-The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible staging area, add/rm commands or selective commit. Optional .dotignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
+The approved V0.9 initial CLI scope uses a complete managed Strand workspace and automatically recognizes additions, modifications and deletions; commit includes all effective changes by default. No user-visible file staging area, file-level add/rm or selective commit. Candidate directory Add is a one-time Strand enrollment, not file selection. Optional .dotignore rules omit untracked files; versioning the root rule file and keeping previously tracked assets tracked are proposed details. Partial checkout, asset-level ACLs, application backend pagination and cross-request continuation are deferred. CLI fixed history reads and bounded authorization-checked streaming remain. Read includes current and historical contents, Write adds commit and own result/resolve, Admin adds in-scope management and other-principal result/resolve. A never-arrived request can be permanently barred via authorized resolve, using the full principal-bound key without fabricating a candidate binding. Ignore-rule changes that include previously ignored files are reported before submission. The owner approved the V0.9 scope on 2026-12-14; V0.7 remains historical.
 
 ## Does the `dot` command conflict with Graphviz?
 
@@ -42,7 +44,7 @@ Yes, Graphviz also provides an executable named `dot`. The intended product CLI 
 
 ## How do I import a Git working directory?
 
-Before `dot init`, review all Git exclusions, including nested `.gitignore` files and local excludes. Dot reads only the root `.dotignore`. Translate the patterns explicitly. For example, put these rules on separate lines in that file and adjust them for your project.
+Before enrolling a directory using candidate `dot add DIRECTORY`, review all Git exclusions, including nested `.gitignore` files and local excludes. Dot reads only the root `.dotignore`. Translate the patterns explicitly. For example, put these rules on separate lines in that file and adjust them for your project.
 
 ```text
 **/.git/
@@ -59,3 +61,7 @@ The first two rules cover Git metadata directories and worktree pointer files at
 ## What does commit submit after freeze?
 
 A plain `dot commit -m MESSAGE` scans the entire workspace again and submits all effective changes directly to the authority, including new files and deletions. There is no separate push. For a reviewed submission, use `dot freeze --format json`. The independent reviewer verifies the frozen assets and computes the full `input_digest` with the exact message and optional context as specified in [DD-02 §6](dd/DD-02-cli-and-ssh.md#6-frozen-input-binding-v2-independent-freeze). Retain the key, authority binding, base and approved digest. Pass that digest to `dot commit -m MESSAGE --expect INPUT_DIGEST`. Supplying the asset digest alone fails. Later edits stay local.
+
+## How do I obtain another customer's assets after initialization? (V0.2 candidate)
+
+Use dot strand list to discover the currently authorized remote members. Then dot checkout customer2 for the exact unique remote name, if not already enrolled and the target is absent or safely empty. dot update customer1 updates only an already managed directory. No command updates all customers or implicitly creates/attaches a new Strand. A definitive Add name conflict releases the original local intent only after verified permanent remote rejection; uncertain requests retain their recovery association.

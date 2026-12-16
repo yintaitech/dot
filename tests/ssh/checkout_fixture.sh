@@ -4,51 +4,62 @@ set -euo pipefail
 test "${DOT_E3_SSH_FIXTURE:-}" = 1
 test "$(id -u)" = 0
 test "$(findmnt -T /client-fs -no FSTYPE)" = ext4
-test -z "$(ls -A /client-fs)"
 uid=$(id -u dotfixture)
 gid=$(id -g dotfixture)
-chown root:root /client-fs
-chmod 0755 /client-fs
-install -d -m 0700 -o "$uid" -g "$gid" /client-fs/registry /client-fs/stage /client-fs/work
-install -m 0600 -o "$uid" -g "$gid" /fixture/client /client-fs/client
-install -d -m 0755 /etc/dot/profiles
-read -r dev ino < <(stat -c '%d %i' /client-fs/registry)
-exec {fd}</client-fs/registry
-mount=$(awk '/^mnt_id:/{print $2}' "/proc/$$/fdinfo/$fd")
-exec {fd}<&-
-test -n "$mount"
-printf '{"version":"1","mode":"trusted-editor","uid":"%s","registry":"/client-fs/registry","device":"%s","inode":"%s","mount":"%s","stage":"/client-fs/stage","workspace_parent":"/client-fs/work","default_profile":"fixture"}' "$uid" "$dev" "$ino" "$mount" > /etc/dot/client.json
-printf '{"host":"127.0.0.1","port":"2222","user":"dotfixture","identity_file":"/client-fs/client","host_key":"%s","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","principal_id":"00000000-0000-4000-8000-000000000003"}' "$(awk '{print $2}' /fixture/host.pub)" > /etc/dot/profiles/fixture.json
-chown root:"$gid" /etc/dot/client.json /etc/dot/profiles/fixture.json
-chmod 0640 /etc/dot/client.json /etc/dot/profiles/fixture.json
-runuser -u dotfixture -- /opt/dot/bin/dot admin registry init
-runuser -u dotfixture -- /opt/dot/bin/dot admin registry verify
+dot=/opt/dot/bin/dot
+run() { runuser -u dotfixture -- "$dot" "$@"; }
+select_profile() {
+  python3 - "$1" <<'PY2'
+import json,sys
+p='/etc/dot/client.json'
+with open(p) as f: c=json.load(f)
+c['default_profile']=sys.argv[1]
+with open(p,'w') as f: json.dump(c,f,separators=(',',':'))
+PY2
+}
+clone_named() {
+  local profile=$1 label=$2 target=$3 rc=0
+  select_profile "$profile"
+  run clone "dotfixture@127.0.0.1:fixture/$label.dot" "$target" --format json || rc=$?
+  select_profile fixture
+  return "$rc"
+}
+add_named() {
+  local instance=$1 member=$2
+  install -d -m 0700 -o "$uid" -g "$gid" "$instance/$member"
+  (cd "$instance"; run add "$member" --format json)
+}
 checkout() {
-  runuser -u dotfixture -- /opt/dot/bin/dot --format json checkout --remote fixture --repository 00000000-0000-4000-8000-000000000001 --strand 00000000-0000-4000-8000-000000000002 --revision "$1" --workspace "$2"
+  local revision=$1 instance=$2 rc=0
+  if ! test -d "$instance/.dot"; then
+    clone_named fixture synthetic "$instance" >/fixture/checkout-clone.json || rc=$?
+    if test "$rc" != 0;then cat /fixture/checkout-clone.json;return "$rc";fi
+  fi
+  (cd "$instance"; run checkout fixture --revision "$revision" --format json)
 }
 # Historical R6, not head R7. Independent exact bytes from Python fixture.
-checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/r6 > /fixture/checkout.json
+checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/r6-repo > /fixture/checkout.json
 grep -F '"schema":"dot-cli/1"' /fixture/checkout.json
 grep -F '"local_state":"READY"' /fixture/checkout.json
 grep -F '"sequence":"6"' /fixture/checkout.json
 grep -F '"count":"4"' /fixture/checkout.json
-printf 'hello\n' | cmp - /client-fs/work/r6/facts.md
-printf '\000\377\001' | cmp - /client-fs/work/r6/binary.dat
-printf '{"keep":true}\n' | cmp - /client-fs/work/r6/keep.json
-test -f /client-fs/work/r6/empty.md
-test ! -s /client-fs/work/r6/empty.md
-test "$(find /client-fs/work/r6 -type f | wc -l)" = 4
+printf 'hello\n' | cmp - /client-fs/work/r6-repo/fixture/facts.md
+printf '\000\377\001' | cmp - /client-fs/work/r6-repo/fixture/binary.dat
+printf '{"keep":true}\n' | cmp - /client-fs/work/r6-repo/fixture/keep.json
+test -f /client-fs/work/r6-repo/fixture/empty.md
+test ! -s /client-fs/work/r6-repo/fixture/empty.md
+test "$(find /client-fs/work/r6-repo/fixture -type f | wc -l)" = 4
 # Explicit empty genesis.
-checkout 00000000-0000-4000-8000-000000000005 /client-fs/work/genesis > /fixture/genesis.json
+checkout 00000000-0000-4000-8000-000000000005 /client-fs/work/genesis-repo > /fixture/genesis.json
 grep -F '"sequence":"0"' /fixture/genesis.json
-test -z "$(ls -A /client-fs/work/genesis)"
-runuser -u dotfixture -- /opt/dot/bin/dot admin registry verify
-echo 'REGISTRY_V2_VERIFY empty_and_registered complete'
+test -z "$(ls -A /client-fs/work/genesis-repo/fixture)"
+(cd /client-fs/work/r6-repo;run admin registry verify)
+echo 'REPOSITORY_LOCAL_VERIFY registered complete'
 # Nonempty unregistered root must be rejected, even if bytes match target.
 install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/occupied
 printf 'hello\n' > /client-fs/work/occupied/facts.md
 chown "$uid:$gid" /client-fs/work/occupied/facts.md
-if checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/occupied; then
+if clone_named fixture synthetic /client-fs/work/occupied; then
   echo 'nonempty root adopted' >&2
   exit 1
 fi
@@ -64,7 +75,7 @@ BEGIN;
 INSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a0','fresh-local',0),
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a1','ambiguous',0),
- ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a2','ambiguous',0),
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a2','different',0),
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-0000000000a3','commit-wire-fixture',0);
 INSERT INTO dot.revisions(repository_id,strand_id,seq,revision_id,change_count,change_digest)
 SELECT repository_id,strand_id,0,revision_id,0,
@@ -79,17 +90,24 @@ FROM (VALUES
 COMMIT;
 RESET ROLE;
 SQL
-# Checkout friendly alias, exact historical target, relative directory.
-(
-  cd /client-fs/work
-  runuser -u dotfixture -- /opt/dot/bin/dot --format json checkout fixture:synthetic/fixture named-r6 --revision 00000000-0000-4000-8000-00000000003c
-) > /fixture/named.json
+# Exact historical target through a separate repository instance.
+checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/named-r6 > /fixture/named.json
 grep -F '"sequence":"6"' /fixture/named.json
-cmp /client-fs/work/r6/binary.dat /client-fs/work/named-r6/binary.dat
+cmp /client-fs/work/r6-repo/fixture/binary.dat /client-fs/work/named-r6/fixture/binary.dat
+# Root-only bootstrap for the independent import and local transaction fixtures.
+printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
+chmod 0600 /etc/dot/bootstrap.json
+for label in txn-local-fixture import-fixture;do
+  "$dot" admin repository create --name "fixture/$label" --admin 00000000-0000-4000-8000-000000000003 --format json
+done
+rm /etc/dot/bootstrap.json
 # Require Git migration before registration, then exercise the same check
 # on fresh freeze and direct commit without altering the old reviewed package.
 (
-  root=/client-fs/work/import-git
+  import_repo=/client-fs/work/import-git
+  install -d -m 0700 -o "$uid" -g "$gid" "$import_repo"
+  (cd "$import_repo";run init dotfixture@127.0.0.1:fixture/import-fixture.dot)
+  root="$import_repo/customer"
   install -d -m 0700 -o "$uid" -g "$gid" "$root" "$root/.git"
   cd "$root"
   printf 'private' > .git/config
@@ -103,10 +121,10 @@ cmp /client-fs/work/r6/binary.dat /client-fs/work/named-r6/binary.dat
     test "$rc" = 2
     grep -F '"reason":"GIT_IMPORT_REVIEW_REQUIRED"' /fixture/import-blocked.json
   }
-  blocked init fixture:synthetic/fresh-local
+  (cd "$import_repo";blocked add customer)
   printf '**/.git/\n**/.git\n**/*.key\n' > .dotignore
   chown "$uid:$gid" .dotignore
-  cli init fixture:synthetic/fresh-local > /fixture/import.json
+  (cd "$import_repo";cli add customer) > /fixture/import.json
   grep -F '"warning":"GITIGNORE_NOT_APPLIED"' /fixture/import.json
   cli freeze > /fixture/import-freeze.json
   if grep -E 'private.key|.git/config' /fixture/import-freeze.json; then exit 1; fi
@@ -118,29 +136,32 @@ cmp /client-fs/work/r6/binary.dat /client-fs/work/named-r6/binary.dat
   echo 'GIT_IMPORT_REVIEW complete'
 )
 # Existing nonempty cwd: preserve bytes and mode, publish Genesis only.
-install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local
-printf '\000\377\001' > /client-fs/work/local/binary.dat
-printf 'cache/\n' > /client-fs/work/local/.dotignore
-install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local/cache
-printf 'ignored' > /client-fs/work/local/cache/keep
-chown -R "$uid:$gid" /client-fs/work/local
-chmod 0640 /client-fs/work/local/binary.dat
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/txn-local /client-fs/work/txn-local/local
+printf '\000\377\001' > /client-fs/work/txn-local/local/binary.dat
+printf 'cache/\n' > /client-fs/work/txn-local/local/.dotignore
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/txn-local/local/cache
+printf 'ignored' > /client-fs/work/txn-local/local/cache/keep
+chown -R "$uid:$gid" /client-fs/work/txn-local/local
+chmod 0640 /client-fs/work/txn-local/local/binary.dat
 (
-  cd /client-fs/work/local
-  runuser -u dotfixture -- /opt/dot/bin/dot --format json init dotfixture@127.0.0.1:synthetic/fresh-local
+  cd /client-fs/work/txn-local
+  run init dotfixture@127.0.0.1:fixture/txn-local-fixture.dot --format json
+  run add local --format json > /fixture/add-local.json
 ) > /fixture/init.json
 grep -F '"command":"init"' /fixture/init.json
-grep -F '"sequence":"0"' /fixture/init.json
+grep -F '"status":"OK"' /fixture/add-local.json
+local_strand=$(psql -X -U postgres -Atc "SELECT s.strand_id FROM dot.strands s JOIN dot.repositories r USING(repository_id) WHERE r.name='txn-local-fixture' AND s.name='local'")
+test -n "$local_strand"
 grep -F '"local_state":"READY"' /fixture/init.json
-printf '\000\377\001' | cmp - /client-fs/work/local/binary.dat
-test "$(stat -c %a /client-fs/work/local/binary.dat)" = 640
-printf 'ignored' | cmp - /client-fs/work/local/cache/keep
-test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 0
-if runuser -u dotfixture -- /opt/dot/bin/dot init fixture:synthetic/fixture /client-fs/work/occupied; then
+printf '\000\377\001' | cmp - /client-fs/work/txn-local/local/binary.dat
+test "$(stat -c %a /client-fs/work/txn-local/local/binary.dat)" = 640
+printf 'ignored' | cmp - /client-fs/work/txn-local/local/cache/keep
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='$local_strand'")" = 0
+if (cd /client-fs/work/occupied;run init dotfixture@127.0.0.1:fixture/synthetic.dot); then
   echo 'non-Genesis init accepted' >&2
   exit 1
 fi
-if runuser -u dotfixture -- /opt/dot/bin/dot checkout fixture:synthetic/ambiguous /client-fs/work/ambiguous; then
+if (cd /client-fs/work/r6-repo;run checkout missing-ambiguous); then
   echo 'ambiguous scope accepted' >&2
   exit 1
 fi
@@ -156,17 +177,15 @@ PGPASSWORD=disposable-bootstrap-only psql 'postgresql://dot_fixture_bootstrap@12
 printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
 chown root:root /etc/dot/bootstrap.json
 chmod 0600 /etc/dot/bootstrap.json
-if runuser -u dotfixture -- /opt/dot/bin/dot admin repository create --name forbidden-bootstrap --owner 00000000-0000-4000-8000-000000000003; then
+if runuser -u dotfixture -- /opt/dot/bin/dot admin repository create --name fixture/forbidden-bootstrap --admin 00000000-0000-4000-8000-000000000003; then
   echo 'runtime invoked local bootstrap' >&2
   exit 1
 fi
-/opt/dot/bin/dot admin repository create --name operator-bootstrap-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/bootstrap.json
-grep -F '"status":"OK"' /fixture/bootstrap.json
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories r JOIN dot.repository_grants a USING(repository_id) WHERE r.name='operator-bootstrap-fixture' AND a.principal_id='00000000-0000-4000-8000-000000000003'")" = 1
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.repositories WHERE name='forbidden-bootstrap'")" = 0
 # Provision second disposable Repo during the same authorized bootstrap
 # lifetime; later collection tests do not recreate operator credentials.
-/opt/dot/bin/dot admin repository create --name repository-collection-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/collection-create.json
+/opt/dot/bin/dot admin repository create --name fixture/repository-collection-fixture --admin 00000000-0000-4000-8000-000000000003 --format json > /fixture/collection-create.json
 grep -F '"status":"OK"' /fixture/collection-create.json
 rm /etc/dot/bootstrap.json
 echo 'BOOTSTRAP_CLI_FIXTURE complete'
@@ -174,39 +193,39 @@ echo 'BOOTSTRAP_CLI_FIXTURE complete'
 # Actual sequential Update and historical checkout against the existing
 # registered root. Independent expected bytes and unchanged inode checks.
 (
-  cd /client-fs/work/r6
+  cd /client-fs/work/r6-repo/fixture
   runuser -u dotfixture -- /opt/dot/bin/dot status --format json
 ) > /fixture/status.json
 grep -F '"dirty":false' /fixture/status.json
-same_inode=$(stat -c '%d:%i' /client-fs/work/r6/binary.dat)
+same_inode=$(stat -c '%d:%i' /client-fs/work/r6-repo/fixture/binary.dat)
 (
-  cd /client-fs/work/r6
+  cd /client-fs/work/r6-repo/fixture
   runuser -u dotfixture -- /opt/dot/bin/dot update --format json
 ) > /fixture/update.json
 grep -F '"sequence":"7"' /fixture/update.json
-printf 'updated\n' | cmp - /client-fs/work/r6/facts.md
-printf 'hello\n' | cmp - /client-fs/work/r6/new.md
-test ! -e /client-fs/work/r6/empty.md
-test "$(stat -c '%d:%i' /client-fs/work/r6/binary.dat)" = "$same_inode"
-printf 'dirty\n' > /client-fs/work/r6/facts.md
-if (cd /client-fs/work/r6; runuser -u dotfixture -- /opt/dot/bin/dot update); then
+printf 'updated\n' | cmp - /client-fs/work/r6-repo/fixture/facts.md
+printf 'hello\n' | cmp - /client-fs/work/r6-repo/fixture/new.md
+test ! -e /client-fs/work/r6-repo/fixture/empty.md
+test "$(stat -c '%d:%i' /client-fs/work/r6-repo/fixture/binary.dat)" = "$same_inode"
+printf 'dirty\n' > /client-fs/work/r6-repo/fixture/facts.md
+if (cd /client-fs/work/r6-repo/fixture; runuser -u dotfixture -- /opt/dot/bin/dot update); then
   echo 'dirty update accepted' >&2
   exit 1
 fi
-printf 'dirty\n' | cmp - /client-fs/work/r6/facts.md
-printf 'updated\n' > /client-fs/work/r6/facts.md
+printf 'dirty\n' | cmp - /client-fs/work/r6-repo/fixture/facts.md
+printf 'updated\n' > /client-fs/work/r6-repo/fixture/facts.md
 (
-  cd /client-fs/work/r6
+  cd /client-fs/work/r6-repo/fixture
   runuser -u dotfixture -- /opt/dot/bin/dot checkout --revision 00000000-0000-4000-8000-00000000003c --format json
 ) > /fixture/historical.json
 grep -F '"sequence":"6"' /fixture/historical.json
-printf 'hello\n' | cmp - /client-fs/work/r6/facts.md
-test -f /client-fs/work/r6/empty.md
-test ! -s /client-fs/work/r6/empty.md
-test ! -e /client-fs/work/r6/new.md
-test "$(stat -c '%d:%i' /client-fs/work/r6/binary.dat)" = "$same_inode"
+printf 'hello\n' | cmp - /client-fs/work/r6-repo/fixture/facts.md
+test -f /client-fs/work/r6-repo/fixture/empty.md
+test ! -s /client-fs/work/r6-repo/fixture/empty.md
+test ! -e /client-fs/work/r6-repo/fixture/new.md
+test "$(stat -c '%d:%i' /client-fs/work/r6-repo/fixture/binary.dat)" = "$same_inode"
 (
-  cd /client-fs/work/local
+  cd /client-fs/work/txn-local/local
   runuser -u dotfixture -- /opt/dot/bin/dot diff --format json
 ) > /fixture/diff.json
 grep -F '"dirty":true' /fixture/diff.json
@@ -220,7 +239,7 @@ echo 'UPDATE_STATUS_DIFF_CLI_FIXTURE complete'
 
 # Freeze is offline local publication, never an accepting authority send.
 (
-  cd /client-fs/work/local
+  cd /client-fs/work/txn-local/local
   runuser -u dotfixture -- /opt/dot/bin/dot freeze --format json
 ) > /fixture/freeze.json
 grep -F '"binding_version":2' /fixture/freeze.json
@@ -232,22 +251,22 @@ first_key=$(sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p' /fixture/freeze.json)
 test -n "$first_view"
 test -n "$first_key"
 printf '\000\377\001' | cmp - "$first_view/binary.dat"
-printf 'later local edit' > /client-fs/work/local/binary.dat
+printf 'later local edit' > /client-fs/work/txn-local/local/binary.dat
 printf '\000\377\001' | cmp - "$first_view/binary.dat"
 (
-  cd /client-fs/work/local
+  cd /client-fs/work/txn-local/local
   runuser -u dotfixture -- /opt/dot/bin/dot diff --format json
   runuser -u dotfixture -- /opt/dot/bin/dot status --format json
 ) > /fixture/frozen-observe.jsonl
 test -f "$first_view/binary.dat"
 (
-  cd /client-fs/work/local
+  cd /client-fs/work/txn-local/local
   runuser -u dotfixture -- /opt/dot/bin/dot freeze --format jsonl
 ) > /fixture/refreeze.jsonl
 grep -F '"type":"complete"' /fixture/refreeze.jsonl
 test ! -e "$first_view"
 if grep -F "$first_key" /fixture/refreeze.jsonl; then exit 1; fi
-test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 0
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='$local_strand'")" = 0
 echo 'FREEZE_CLI_FIXTURE complete'
 
 # Detached original-key recovery. Synthetic R6 remains accepted after R7.
@@ -284,7 +303,7 @@ grep -F "\"input_digest\":\"$expected\"" /fixture/result.json
   checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/broken-pin > /fixture/broken-pin.json || rc=$?
   test "$rc" = 6
   grep -F '"status":"INTEGRITY_ERROR"' /fixture/broken-pin.json
-  test -z "$(ls -A /client-fs/work/broken-pin)"
+  test ! -e /client-fs/work/broken-pin
   rc=0
   recover result "$request_id" > /fixture/broken-result.json || rc=$?
   test "$rc" = 6
@@ -292,7 +311,7 @@ grep -F "\"input_digest\":\"$expected\"" /fixture/result.json
   if grep -F '"accepted":' /fixture/broken-result.json; then exit 1; fi
 )
 checkout 00000000-0000-4000-8000-00000000003c /client-fs/work/broken-pin > /fixture/repaired-pin.json
-printf 'hello\n' | cmp - /client-fs/work/broken-pin/facts.md
+printf 'hello\n' | cmp - /client-fs/work/broken-pin/fixture/facts.md
 echo 'REMOTE_DIAGNOSTICS complete'
 absent=00000000-0000-4000-8000-0000000000ee
 rc=0
@@ -331,7 +350,7 @@ hex_bytes() {
   printf '%b' "$(printf '%s' "$1" | sed 's/../\\x&/g')"
 }
 local_dot() {
-  (cd /client-fs/work/local; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
+  (cd /client-fs/work/txn-local/local; runuser -u dotfixture -- /opt/dot/bin/dot "$@")
 }
 local_dot freeze --format json > /fixture/approved-freeze.json
 asset=$(sed -n 's/.*"asset_digest":"\([^"]*\)".*/\1/p' /fixture/approved-freeze.json)
@@ -359,14 +378,14 @@ local_dot commit -m 'changed approval' --expect "$full" --format json > /fixture
 test "$rc" = 2
 grep -F '"status":"REVIEW_MISMATCH"' /fixture/review-mismatch.json
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE request_id='$approved_key'")" = 0
-printf 'after approval' > /client-fs/work/local/binary.dat
+printf 'after approval' > /client-fs/work/txn-local/local/binary.dat
 local_dot commit -m "$message" --expect "$full" --format json > /fixture/guarded-commit.json
 grep -F '"authority_outcome":"ACCEPTED"' /fixture/guarded-commit.json
 grep -F '"local_state":"READY"' /fixture/guarded-commit.json
 grep -F "\"request_id\":\"$approved_key\"" /fixture/guarded-commit.json
 grep -F "\"input_digest\":\"$full\"" /fixture/guarded-commit.json
-printf 'after approval' | cmp - /client-fs/work/local/binary.dat
-printf 'ignored' | cmp - /client-fs/work/local/cache/keep
+printf 'after approval' | cmp - /client-fs/work/txn-local/local/binary.dat
+printf 'ignored' | cmp - /client-fs/work/txn-local/local/cache/keep
 local_dot status --format json > /fixture/after-guarded.json
 grep -F '"dirty":true' /fixture/after-guarded.json
 grep -F '"base_sequence":"1"' /fixture/after-guarded.json
@@ -381,7 +400,7 @@ rc=0
 local_dot commit -m 'metadata only' --format json > /fixture/metadata-only.json || rc=$?
 test "$rc" = 4
 grep -F '"reason":"METADATA_ONLY"' /fixture/metadata-only.json
-printf 'third accepted' > /client-fs/work/local/binary.dat
+printf 'third accepted' > /client-fs/work/txn-local/local/binary.dat
 local_dot commit -m 'after rejection' --format json > /fixture/third-commit.json
 grep -F '"sequence":"3"' /fixture/third-commit.json
 rc=0
@@ -389,9 +408,9 @@ local_dot result --pending --format json > /fixture/no-pending.json || rc=$?
 test "$rc" = 7
 grep -F '"status":"NO_PENDING"' /fixture/no-pending.json
 grep -F '"latest_disposition":' /fixture/no-pending.json
-test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a0'")" = 3
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a0' AND outcome=1")" = 3
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a0' AND outcome=2")" = 2
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='$local_strand'")" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='$local_strand' AND outcome=1")" = 3
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='$local_strand' AND outcome=2")" = 2
 test -z "$(ls -A /client-fs/stage)"
 echo 'COMMIT_CLI_FIXTURE complete'
 
@@ -402,12 +421,12 @@ local_dot freeze --format json > /fixture/preupdate-freeze.json
 prior_view=$(sed -n 's/.*"candidate_path":"\([^"]*\)".*/\1/p' /fixture/preupdate-freeze.json)
 prior_asset=$(sed -n 's/.*"asset_digest":"\([^"]*\)".*/\1/p' /fixture/preupdate-freeze.json)
 test -d "$prior_view"
-printf 'dirty before update' > /client-fs/work/local/binary.dat
+printf 'dirty before update' > /client-fs/work/txn-local/local/binary.dat
 rc=0
 local_dot update --format json > /fixture/frozen-dirty-update.json || rc=$?
 test "$rc" = 7
 test -d "$prior_view"
-printf 'third accepted' > /client-fs/work/local/binary.dat
+printf 'third accepted' > /client-fs/work/txn-local/local/binary.dat
 local_dot update --format json > /fixture/frozen-clean-update.json
 grep -F '"sequence":"3"' /fixture/frozen-clean-update.json
 test ! -e "$prior_view"
@@ -422,10 +441,10 @@ grep -F '"sequence":"3"' /fixture/rejected-clean-update.json
 
 # Change the rule, but create the newly exposed file AFTER freeze.
 # Guarded acceptance must not scan/accept it; Q warns about it afterwards.
-printf 'cache/\nold/\n' > /client-fs/work/local/.dotignore
+printf 'cache/\nold/\n' > /client-fs/work/txn-local/local/.dotignore
 local_dot commit -m 'old ignore rule' --format json > /fixture/rule-4.json
 grep -F '"sequence":"4"' /fixture/rule-4.json
-printf 'cache/\n' > /client-fs/work/local/.dotignore
+printf 'cache/\n' > /client-fs/work/txn-local/local/.dotignore
 local_dot freeze --format json > /fixture/rule-freeze.json
 asset=$(sed -n 's/.*"asset_digest":"\([^"]*\)".*/\1/p' /fixture/rule-freeze.json)
 message='rule change'
@@ -444,8 +463,8 @@ full=$({
   hex_bytes "$asset"
   openssl dgst -sha256 -binary /fixture/approved-metadata-binding
 } | sha256sum | cut -d' ' -f1)
-install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/local/old
-runuser -u dotfixture -- sh -c "printf 'late ignored origin' > /client-fs/work/local/old/late"
+install -d -m 0700 -o "$uid" -g "$gid" /client-fs/work/txn-local/local/old
+runuser -u dotfixture -- sh -c "printf 'late ignored origin' > /client-fs/work/txn-local/local/old/late"
 local_dot commit -m "$message" --expect "$full" --format json > /fixture/rule-5.json
 grep -F '"sequence":"5"' /fixture/rule-5.json
 local_dot status --format json > /fixture/q-warning.json
@@ -455,22 +474,22 @@ local_dot update --format json > /fixture/q-dirty-update.json || rc=$?
 test "$rc" = 7
 local_dot status --format json > /fixture/q-retained.json
 grep -F '"ignore_expansion":["old/late"]' /fixture/q-retained.json
-printf 'late ignored origin' | cmp - /client-fs/work/local/old/late
+printf 'late ignored origin' | cmp - /client-fs/work/txn-local/local/old/late
 # Re-ignore at the verified historical base, then update to the newer
 # rule: the untracked ignored file must survive and become carried E.
-runuser -u dotfixture -- rm /client-fs/work/local/old/late
+runuser -u dotfixture -- rm /client-fs/work/txn-local/local/old/late
 local_dot update --format json > /fixture/q-clean-update.json
 grep -F '"sequence":"5"' /fixture/q-clean-update.json
 rev4=$(sed -n 's/.*"revision_id":"\([^"]*\)".*/\1/p' /fixture/rule-4.json)
 test -n "$rev4"
 local_dot checkout --revision "$rev4" --format json > /fixture/rule-back.json
 grep -F '"sequence":"4"' /fixture/rule-back.json
-runuser -u dotfixture -- sh -c "printf 'preserved ignored' > /client-fs/work/local/old/late"
+runuser -u dotfixture -- sh -c "printf 'preserved ignored' > /client-fs/work/txn-local/local/old/late"
 local_dot update --format json > /fixture/rule-forward.json
 grep -F '"sequence":"5"' /fixture/rule-forward.json
 grep -F '"dirty":true' /fixture/rule-forward.json
 grep -F '"ignore_expansion":["old/late"]' /fixture/rule-forward.json
-printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
+printf 'preserved ignored' | cmp - /client-fs/work/txn-local/local/old/late
 local_dot status --format json > /fixture/e-warning.json
 grep -F '"ignore_expansion":["old/late"]' /fixture/e-warning.json
 echo 'UPDATE_REVIEW_RULE_FIXTURE complete'
@@ -501,7 +520,7 @@ rc=0
 local_dot log --format json --limit 18446744073709551616 > /fixture/log-limit.json || rc=$?
 test "$rc" = 8
 grep -F '"status":"LIMIT_EXCEEDED"' /fixture/log-limit.json
-printf 'preserved ignored' | cmp - /client-fs/work/local/old/late
+printf 'preserved ignored' | cmp - /client-fs/work/txn-local/local/old/late
 test -z "$(ls -A /client-fs/stage)"
 echo 'LOG_CLI_FIXTURE complete'
 
@@ -537,15 +556,15 @@ printf 'updated\n' | cmp - /client-fs/exports/file
 # Protect credentials and registry even when their common parent also
 # contains a valid ordinary export directory.
 key_before=$(sha256sum /client-fs/client)
-registry_before=$(sha256sum /client-fs/registry/registry.sqlite)
-for protected in /client-fs/client /client-fs/registry/registry.sqlite /client-fs/stage/forbidden; do
+registry_before=$(sha256sum /client-fs/work/txn-local/.dot/registry.sqlite)
+for protected in /client-fs/client /client-fs/work/txn-local/.dot/registry.sqlite /client-fs/work/txn-local/.dot/forbidden; do
   rc=0
   detail_dot show --revision "$r7" --path facts.md --output "$protected" || rc=$?
   test "$rc" = 3
 done
 test "$(sha256sum /client-fs/client)" = "$key_before"
-test "$(sha256sum /client-fs/registry/registry.sqlite)" = "$registry_before"
-test ! -e /client-fs/stage/forbidden
+test "$(sha256sum /client-fs/work/txn-local/.dot/registry.sqlite)" = "$registry_before"
+test ! -e /client-fs/work/txn-local/.dot/forbidden
 rc=0
 detail_dot show --revision "$r7" --path empty.md --output /client-fs/exports/file > /fixture/show-missing || rc=$?
 test "$rc" = 3
@@ -586,12 +605,13 @@ reader_dot() {
 }
 catalog_dot strand list --repository "$catalog_repo" --format json > /fixture/empty-catalog.json
 grep -F '"item_count":"0"' /fixture/empty-catalog.json
-catalog_dot strand create --repository "$catalog_repo" --name 'catalog child' --format json > /fixture/new-strand.json
-grep -F '"sequence":"0"' /fixture/new-strand.json
+clone_named fixture operator-bootstrap-fixture /client-fs/work/catalog-owner > /fixture/catalog-owner.json
+add_named /client-fs/work/catalog-owner 'catalog child' > /fixture/new-strand.json
+grep -F '"status":"OK"' /fixture/new-strand.json
 child=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$catalog_repo' AND name='catalog child'")
 test -n "$child"
 grep -F "$child" /fixture/new-strand.json
-catalog_dot strand create --repository "$catalog_repo" --name 'sibling' --format json > /fixture/new-sibling.json
+add_named /client-fs/work/catalog-owner sibling > /fixture/new-sibling.json
 catalog_dot strand list --repository "$catalog_repo" --format jsonl > /fixture/catalog-list.jsonl
 test "$(grep -c '"type":"item"' /fixture/catalog-list.jsonl)" = 2
 grep -F '"type":"complete"' /fixture/catalog-list.jsonl
@@ -619,8 +639,9 @@ test "$rc" = 3
 rc=0
 reader_dot admin revoke --repository "$catalog_repo" --principal "$catalog_user" --format json || rc=$?
 test "$rc" = 3
-reader_dot strand create --repository "$catalog_repo" --name 'operator-created' --format json > /fixture/operator-created.json
-grep -F '"effective_role":"operator"' /fixture/operator-created.json
+clone_named catalog-reader operator-bootstrap-fixture /client-fs/work/catalog-operator > /fixture/catalog-operator.json
+add_named /client-fs/work/catalog-operator operator-created > /fixture/operator-created.json
+grep -F '"status":"OK"' /fixture/operator-created.json
 reader_dot strand list --repository "$catalog_repo" --format json > /fixture/operator-all.json
 grep -F '"item_count":"3"' /fixture/operator-all.json
 # No Strand-level administration, even for the Repository Admin.
@@ -628,7 +649,7 @@ rc=0
 catalog_dot admin grant --repository "$catalog_repo" --strand "$child" --principal "$catalog_user" --role admin --format json || rc=$?
 test "$rc" = 2
 rc=0
-reader_dot strand create --repository "$repo_id" --name 'forbidden' --format json || rc=$?
+clone_named catalog-reader synthetic /client-fs/work/forbidden-catalog || rc=$?
 test "$rc" = 3
 # Sole Admin self downgrade/revoke must produce a definitive denial, not
 # INCOMPLETE after a committed mutation. Test again after delegation.
@@ -683,95 +704,35 @@ grep -F '"sequence":"7"' /fixture/verify-history.json
 test -z "$(ls -A /client-fs/stage)"
 echo 'CATALOG_CLI_FIXTURE complete'
 
-# Whole-repository read/checkout/update through real SSH and PostgreSQL.
-# Separate Repo with 2 identically named Strands and independently edited data.
-collection_name=repository-collection-fixture
-collection_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='$collection_name'")
-test -n "$collection_repo"
-collection_root=/client-fs/work/collection
-empty_root=/client-fs/work/empty-collection
-runuser -u dotfixture -- /opt/dot/bin/dot clone "fixture:$collection_name" "$empty_root" --format json | tee /fixture/collection-empty.json
-grep -F '"local_state":"READY"' /fixture/collection-empty.json
-test -z "$(ls -A "$empty_root")"
-catalog_dot strand create --repository "$collection_repo" --name 'equal-name' --format json > /fixture/collection-a.json
-a=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo'")
-catalog_dot strand create --repository "$collection_repo" --name 'equal-name' --format json > /fixture/collection-b.json
-b=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND strand_id<>'$a'")
-test -n "$a";test -n "$b";test "$a" != "$b"
-# Write accepted data before clone from independent Strand workspaces.
-catalog_dot checkout --repository "$collection_repo" --strand "$a" --workspace /client-fs/work/collection-source-a --format json
-catalog_dot checkout --repository "$collection_repo" --strand "$b" --workspace /client-fs/work/collection-source-b --format json
-printf 'Customer A original\n' > /client-fs/work/collection-source-a/customer.txt
-printf 'Customer B original\n' > /client-fs/work/collection-source-b/customer.txt
-chown "$uid:$gid" /client-fs/work/collection-source-{a,b}/customer.txt
-runuser -u dotfixture -- /opt/dot/bin/dot commit --workspace /client-fs/work/collection-source-a -m 'initial A' --format json
-runuser -u dotfixture -- /opt/dot/bin/dot commit --workspace /client-fs/work/collection-source-b -m 'initial B' --format json
-rc=0
-runuser -u dotfixture -- /opt/dot/bin/dot clone "catalog-reader:$collection_name" "$collection_root" --format json > /fixture/collection-denied.json || rc=$?
-cat /fixture/collection-denied.json
-test "$rc" = 3;test ! -e "$collection_root"
-catalog_dot admin grant --repository "$collection_repo" --principal "$catalog_user" --role operator --format json
-runuser -u dotfixture -- /opt/dot/bin/dot clone "catalog-reader:$collection_name" "$collection_root" --format json | tee /fixture/collection-clone.json
-grep -F '"local_state":"READY"' /fixture/collection-clone.json
-grep -F '"updated":2' /fixture/collection-clone.json
-cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt
-cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/customer.txt
-collection_dot() { (cd "$collection_root"; runuser -u dotfixture -- /opt/dot/bin/dot "$@"); }
-collection_dot status --format json > /fixture/collection-status.json
-grep -F '"local_state":"READY"' /fixture/collection-status.json
-collection_dot update --format json | tee /fixture/collection-unchanged.json
-grep -F '"updated":0' /fixture/collection-unchanged.json
-grep -F '"skipped":2' /fixture/collection-unchanged.json
-# Remote changes one Strand and adds another: untouched B should be skipped.
-printf 'Customer A revised\n' > /client-fs/work/collection-source-a/customer.txt
-runuser -u dotfixture -- /opt/dot/bin/dot commit --workspace /client-fs/work/collection-source-a -m 'update A' --format json
-catalog_dot strand create --repository "$collection_repo" --name 'new-customer' --format json
-c=$(psql -X -U postgres -Atc "SELECT strand_id FROM dot.strands WHERE repository_id='$collection_repo' AND name='new-customer'")
-collection_dot update --format json | tee /fixture/collection-updated.json
-grep -F '"updated":2' /fixture/collection-updated.json
-grep -F '"skipped":1' /fixture/collection-updated.json
-test -d "$collection_root/$c"
-cmp "$collection_root/$a/customer.txt" /client-fs/work/collection-source-a/customer.txt
-cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/customer.txt
-# Dirty live child cannot be silently overwritten, even unchanged remotely.
-printf 'local draft\n' > "$collection_root/$b/customer.txt"
-rc=0
-collection_dot update --format json > /fixture/collection-blocked.json || rc=$?
-test "$rc" = 7
-grep -F '"local_state":"INCOMPLETE"' /fixture/collection-blocked.json
-printf 'local draft\n' | cmp - "$collection_root/$b/customer.txt"
-rc=0
-collection_dot status --format json > /fixture/collection-partial.json || rc=$?
-test "$rc" = 7
-printf 'Customer B original\n' > "$collection_root/$b/customer.txt"
-collection_dot update --format json | tee /fixture/collection-resume.json
-grep -F '"local_state":"READY"' /fixture/collection-resume.json
-grep -F '"skipped":3' /fixture/collection-resume.json
-# Single selected customer CLI works from its nested workspace; collection
-# root cannot be registered or committed as a Strand.
-(cd "$collection_root/$a"; runuser -u dotfixture -- /opt/dot/bin/dot status --format json) > /fixture/collection-child-status.json
-grep -F '"dirty":false' /fixture/collection-child-status.json
-rc=0
-collection_dot commit -m 'invalid cross-customer transaction' --format json > /fixture/collection-root-commit.json || rc=$?
-test "$rc" != 0
-rc=0
-reader_dot checkout --repository "$collection_repo" --strand "$a" --workspace "$collection_root" --format json || rc=$?
-test "$rc" != 0
-printf 'Customer A agent update\n' > "$collection_root/$a/customer.txt"
-(cd "$collection_root/$a"; runuser -u dotfixture -- /opt/dot/bin/dot commit -m 'selected customer change' --format json) > /fixture/collection-child-commit.json
-grep -F '"authority_outcome":"ACCEPTED"' /fixture/collection-child-commit.json
-collection_dot update --format json | tee /fixture/collection-own-commit.json
-grep -F '"skipped":3' /fixture/collection-own-commit.json
-grep -F '"updated":0' /fixture/collection-own-commit.json
-catalog_dot admin revoke --repository "$collection_repo" --principal "$catalog_user" --format json
-rc=0
-collection_dot update --format json > /fixture/collection-revoked.json || rc=$?
+
+# Whole-repository one-time clone, then individual Update and Checkout.
+# Old collection generation/whole-Update assertions are retired by V0.3.
+clone_named fixture repository-collection-fixture /client-fs/work/empty-collection
+clone_named fixture repository-collection-fixture /client-fs/work/collection-source
+add_named /client-fs/work/collection-source equal-name
+add_named /client-fs/work/collection-source second-name
+for name in equal-name second-name;do
+  printf '%s\n' "$name" > "/client-fs/work/collection-source/$name/facts.md"
+  chown "$uid:$gid" "/client-fs/work/collection-source/$name/facts.md"
+  (cd /client-fs/work/collection-source;run commit "$name" -m initial --format json)
+done
+rc=0;clone_named catalog-reader repository-collection-fixture /client-fs/work/collection-denied || rc=$?
 test "$rc" = 3
-printf 'Customer A agent update\n' | cmp - "$collection_root/$a/customer.txt"
-cmp "$collection_root/$b/customer.txt" /client-fs/work/collection-source-b/customer.txt
-test -z "$(ls -A /client-fs/stage)"
-# Keep a second owner-bound collection populated for the real fenced
-# successor fixture: its original binding must remain unchanged.
-runuser -u dotfixture -- /opt/dot/bin/dot update --workspace "$empty_root" --format json > /fixture/collection-owner-ready.json
-grep -F '"updated":3' /fixture/collection-owner-ready.json
-echo 'REPOSITORY_COLLECTION_CLI_FIXTURE complete'
+test ! -e /client-fs/work/collection-denied
+collection_repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='repository-collection-fixture'")
+catalog_dot admin grant --repository "$collection_repo" --principal "$catalog_user" --role operator --format json
+clone_named catalog-reader repository-collection-fixture /client-fs/work/collection-clone
+cmp /client-fs/work/collection-source/equal-name/facts.md /client-fs/work/collection-clone/equal-name/facts.md
+cmp /client-fs/work/collection-source/second-name/facts.md /client-fs/work/collection-clone/second-name/facts.md
+printf 'changed A\n' > /client-fs/work/collection-source/equal-name/facts.md
+(cd /client-fs/work/collection-source;run commit equal-name -m changed --format json)
+add_named /client-fs/work/collection-source new-customer
+(cd /client-fs/work/collection-clone;rc=0;run update || rc=$?;test "$rc" = 2;run update equal-name;run checkout new-customer)
+cmp /client-fs/work/collection-source/equal-name/facts.md /client-fs/work/collection-clone/equal-name/facts.md
+cmp /client-fs/work/collection-source/second-name/facts.md /client-fs/work/collection-clone/second-name/facts.md
+test -d /client-fs/work/collection-clone/new-customer
+printf 'dirty\n' > /client-fs/work/collection-clone/equal-name/facts.md
+(cd /client-fs/work/collection-clone; if run update equal-name;then exit 1;fi)
+printf 'dirty\n' | cmp - /client-fs/work/collection-clone/equal-name/facts.md
+(cd /client-fs/work/empty-collection;run checkout equal-name;run checkout second-name;run checkout new-customer)
+echo 'REPOSITORY_LOCAL_MULTI_STRAND_CLI_FIXTURE complete'

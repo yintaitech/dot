@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/yintaitech/dot/internal/history"
+	"github.com/yintaitech/dot/internal/wire"
 )
 
 type diskRoot struct {
@@ -143,6 +144,7 @@ type stateRecord struct {
 	LatestCommit   *commitObservation `json:"latest_commit"`
 	CommitCleanup  bool               `json:"commit_cleanup"`
 	DeferredRule   *deferredRule      `json:"deferred_rule"`
+	KnownHead      *wire.LogPin       `json:"known_head,omitempty"`
 }
 
 func (s stateRecord) valid() bool {
@@ -178,11 +180,20 @@ func (s stateRecord) valid() bool {
 			}
 		}
 	}
-	if s.Version != 1 || !validUUID(s.Workspace) || !validAbsolute(s.RootPath) || !s.Root.valid() ||
+	if (s.Version != 1 && s.Version != 2) || !validUUID(s.Workspace) || (s.Version == 1 && !validAbsolute(s.RootPath)) || (s.Version == 2 && !history.ValidStrandName(s.RootPath)) || !s.Root.valid() ||
 		!validUUID(s.Repository) || !validUUID(s.Strand) || !validUUID(s.Principal) ||
 		!validBinding(s.Authority) || s.Profile == "" || len(s.Profile) > 1024 ||
 		strings.ContainsRune(s.Profile, 0) || !s.Base.valid() || s.Carry == nil ||
 		len(s.Carry) > history.MaxLiveAssets {
+		return false
+	}
+	if s.KnownHead != nil {
+		n, ok := parseDecimal(s.KnownHead.Sequence)
+		if s.Version != 2 || !validUUID(s.KnownHead.RevisionID) || !ok || n > history.MaxRevisions {
+			return false
+		}
+	}
+	if s.Version == 2 && s.Base != nil && s.KnownHead == nil {
 		return false
 	}
 	for i, p := range s.Carry {
@@ -232,4 +243,38 @@ func decodeState(raw []byte) (stateRecord, error) {
 		return stateRecord{}, ErrRecordJSON
 	}
 	return s, nil
+}
+
+func (s stateRecord) matchesLive(live *Root) bool {
+	if s.Version == 2 {
+		return s.RootPath == filepath.Base(live.path) && s.Root.Device == decimalText(live.id.Device) && s.Root.Inode == decimalText(live.id.Inode)
+	}
+	return s.RootPath == live.path && s.Root == rootRecord(live.id)
+}
+func (s stateRecord) checkedRequest(q *wire.SnapshotRequest) {
+	if s.Version != 2 {
+		return
+	}
+	q.CheckHead = true
+	if s.KnownHead != nil {
+		q.KnownRevision = s.KnownHead.RevisionID
+		q.KnownSequence = s.KnownHead.Sequence
+	}
+}
+func (s *stateRecord) acceptCheckedHead(m wire.SnapshotManifest) error {
+	if s.Version != 2 {
+		return nil
+	}
+	n, ok := parseDecimal(m.CheckedSequence)
+	if !ok || !validUUID(m.CheckedHead) || n < m.Sequence {
+		return history.ErrIntegrity
+	}
+	if s.KnownHead != nil {
+		old, _ := parseDecimal(s.KnownHead.Sequence)
+		if n < old || n == old && m.CheckedHead != s.KnownHead.RevisionID {
+			return history.ErrIntegrity
+		}
+	}
+	s.KnownHead = &wire.LogPin{RevisionID: m.CheckedHead, Sequence: m.CheckedSequence}
+	return nil
 }
