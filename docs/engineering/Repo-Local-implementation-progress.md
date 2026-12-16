@@ -135,3 +135,13 @@ by skipping applicable regression. No real 1k/10k calibration, formal
 120k/200k scale acceptance, full 3,000-Revision longitudinal run, E5,
 production deployment, or merge was performed or authorized here. Pause
 at independent full Code Review.
+
+## 2026-12-16: independent review approved; 1k/10k calibration
+
+Owner approved the fixed implementation after the hosted Foundation pass
+[49710119904](https://github.com/yintaitech/dot/actions/runs/49710119904), and
+explicitly authorized 1k/10k calibration only. [Calibration report](Repo-Local-calibration.md)
+records actual complete 15.439s / 150.072s Clone, first-stage targets PASS,
+all-member exact oracles and individual operations PASS, retained earlier
+fixture-oracle failure, and GitHub-hosted versus historical TEST comparison
+limits. Formal 120k/200k, longitudinal, E5, merge and deployment remain paused.
