@@ -109,7 +109,7 @@ def db_principal_classified():
         WHEN query ILIKE '%SELECT principal_id,CASE WHEN octet_length(display_label)%FROM dot.principals%ORDER BY principal_id LIMIT%' THEN 'page'
         WHEN query ILIKE '%pg_catalog.to_regclass%pg_catalog.has_table_privilege%FROM dot.principals%' THEN 'role_reauthorization'
         WHEN query ILIKE '%pg_catalog.has_table_privilege%pg_catalog.pg_attribute%attname%' THEN 'capability_reauthorization'
-        WHEN query ILIKE '%pg_catalog.pg_control_system()%pg_catalog.pg_auth_members%' THEN 'binding'
+        WHEN query ILIKE '%pg_catalog.pg_control_system()%' AND query ILIKE '%pg_catalog.pg_auth_members%' THEN 'binding'
         ELSE 'other' END AS category
       FROM pg_stat_statements s JOIN pg_roles r ON r.oid=s.userid AND r.rolname IN
        ('dot_bootstrap','dot_runtime','dot_management_login','dot_release_login','dot_host_bootstrap_login')
@@ -181,7 +181,7 @@ def metric_trial(label, n, i, args, expected=None, authority_sessions=1, princip
                sudo_checks=sum(count(r,"arm_sudo_policy_checks") for r in rec),
                sudo_launches=sum(count(r,"arm_sudo_helper_launches") for r in rec))
     if principal_page:
-        assert classes["page"]==1 and classes["role_reauthorization"]>0 and classes["capability_reauthorization"]>0 and sum(classes.values())==after-before, classes
+        assert classes["page"]==1 and classes["role_reauthorization"]>0 and classes["capability_reauthorization"]>0 and classes["binding"]==2 and sum(classes.values())==after-before, classes
         assert sum(count(r,"arm_principal_page_sessions") for r in ss)==1,ss
         assert sum(count(r,"arm_status_sessions") for r in ss)==1,ss
         row.update({"db_"+k:v for k,v in classes.items()})
