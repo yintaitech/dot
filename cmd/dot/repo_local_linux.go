@@ -125,13 +125,15 @@ func absoluteLocal(p string) (string, error) {
 
 // Repository URLs select an already trusted SSH endpoint. A URL never
 // establishes trust in an unconfigured host or chooses a credential.
+func validRepoName(s string) bool { _, _, ok := history.SplitRepositoryName(s); return ok }
+
 func repositoryAddress(address string) (string, string, error) {
 	endpoint, path, ok := strings.Cut(address, ":")
 	user, host, hasUser := strings.Cut(endpoint, "@")
 	name, suffix := strings.CutSuffix(path, ".dot")
 	if !ok || !hasUser || user == "" || host == "" ||
 		strings.ContainsAny(endpoint, "/\\ \t\r\n") || strings.ContainsAny(host, "@:") ||
-		!suffix || !history.ValidStrandName(name) {
+		!suffix || !validRepoName(name) {
 		return "", "", store.ErrInvalidInput
 	}
 	return endpoint, name, nil
@@ -210,8 +212,8 @@ func runRepoLifecycle(args []string) int {
 			target = explicit
 		} else if command == "init" {
 			target = "."
-		} else if history.ValidStrandName(label) {
-			target = label
+		} else if _, name, ok := history.SplitRepositoryName(label); ok {
+			target = name
 		} else {
 			return 2
 		}

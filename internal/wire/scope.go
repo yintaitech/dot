@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"github.com/yintaitech/dot/internal/history"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -20,6 +21,8 @@ func ValidLocatorLabel(s string) bool {
 	return true
 }
 
+func ValidRepositoryLocator(s string) bool { _, _, ok := history.SplitRepositoryName(s); return ok }
+
 type ScopeRequest struct {
 	AuthorityID  string `json:"authority_id"`
 	ActivationID string `json:"activation_id"`
@@ -33,7 +36,7 @@ type ScopeSelection struct {
 }
 
 func (q ScopeRequest) valid() bool {
-	return uuid(q.AuthorityID) && uuid(q.ActivationID) && ValidLocatorLabel(q.Repository) && ValidLocatorLabel(q.Strand)
+	return uuid(q.AuthorityID) && uuid(q.ActivationID) && ValidRepositoryLocator(q.Repository) && ValidLocatorLabel(q.Strand)
 }
 
 func WriteScopeRequest(w io.Writer, q ScopeRequest) error {

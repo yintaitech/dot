@@ -115,6 +115,9 @@ if [ "$1" = scale ]; then
   exit 0
 fi
 /fixture/ssh.test -test.v -test.run '^TestOpenSSH(Log|Snapshot)Fixture$'
+if [ "$1" = run ]; then
+  bash /src/tests/ssh/repo_local_fixture.sh
+fi
 bash /src/tests/ssh/checkout_fixture.sh
 if [ "$1" = run ]; then bash /src/tests/ssh/principal_fixture.sh; fi
 if [ "$1" = e4 ]; then

@@ -20,3 +20,13 @@ func ValidStrandName(s string) bool {
 	return len(s) <= MaxStrandNameBytes && !strings.Contains(s, "/") &&
 		s != ".dot" && s != ".dotignore" && ValidateRelativePath(s) == nil
 }
+
+// Repository address names have exactly two stable components. Namespace is
+// organizational naming, not a grant, Principal, or version-history parent.
+func ValidRepositoryComponent(s string) bool {
+	return ValidStrandName(s) && !strings.ContainsRune(s, ':')
+}
+func SplitRepositoryName(s string) (namespace, repository string, ok bool) {
+	namespace, repository, ok = strings.Cut(s, "/")
+	return namespace, repository, ok && ValidRepositoryComponent(namespace) && ValidRepositoryComponent(repository)
+}

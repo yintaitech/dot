@@ -32,7 +32,7 @@ func main() {
 	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "principal" {
 		measuredExit(runPrincipalAdmin(os.Args[1:]))
 	}
-	if len(os.Args) >= 4 && os.Args[1] == "admin" && os.Args[2] == "repository" {
+	if len(os.Args) >= 4 && os.Args[1] == "admin" && (os.Args[2] == "repository" || os.Args[2] == "namespace") {
 		measuredExit(runRepositoryCreate(os.Args[1:]))
 	}
 	args := os.Args[1:]
@@ -140,11 +140,11 @@ func commandRoute(args []string) string {
 const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
 
 Working directory
-  init REMOTE:REPOSITORY [DIR]             Bind existing files to an empty Repository.
+  init USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Bind existing files to an empty Repository.
   add DIRECTORY                            Create and enroll one Strand.
   checkout DIRECTORY                       Retrieve an existing Strand by unique name.
   checkout --revision ID                  Switch a clean workspace to an exact revision.
-  clone REMOTE:REPOSITORY DIR             Download all current Strand snapshots.
+  clone USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Download all current Strand snapshots.
   update [DIRECTORY]                       Advance one clean, registered Strand.
   status [DIRECTORY]                       At a Repo root: local registered member overview.
                                           At a Strand: show base, pending and changed paths.
@@ -176,7 +176,7 @@ Git imports
   exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
   Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
 
-Authority host only: admin principal create/list/key add/key list/key revoke.
-Configured trusted client only: admin registry init | admin registry verify.
+Authority host only: admin namespace create --name NAME; admin repository create --name NAMESPACE/NAME --owner UUID; admin principal create/list/key add/key list/key revoke.
+Configured trusted client only: admin registry verify.
 Other commands: strand, verify, admin. Use --version to print the build version.
 `

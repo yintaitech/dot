@@ -15,8 +15,8 @@ import (
 func findScope(ctx context.Context, tx pgx.Tx, actor Actor, repo, strand string) (history.Scope, error) {
 	var s history.Scope
 	rows, err := tx.Query(ctx, `SELECT s.repository_id,s.strand_id
- FROM dot.strands s JOIN dot.repositories r ON r.repository_id=s.repository_id
- WHERE r.name COLLATE "C"=$1 AND s.name COLLATE "C"=$2
+ FROM dot.strands s JOIN dot.repositories r ON r.repository_id=s.repository_id JOIN dot.namespaces n USING(namespace_id)
+ WHERE n.name||'/'||r.name=$1 AND s.name COLLATE "C"=$2
  AND EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$3)
  AND EXISTS(SELECT 1 FROM dot.repository_grants g WHERE g.repository_id=s.repository_id AND g.principal_id=$3 AND g.role IN(2,3))
  LIMIT 2`, repo, strand, sqlID(actor.Principal))
@@ -46,7 +46,7 @@ func findScope(ctx context.Context, tx pgx.Tx, actor Actor, repo, strand string)
 }
 
 func (a Authority) ResolveScope(ctx context.Context, repo, strand string) (history.Scope, error) {
-	if !wire.ValidLocatorLabel(repo) || !wire.ValidLocatorLabel(strand) {
+	if !wire.ValidRepositoryLocator(repo) || !wire.ValidLocatorLabel(strand) {
 		return history.Scope{}, ErrInvalidInput
 	}
 	tx, err := beginAuthority(ctx, a.Conn)

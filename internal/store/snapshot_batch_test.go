@@ -39,7 +39,7 @@ func TestPostgresSnapshotBatchDiagnostics(t *testing.T) {
 		t.Fatal(e)
 	}
 	owner := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: fixtureID(3)}}
-	repo, e := BootstrapRepository(ctx, bootstrap, "batch diagnostics", owner.Actor.Principal)
+	repo, e := BootstrapRepository(ctx, bootstrap, "fixture/batch diagnostics", owner.Actor.Principal)
 	if e != nil {
 		t.Fatal(e)
 	}

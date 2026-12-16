@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as d:
     files={t:open(Path(d)/t,'w+',newline='',encoding='utf-8') for t in TABLES}
     try:
         w={t:csv.writer(f,lineterminator='\n') for t,f in files.items()}
-        out.write(f"SET ROLE dot_bootstrap; BEGIN; INSERT INTO dot.repositories(repository_id,name) VALUES ('{repo}','scale-high-reuse'); INSERT INTO dot.repository_grants VALUES ('{repo}','{owner}',3); COMMIT; RESET ROLE;\n")
+        out.write(f"SET ROLE dot_bootstrap; BEGIN; INSERT INTO dot.repositories(repository_id,name,namespace_id) VALUES ('{repo}','scale-high-reuse','00000000-0000-4000-8000-0000000000f1'); INSERT INTO dot.repository_grants VALUES ('{repo}','{owner}',3); COMMIT; RESET ROLE;\n")
         for i in range(1,4):
             sid=UUID(f'00000000-0000-4000-8aae-{i:012x}')
             seed=f'scale-high-reuse-{i}';p=(str(repo),str(sid));scope=repo.bytes+sid.bytes

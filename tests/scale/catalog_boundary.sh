@@ -7,7 +7,7 @@ test "${DOT_SCALE_FORMAL:-}" = 1
 psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
 SET ROLE dot_bootstrap;
 BEGIN;
-INSERT INTO dot.repositories(repository_id,name) VALUES ('00000000-0000-4000-8aaa-000000000001','catalog-scale-boundary');
+INSERT INTO dot.repositories(repository_id,name,namespace_id) VALUES ('00000000-0000-4000-8aaa-000000000001','catalog-scale-boundary','00000000-0000-4000-8000-0000000000f1');
 INSERT INTO dot.repository_grants VALUES ('00000000-0000-4000-8aaa-000000000001','00000000-0000-4000-8000-000000000003',3);
 COMMIT;
 RESET ROLE;

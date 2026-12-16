@@ -69,7 +69,7 @@ def emit_fixture(n,phase,out,manifest):
                 for row in workload(n,phase,lambda t,r:writers[t].writerow(r)):
                     m.write(json.dumps(row,sort_keys=True)+'\n')
             if phase=='seed':
-                out.write(f"SET ROLE dot_bootstrap; BEGIN; INSERT INTO dot.repositories(repository_id,name) VALUES ('{repo}','scale02-{n}'); INSERT INTO dot.repository_grants VALUES ('{repo}','{OWNER}',3); COMMIT; RESET ROLE;\n")
+                out.write(f"SET ROLE dot_bootstrap; BEGIN; INSERT INTO dot.repositories(repository_id,name,namespace_id) VALUES ('{repo}','scale02-{n}','00000000-0000-4000-8000-0000000000f1'); INSERT INTO dot.repository_grants VALUES ('{repo}','{OWNER}',3); COMMIT; RESET ROLE;\n")
             out.write('SET ROLE dot_runtime; BEGIN;\n')
             for t,cols in TABLES.items():
                 out.write(f'COPY dot.{t} ({cols}) FROM STDIN WITH (FORMAT csv);\n');files[t].seek(0);shutil.copyfileobj(files[t],out);out.write('\\.\n')

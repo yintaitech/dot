@@ -46,3 +46,18 @@ new public command surface; retire only obsolete contracts. Add targeted
 crash/known-head/clone-confirm/address/metadata and error-boundary tests,
 audit remaining inactive global registry code, and perform a full actual
 Foundation run. No historical evidence is overwritten.
+
+## Namespace follow-up (owner-approved, 10:17)
+Canonical address is now USER@HOST:NAMESPACE/REPOSITORY.dot. Separate
+namespace UUID/name table and repository foreign key; SQL uniqueness by
+namespace/name, no new authorization role. Host-only create commands,
+exact authorized catalogue locator, repository basename default target.
+No silent assignment of existing repositories: migration rejects a
+nonempty catalogue; disposable ACL migration fixtures explicitly discard
+only their pre-history synthetic record and re-create it with a namespace.
+Added cross-namespace same-name positive and duplicate/unknown namespace
+negative integration checks; Linux build & native Go subset pass. The
+prior checkpoint's Foundation (49699970156) failed on legacy duplicate
+synthetic catalogue fixtures; name fixtures updated. Full Namespace PG/SSH
+validation pending new Foundation; no claim of pass. Legacy CLI fixtures
+remain a known migration task.

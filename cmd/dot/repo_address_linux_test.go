@@ -9,14 +9,15 @@ func TestRepositoryAddress(t *testing.T) {
 		address, endpoint, repo string
 		valid                   bool
 	}{
-		{"dot@host:yintaitech.dot", "dot@host", "yintaitech", true},
-		{"dotfixture@127.0.0.1:customer-data.dot", "dotfixture@127.0.0.1", "customer-data", true},
+		{"dot@host:yintaitech/customers.dot", "dot@host", "yintaitech/customers", true},
+		{"dot@host:yintaitech.dot", "", "", false},
+		{"dotfixture@127.0.0.1:fixture/customer-data.dot", "dotfixture@127.0.0.1", "fixture/customer-data", true},
 		{"production:customers", "", "", false},
 		{"dot@host:yintaitech", "", "", false},
 		{"dot@host:yintaitech.git", "", "", false},
 		{"dot@host:../customers.dot", "", "", false},
 		{"dot@host:.dot", "", "", false},
-		{"dot@host:a/b.dot", "", "", false},
+		{"dot@host:a/b/c.dot", "", "", false},
 		{"dot@host:customers.dot/other", "", "", false},
 		{"dot@@host:customers.dot", "", "", false},
 	} {

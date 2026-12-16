@@ -31,9 +31,9 @@ type observationCrashFixture struct {
 }
 
 func sourceV2(h CheckoutHost, n int) wire.CatalogResult {
-	r := wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, RepositoryID: testUUID(1)}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "customers", Role: "admin"}, Strands: []wire.CatalogStrand{}, Grants: []wire.CatalogGrant{}}
+	r := wire.CatalogResult{Query: wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: h.Profile.AuthorityID, ActivationID: h.Profile.ActivationID, RepositoryID: testUUID(1)}, Repository: &wire.CatalogRepository{RepositoryID: testUUID(1), Name: "fixture/customers", Role: "admin"}, Strands: []wire.CatalogStrand{}, Grants: []wire.CatalogGrant{}}
 	for i := 0; i < n; i++ {
-		r.Strands = append(r.Strands, wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "customers", StrandID: fmt.Sprintf("00000000-0000-4000-8000-%012x", 30+i), Name: "customer", RevisionID: fmt.Sprintf("00000000-0000-4000-9000-%012x", 60+i), Sequence: "1", Role: "admin"})
+		r.Strands = append(r.Strands, wire.CatalogStrand{RepositoryID: testUUID(1), RepositoryName: "fixture/customers", StrandID: fmt.Sprintf("00000000-0000-4000-8000-%012x", 30+i), Name: fmt.Sprintf("customer-%d", i), RevisionID: fmt.Sprintf("00000000-0000-4000-9000-%012x", 60+i), Sequence: "1", Role: "admin"})
 	}
 	return r
 }
@@ -248,9 +248,9 @@ func TestCatalogRecoveryCrossSelector(t *testing.T) {
 			rightRepo, rightName := testUUID(1), ""
 			if byName {
 				scope.Repo = ""
-				scope.Name = "customers"
+				scope.Name = "fixture/customers"
 				source.Query.RepositoryID = ""
-				source.Query.Name = "customers"
+				source.Query.Name = "fixture/customers"
 			} else {
 				wrongRepo, wrongName = "", "different"
 				rightRepo, rightName = "", "customers"

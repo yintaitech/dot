@@ -27,7 +27,7 @@ func TestPostgresStrandAddTerminal(t *testing.T) {
 		t.Fatal(e)
 	}
 	a := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: fixtureID(3)}}
-	repo, e := BootstrapRepository(ctx, bootstrap, "repo-local receipt fixture", a.Actor.Principal)
+	repo, e := BootstrapRepository(ctx, bootstrap, "fixture/repo-local receipt fixture", a.Actor.Principal)
 	if e != nil {
 		t.Fatal(e)
 	}

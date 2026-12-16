@@ -32,3 +32,22 @@ DO $$ BEGIN
  OR to_regclass('dot.strand_grants') IS NOT NULL OR to_regclass('dot.repository_admins') IS NOT NULL THEN
   RAISE EXCEPTION 'repository ACL migration incomplete'; END IF;
 END $$;
+
+-- Only the disposable pre-history ACL-migration row can be rebuilt.
+BEGIN;
+DELETE FROM dot.repository_grants WHERE repository_id='00000000-0000-4000-8000-000000000001';
+DELETE FROM dot.repositories WHERE repository_id='00000000-0000-4000-8000-000000000001';
+COMMIT;
+SET ROLE dot_owner;
+\ir ../../migrations/0005_repository_namespaces.sql
+RESET ROLE;
+SET ROLE dot_bootstrap;
+BEGIN;
+INSERT INTO dot.namespaces VALUES
+ ('00000000-0000-4000-8000-0000000000f1','fixture'),
+ ('00000000-0000-4000-8000-0000000000f2','other');
+INSERT INTO dot.repositories(repository_id,name,namespace_id) VALUES
+ ('00000000-0000-4000-8000-000000000001','synthetic','00000000-0000-4000-8000-0000000000f1');
+INSERT INTO dot.repository_grants VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003',3);
+COMMIT;
+RESET ROLE;

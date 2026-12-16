@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
 
@@ -35,13 +34,13 @@ func TestPostgresCatalogCreation(t *testing.T) {
 	defer admin.Close(ctx)
 	owner := Actor{Principal: fixtureID(3)}
 	a := Authority{Conn: conn, Actor: owner}
-	if _, e = BootstrapRepository(ctx, conn, "not runtime", owner.Principal); e == nil {
+	if _, e = BootstrapRepository(ctx, conn, "fixture/not runtime", owner.Principal); e == nil {
 		t.Fatal("runtime bootstrapped")
 	}
-	if _, e = BootstrapRepository(ctx, bootstrap, "unknown", fixtureID(194)); !errors.Is(e, ErrUnavailable) {
+	if _, e = BootstrapRepository(ctx, bootstrap, "fixture/unknown", fixtureID(194)); !errors.Is(e, ErrUnavailable) {
 		t.Fatal(e)
 	}
-	repo, e := BootstrapRepository(ctx, bootstrap, "E2 test repo", owner.Principal)
+	repo, e := BootstrapRepository(ctx, bootstrap, "fixture/E2 test repo", owner.Principal)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -147,7 +146,7 @@ func TestPostgresCatalogLabelBoundary(t *testing.T) {
 		t.Fatal(e)
 	}
 	a := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: fixtureID(3)}}
-	name := strings.Repeat("é", history.MaxCatalogLabelBytes/2)
+	name := "fixture/" + strings.Repeat("é", 127) + "a"
 	oversized := name + "a"
 	if _, e = BootstrapRepository(ctx, bootstrap, oversized, a.Actor.Principal); !errors.Is(e, ErrInvalidInput) {
 		t.Fatal("oversized repository", e)

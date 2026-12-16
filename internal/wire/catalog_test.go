@@ -13,7 +13,7 @@ import (
 func TestCatalogCompleteAndScope(t *testing.T) {
 	q := CatalogRequest{Operation: "strand_list", AuthorityID: "11111111-1111-4111-8111-111111111111",
 		ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
-	row := CatalogStrand{RepositoryID: q.RepositoryID, RepositoryName: "repo", StrandID: "00000000-0000-4000-8000-000000000002",
+	row := CatalogStrand{RepositoryID: q.RepositoryID, RepositoryName: "fixture/repo", StrandID: "00000000-0000-4000-8000-000000000002",
 		Name: "strand", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator"}
 	r := CatalogResult{Query: q, Strands: []CatalogStrand{row}, Grants: []CatalogGrant{}}
 	var b bytes.Buffer
@@ -82,7 +82,7 @@ func TestRepositoryCatalogRoleGrammar(t *testing.T) {
 }
 
 func TestCompleteRepositoryCatalog(t *testing.T) {
-	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", Name: "customers"}
+	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", Name: "fixture/customers"}
 	repo := "00000000-0000-4000-8000-000000000001"
 	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: repo, Name: q.Name, Role: "operator"}, Strands: []CatalogStrand{}, Grants: []CatalogGrant{}}
 	check := func(r CatalogResult, want bool) {
@@ -114,7 +114,7 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 
 func TestRepositoryCatalogStreamCanonical(t *testing.T) {
 	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
-	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "fixture/客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "fixture/客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
 	raw, e := json.Marshal(r)
 	if e != nil {
 		t.Fatal(e)

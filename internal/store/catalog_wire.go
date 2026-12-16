@@ -124,7 +124,7 @@ func (a Authority) listStrands(ctx context.Context, repo string) ([]wire.Catalog
 func catalogStrand(ctx context.Context, tx pgx.Tx, s history.Scope, p Pin, role Role) (wire.CatalogStrand, error) {
 	row := wire.CatalogStrand{RepositoryID: wireUUID(s.Repository), StrandID: wireUUID(s.Strand),
 		RevisionID: wireUUID(p.ID), Sequence: strconv.FormatUint(p.Sequence, 10), Role: roleText(role)}
-	err := tx.QueryRow(ctx, `SELECT r.name,s.name FROM dot.strands s JOIN dot.repositories r USING(repository_id)
+	err := tx.QueryRow(ctx, `SELECT n.name||'/'||r.name,s.name FROM dot.strands s JOIN dot.repositories r USING(repository_id) JOIN dot.namespaces n USING(namespace_id)
  WHERE (s.repository_id,s.strand_id)=($1,$2)`, scopeArgs(s)...).Scan(&row.RepositoryName, &row.Name)
 	return row, err
 }

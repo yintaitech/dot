@@ -43,7 +43,7 @@ func (q CatalogRequest) valid() bool {
 	}
 	switch q.Operation {
 	case "repository_catalog":
-		return (q.RepositoryID != "") != (q.Name != "") && (q.Name == "" || ValidLocatorLabel(q.Name)) && q.StrandID == "" && q.PrincipalID == "" && q.Role == ""
+		return (q.RepositoryID != "") != (q.Name != "") && (q.Name == "" || ValidRepositoryLocator(q.Name)) && q.StrandID == "" && q.PrincipalID == "" && q.Role == ""
 	case "repository_admit_v1":
 		return q.RepositoryID != "" && q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
 	case "strand_find_v1":

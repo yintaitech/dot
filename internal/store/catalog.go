@@ -16,7 +16,8 @@ func validLabel(s string) bool { return s != "" && utf8.ValidString(s) && !strin
 // dedicated bootstrap role, not a remotely exposed runtime capability.
 // The initial owner must already be registered by the operator.
 func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner history.UUID) (history.UUID, error) {
-	if !history.ValidCatalogLabel(name) {
+	namespace, name, valid := history.SplitRepositoryName(name)
+	if !valid {
 		return history.UUID{}, ErrInvalidInput
 	}
 	tx, e := beginAuthority(ctx, conn)
@@ -35,8 +36,10 @@ func BootstrapRepository(ctx context.Context, conn *pgx.Conn, name string, owner
 	if e != nil {
 		return history.UUID{}, e
 	}
-	if _, e = tx.Exec(ctx, "INSERT INTO dot.repositories(repository_id,name) VALUES($1,$2)", sqlID(id), name); e != nil {
-		return history.UUID{}, e
+	if tag, err := tx.Exec(ctx, "INSERT INTO dot.repositories(repository_id,name,namespace_id) SELECT $1,$2,namespace_id FROM dot.namespaces WHERE name=$3", sqlID(id), name, namespace); err != nil {
+		return history.UUID{}, err
+	} else if tag.RowsAffected() != 1 {
+		return history.UUID{}, ErrUnavailable
 	}
 	if _, e = tx.Exec(ctx, "INSERT INTO dot.repository_grants(repository_id,principal_id,role) VALUES($1,$2,3)", sqlID(id), sqlID(owner)); e != nil {
 		return history.UUID{}, e
@@ -98,4 +101,20 @@ func (a Authority) CreateStrand(ctx context.Context, repo history.UUID, name str
 		return history.Scope{}, Pin{}, disclosureError(e)
 	}
 	return s, p, nil
+}
+
+// BootstrapNamespace is available only through the trusted host bootstrap role.
+func BootstrapNamespace(ctx context.Context, conn *pgx.Conn, name string) (history.UUID, error) {
+	if !history.ValidRepositoryComponent(name) {
+		return history.UUID{}, ErrInvalidInput
+	}
+	id, e := history.AllocateUUID()
+	if e != nil {
+		return history.UUID{}, e
+	}
+	_, e = conn.Exec(ctx, "INSERT INTO dot.namespaces(namespace_id,name) VALUES($1,$2)", sqlID(id), name)
+	if e != nil {
+		return history.UUID{}, e
+	}
+	return id, nil
 }

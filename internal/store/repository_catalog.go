@@ -28,8 +28,12 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 			return nil, nil, ErrInvalidInput
 		}
 	} else {
-		rows, e := tx.Query(ctx, `SELECT r.repository_id FROM dot.repositories r JOIN dot.repository_grants g USING(repository_id)
- WHERE r.name COLLATE "C"=$1 AND g.principal_id=$2 AND g.role IN(2,3) LIMIT 2`, q.Name, sqlID(a.Actor.Principal))
+		namespace, name, ok := history.SplitRepositoryName(q.Name)
+		if !ok {
+			return nil, nil, ErrInvalidInput
+		}
+		rows, e := tx.Query(ctx, `SELECT r.repository_id FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) JOIN dot.repository_grants g USING(repository_id)
+ WHERE n.name=$1 AND r.name=$2 AND g.principal_id=$3 AND g.role IN(2,3) LIMIT 2`, namespace, name, sqlID(a.Actor.Principal))
 		if e != nil {
 			return nil, nil, e
 		}
@@ -63,7 +67,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		return nil, nil, ErrUnavailable
 	}
 	var nameText pgtype.Text
-	if err = tx.QueryRow(ctx, "SELECT CASE WHEN octet_length(name)<=$2 THEN name ELSE NULL END FROM dot.repositories WHERE repository_id=$1", sqlID(repo), history.MaxCatalogLabelBytes).Scan(&nameText); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT CASE WHEN octet_length(n.name||'/'||r.name)<=$2 THEN n.name||'/'||r.name ELSE NULL END FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) WHERE repository_id=$1", sqlID(repo), history.MaxCatalogLabelBytes).Scan(&nameText); err != nil {
 		return nil, nil, err
 	}
 	if !nameText.Valid {
@@ -73,7 +77,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	if q.Name != "" {
 		// Recheck exact authorized label resolution after parent lock.
 		var count int
-		if err = tx.QueryRow(ctx, `SELECT count(*) FROM dot.repositories r JOIN dot.repository_grants g USING(repository_id) WHERE r.name COLLATE "C"=$1 AND g.principal_id=$2 AND g.role IN(2,3)`, q.Name, sqlID(a.Actor.Principal)).Scan(&count); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT count(*) FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) JOIN dot.repository_grants g USING(repository_id) WHERE n.name||'/'||r.name=$1 AND g.principal_id=$2 AND g.role IN(2,3)`, q.Name, sqlID(a.Actor.Principal)).Scan(&count); err != nil {
 			return nil, nil, err
 		}
 		if count != 1 || name != q.Name {

@@ -16,16 +16,32 @@ chmod 0640 /etc/dot/client.json /etc/dot/profiles/fixture.json
 dot=/opt/dot/bin/dot
 printf '%s' '{"version":"1","database_url":"postgresql://dot_fixture_bootstrap:disposable-bootstrap-only@127.0.0.1:5432/postgres?sslmode=verify-full&sslrootcert=/etc/dot/rds-ca.pem"}' > /etc/dot/bootstrap.json
 chmod 0600 /etc/dot/bootstrap.json
-"$dot" admin repository create --name local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
-"$dot" admin repository create --name local-init-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
-"$dot" admin repository create --name operator-bootstrap-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/local-init-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin repository create --name fixture/operator-bootstrap-fixture --owner 00000000-0000-4000-8000-000000000003 --format json
+"$dot" admin namespace create --name alternate --format json > /fixture/namespace-create.json
+"$dot" admin repository create --name alternate/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json > /fixture/namespace-other-repo.json
+rc=0;"$dot" admin repository create --name alternate/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
+rc=0;"$dot" admin namespace create --name alternate --format json || rc=$?;test "$rc" != 0
+rc=0;"$dot" admin repository create --name absent/local-repo-fixture --owner 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
+
 rm /etc/dot/bootstrap.json
 run() { runuser -u dotfixture -- "$dot" "$@"; }
 root=/client-fs/work/local
 empty=/client-fs/work/empty
-run clone dotfixture@127.0.0.1:local-repo-fixture.dot "$root" --format json | tee /fixture/local-empty.json
+run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$root" --format json | tee /fixture/local-empty.json
 test -d "$root/.dot"
 test "$(ls -A "$root")" = ".dot"
+run clone dotfixture@127.0.0.1:alternate/local-repo-fixture.dot /client-fs/work/alternate --format json > /fixture/alternate-clone.json
+python3 - <<'PY2'
+import json
+a=json.load(open('/fixture/local-empty.json'))['data']
+b=json.load(open('/fixture/alternate-clone.json'))['data']
+assert a['repository_id']!=b['repository_id'] and a['member_count']==b['member_count']==0
+PY2
+rc=0;run clone dotfixture@127.0.0.1:local-repo-fixture.dot /client-fs/work/invalid --format json || rc=$?;test "$rc" = 2
+test ! -e /client-fs/work/invalid
+
 edit() { (cd "$root"; run "$@"); }
 edit status --format jsonl
 rc=0;edit update --format json || rc=$?;test "$rc" = 2
@@ -42,7 +58,7 @@ edit status customer1 --format json
 edit freeze customer1 --format json
 edit log customer1 --format json
 second=/client-fs/work/local-second
-run clone dotfixture@127.0.0.1:local-repo-fixture.dot "$second" --format json
+run clone dotfixture@127.0.0.1:fixture/local-repo-fixture.dot "$second" --format json
 cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
 install -d -m 0700 -o "$uid" -g "$gid" "$root/customer2"
 edit add customer2 --format json
@@ -66,10 +82,10 @@ mv "$second" "$second-moved"
 (cd "$second-moved";run status customer1 --format json)
 install -d -m 0700 -o "$uid" -g "$gid" "$empty" "$empty/existing"
 printf 'retain\n' > "$empty/existing/profile.md";chown "$uid:$gid" "$empty/existing/profile.md"
-(cd "$empty";run init dotfixture@127.0.0.1:local-init-fixture.dot --format json;run add existing --format json)
+(cd "$empty";run init dotfixture@127.0.0.1:fixture/local-init-fixture.dot --format json;run add existing --format json)
 printf 'retain\n' | cmp - "$empty/existing/profile.md"
 # Check actual authority rows and local SQLite format with independent oracles.
-repo=$(psql -X -U postgres -Atc "SELECT repository_id FROM dot.repositories WHERE name='local-repo-fixture'")
+repo=$(psql -X -U postgres -Atc "SELECT r.repository_id FROM dot.repositories r JOIN dot.namespaces n USING(namespace_id) WHERE r.name='local-repo-fixture' AND n.name='fixture'")
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strands WHERE repository_id='$repo'")" = 3
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.strand_creation_receipt WHERE repository_id='$repo' AND outcome='REJECTED'")" = 1
 python3 - "$root" "$second-moved" <<'PY'
