@@ -1,6 +1,7 @@
 # ARM-01C · Principal and ordinary SSH key administration
 
-**Proposed threat design only, for independent security review.** Baseline:
+**V0.2 proposed threat design, for independent security re-review.**
+Addresses the R01–R04 review of `e53abde`. Baseline:
 ARM-01 V0.2 ([PR #27](https://github.com/yintaitech/dot/pull/27)) and accepted
 ARM-01B ([PR #30](https://github.com/yintaitech/dot/pull/30), merged
 `4d2f2a83ee2fe8e0c226d97cf5a3393924506d17`, including Restore-01).
@@ -160,7 +161,7 @@ ineligible helper but cannot claim C ready on file existence alone.
 
 ### C-D03 — recheck on the side that can actually mutate
 
-1. Parse the entire request and validate the peer and C-enabled local
+1. Parse the entire request and validate the peer and current independently enabled ordinary-key feature (§5.1) and its local
    installation before any protected admission. Load fixed root bootstrap
    config, independent TLS verify-full endpoint and current protected
    Authority/Activation/database witness. Reuse ARM-01B actual PostgreSQL
@@ -178,9 +179,10 @@ ineligible helper but cannot claim C ready on file existence alone.
    Read-only key list takes shared management eligibility; add/revoke take
    exclusive management eligibility, since either key registry's fingerprint
    collision check must be serialized against enrollment, normal key edits
-   and revocation. Reuse the same stable ordinary-key exclusive lock for list capture and
-   writes, including serialization of bounded audit append. The list still
-   has no exclusive management lock and never publishes a key file. No guard is inherited/passed across privilege transition. Files
+   and revocation. Reuse the same stable ordinary-key exclusive lock for
+   list capture and writes, including serialization of bounded audit append.
+   The list takes no exclusive management lock and never publishes a key
+   file. No guard is inherited/passed across privilege transition. Files
    and exact current binding, actor + management fingerprint + **original
    enrollment UUID**, membership, and the registered actor/target are
    verified under the guard immediately before observation/publication.
@@ -231,7 +233,52 @@ ineligible helper but cannot claim C ready on file existence alone.
 | Total helper | 15 s operation budget, supervised/reaped on cancellation; no data-dependent children. An uninterruptible filesystem/DB wait is not proof of nonacceptance: preserve UNKNOWN, fence if necessary and prove no old helper can publish before recovery |
 | Key files/results | Existing 16 MiB per verified key file, candidate key-list max 100,000 rows and 32 MiB verified output; explicit LIMIT, never silent truncation. Only live validated rows for exact target. No result spilling into writable/shared user directories |
 | Service | Reuse existing SSH connection/idle/overall limits, no extra port or helper listeners. Package must bound helper memory, open FDs, processes and available disk for same-directory publication; CI exercise saturation and actual cleanup |
-| Audit | Trusted host records existing SSH auth and fixed privilege transition, plus helper emits sanitized per-invocation key lifecycle evidence (correlation, UTC, actor/target UUID, ordinary fingerprint if applicable, operation, phase and known/unknown disposition). Use one pre-provisioned root-only bounded append file (candidate `/var/log/dot/arm-key-audit.jsonl`, root-only ancestor, 0600 and 16 MiB cap). No keys/blobs, display labels, DSN, paths, enrollment tokens or raw errors. Open safely and append under existing ordinary guard; record durable admission before changing the key file and terminal disposition after the durability barrier; rotate offline while fenced, no new logging service, index or DB record. If admission audit unavailable, refuse before mutation. If terminal audit fails after possible publication, do not report success or rollback; reconcile actual key state. Audit is never used to authorize, prove receipt, deduplicate or automatically recover. Principal create/list remain nonroot; existing SSH audit plus ordinary authenticated terminal results and consumer audit apply, not a new durable Principal receipt ledger. |
+| Audit | Persistent trusted root-only bind and explicit bounded capacity reservation/tail recovery as below; no runtime fallback to container scratch. |
+
+### C-D04 — durable helper audit, not a business receipt
+
+For the ordinary-key helper, require a pre-provisioned, **persistent** trusted
+`/var/log/dot` directory bind in the supported container deployment, with
+root-owned ancestors, a root-only directory and a root-owned regular
+`arm-key-audit.jsonl` (0600, link count 1, 16 MiB cap). No ephemeral
+container layer, writable client mount, stdout substitute or new logging
+service. Open the fixed file no-follow, verify mount/file identity and
+validate the bounded log under the ordinary guard. Record only local
+correlation, UTC, actor/target UUID, ordinary fingerprint where applicable,
+operation and disposition; no key bytes, labels, DSN, secrets, enrollment
+UUIDs, paths or raw errors. SSH and sudo separately provide the existing
+host authentication/transition evidence. Principal create/list remains
+nonroot and uses existing SSH/consumer audit, not this key-custody log.
+
+Use a canonical adjacent admission/terminal pair, each at most 1 KiB
+including its newline, for a helper invocation that reaches audit
+admission. Before any key mutation, while holding the ordinary guard,
+validate complete matching prior pairs, reserve the **full pair** against
+both the logical cap and backing storage (supported Linux KEEP_SIZE extent
+preallocation beyond EOF, without observable padding), and durably append
+admission. A free-space check, a successful first append, or a terminal
+reservation made after writing the key file is not enough. If unsupported,
+at cap, out of storage/quota, corrupt, fenced, or unable to confirm durable
+admission, refuse before the key path can publish. No lock during result
+delivery. An extent reservation is not a durability promise: append and
+sync terminal after the actual key durability barrier; if it fails after
+the key might have published, return UNKNOWN and stop further remote helper
+admission rather than reporting accepted or rolled back.
+
+A partial line, malformed/mismatched pair or full admission missing a
+terminal is an **unresolved tail**; never silently truncate, fill it with a
+guessed outcome, or accept new key operations. Root fences/drains the
+helper (§5.1), preserves and archives the exact previous file, independently
+reconciles the selected ordinary key file and current authorization, records
+the finding in operator records, and installs an empty, correctly owned
+replacement in the durable bind with file/directory sync before re-enable.
+Rotate healthy full logs under the same fence; no online repair or implicit
+GC. Normal container replacement must retain the same persistent audit
+state; a fresh empty container file cannot erase a blocking tail. Trusted
+host-local emergency revoke does not depend on this log or the remote helper;
+use it even if the log is full, damaged or the database is down. Audit is
+neither a second business audit nor authority, receipt, replay ledger or
+source of truth for key state.
 
 The exact public output remains ARM-01 §5.1 and DD-02: bounded, verified
 V1 stream, exact END/EOF and expected SSH exit before success; human/JSON
@@ -249,47 +296,121 @@ binding still matches. No deletion of a foreign key by fingerprint inference.
 
 ## 5. Packaging and operational gates
 
-* Build the helper and fixed sudoers/policy with the exact reviewed
-  Authority source and private version; install only as an explicitly
-  opted-in package/image mode, never into ordinary CLI distribution.
-  Preflight verifies executables/config and ancestors, digest, version,
-  disabled-by-default C opt-in, expected UID/group and effective sudo
-  rules. Canonical config is root-owned and cannot be supplied by SSH.
-  A valid B-only container/config remains functional with no sudo/helper
-  or audit file installed and advertises neither C capability. C's
-  `principal_management` and `ordinary_key_management` are independently
-  advertised only for fully installed, compatible and enabled operation
-  families; do not enable one by implication. Ordinary `dot` permissions,
-  port/host key, client profiles, 39 Must, database schema and existing
-  business protocol are unchanged. Do not remove container hardening or
-  add broad sudo, host mounts, capabilities or access to Docker socket to
-  make the helper work. Where the narrow transition cannot work, leave
-  the affected C capability disabled. Use one optional protected, nonsecret
-  `/etc/dot/arm-01c.json` (root:root 0644) with exact version, current
-  Authority/Activation, enable booleans and, only when ordinary key
-  management is enabled, the pinned helper digest. No executable or path
-  override. Install only after effective policy and package preflight;
-  runtime checks the current matching enable record and fixed packaged
-  helper identity before announcing the key capability. Actual privilege
-  transition still fails closed. Capability reports the presently configured
-  ability to attempt, never acceptance of a later write.
-* Use the existing B stop/drain/restore procedure for backup restore,
-  suspected stale config, DB restore, or succession, with the helper
-  explicitly included. Disable C and stop admitting management SSH;
-  fence old Authority; stop/drain and verify absence of old dispatcher,
-  helper and SQL work. Never activate a restored management file or helper
-  allowlist as proof of freshness. Verify current protected operator
-  records and independently witnessed DB identity; reconcile ordinary
-  authorized keys without silently reinstating revoked keys, preserve any
-  needed evidence, and explicitly re-enroll verified management keys
-  with fresh enrollment IDs. Confirm the exact installed helper/policy and
-  re-enable in order (B then independently opted-in C). If uncertain or
-  any potentially publishing process remains, stay disabled. Normal
-  same-config process replacement preserves active and retired enrollments;
-  it is not permission to treat restored data as current. Existing local
-  offline revocation remains the emergency path.
+### 5.1 Two explicit feature gates; changes are offline only
 
-## 6. Verification required before implementation can be accepted
+Use one optional protected, nonsecret `/etc/dot/arm-01c.json` (root:root
+0644, no-follow, bounded canonical exact schema). It binds current
+Authority/Activation and has independent default-false
+`principal_management` and `ordinary_key_management` booleans; require
+a pinned helper digest only for ordinary-key management. No alternate
+binary/path/DSN, feature database, network toggle, reload endpoint, cache
+that can skip validation, or new management service. Absent file leaves
+B-only behavior. Malformed or inconsistent config disables **C**, not the
+existing B operations. Both true flags require the current valid B witness
+and enrollment; one flag never implies the other.
+
+* **Principal gate:** dispatcher checks the current flag and matching
+  serving Authority/Activation plus existing B actor, DB and role checks
+  before every operation and protected frame/END. No helper invocation.
+* **Ordinary-key gate:** dispatcher applies the same exact current flag,
+  binding and B eligibility check before launch and before protected
+  frames/END. It requires the matching fixed installed helper and audited
+  packaging preflight. The helper itself independently reopens and verifies
+  this gate/digest, protected bootstrap/Authority binding and current exact
+  enrollment under its canonical guard before any protected read or
+  possible write. A previous status, parsed request, successful sudo, or
+  connection established under an old flag never suffices. Invalid helper
+  policy, missing durable audit bind or unsupported narrow root transition
+  disables key capability, not independent Principal or B operation.
+  Status reports currently validated eligibility to attempt, not a future
+  success or a reservation.
+
+**Activation, flag/digest/policy changes and deactivation are stop → verify
+drain/terminate → install → restart only.** Stop the affected Authority
+service/listener first, then verify no old management SSH, dispatcher,
+sudo monitor/helper or associated DB sessions remain before changing
+configuration, package or audit mount. No hot reload; removing the file
+alone is not an operational fence. If a helper is stuck, first fence new
+management ingress, using trusted host controls to stop or drain old
+processes, and prove none can still publish before replacement or
+reactivation; don't assume a nonroot dispatcher can signal a root helper.
+Close the private endpoint on timeout; supervise/reap the child and use
+proved package-specific cancellation from C2. An in-flight mutation whose
+nonpublication is not established remains UNKNOWN through stop/restart;
+reconcile its actual durable key state before any new attempt. Preserve
+the unresolved audit evidence. Neither elapsed time nor clean process exit
+alone proves rollback. Revalidate both database lanes, config, package,
+policy and audit before restart.
+
+For backup restore, uncertain freshness, restored DB or Authority succession
+use that same fence with C disabled, existing ARM-01B operator reconciliation
+and explicit fresh enrollment UUIDs; independently verify the current DB
+and Authority/Activation, do not reinstate a restored ordinary/management
+key by default and never treat a restored config or audit log as current
+authority. Only then re-enable B and independently chosen C features.
+Intact same-config process replacement preserves the gates, enrollments,
+revocations and audit state; it is not the stale-backup path. Emergency
+root-local offline revoke remains independent of C.
+
+### 5.2 Explicit B/C CLI compatibility (no negotiation or fallback)
+
+Keep the existing V1 operation/checksum/EOF contract. For C-capable CLI
+validation, the ordinary status capability array stays exactly B; the
+management status array must be one of exactly four supported sorted sets:
+unchanged B; B + `principal_management`; B + `ordinary_key_management`;
+B + both. Other/malformed/duplicate/out-of-order capabilities are not
+compatible status. Validate host pin, Authority/Activation, Principal and
+lane first. Gate each C invocation on its own **observed** capability; an
+absent capability on a valid B/partial-C status is known unsupported for
+that operation, without sending a mutation. Do not retry a blocked C
+request as a B call, switch profile, call local root, or reinterpret a
+truncated status as an old peer.
+
+| Client × Authority | Required behavior |
+|---|---|
+| B × B | Existing exact management and ordinary status/operations unchanged; no C advertised. |
+| C × B | Same exact B set accepted; authorized B actions remain usable; both C features unavailable, no C operation sent. |
+| B × C | Ordinary status and B operation wire stay unchanged. B management status accepts C-disabled (B set); it may reject status with either C flag active because its validator intentionally requires the exact B array. No claim of healthy/compatible management status in that case. Upgrade management clients before enabling either C flag. |
+| C × C | C-disabled, principal-only, key-only and both enabled must be verified; only present feature may be attempted; ordinary B lane/Repository roles unchanged. |
+
+This chooses a matched management client/Authority upgrade where required,
+rather than adding alternate status RPCs, announcement-version negotiation
+or generic unknown capability acceptance. Existing pinned V1 B clients and
+their parser remain unchanged. An older client that deliberately sends a
+B operation without using status does not acquire C authority; its B action
+is still subject to actual B authorization. Verify all four client/server
+combinations with real separately built B and C CLI binaries and actual
+SSH, including a partial-C negative for each flag and no automatic fallback.
+DotWorks upgrades/pins its compatible CLI before enabling C controls or
+turning either server flag on; capability is never business authorization.
+
+### 5.3 First technical proof of the privileged boundary
+
+I/O and privilege behavior must be proven on **actual Docker Debian
+Bookworm sudo/OpenSSH packaging**, not a host shell mock, a substitute
+nonroot binary or ordinary pipes. Use the opt-in package only in a disposable
+isolated fixture and a deliberately **inert** helper with no linked key
+writer or DB credentials. No real key registry is mounted; use disposable
+SSH admission keys and independently monitored sentinel paths. Prove the exact
+digest-pinned executable and zero arguments, expected fixed cwd, absence
+of arbitrary cwd/exec/environment/run-as/extra-FD permitted routes, actual
+socketpair FD 0 in both directions without PTY/I/O proxy substitution,
+kernel-reported expected pre-transition peer UID/GID, and child/sudo
+monitor termination/reaping on cancellation or timeout. Verify no
+`--privileged` mode, Docker socket or broad privilege environment, and
+negative runs for wrong digest, path, args, UID, socket type, stale
+evidence and extra/ancillary FDs. Demonstrate unchanged sentinel registries
+and no DB mutations independently. Only a separate reviewed proof can
+admit a future real key writer to test.
+
+## 6. Implementation and acceptance gates (not approved)
+
+| Gate | Work and exit |
+|---|---|
+| C1 — nonroot Principal | Implement and validate Principal create/page alone under the explicit gate: no helper or sudo policy, exact insert/rollback, paging and machine compatibility. |
+| C2 — inert helper boundary | First privileged code is only the isolated inert Bookworm proof (§5.3); inspect the actual package/effective policy, prove socket/peer/cancel behavior. No real key reads/writes, no ordinary-key capability in this stage. Require an independent approval of proof before C3. |
+| C3 — key operations | Only then implement and validate real guarded key operations, audit durability, SSH semantics and failure/restore/compatibility regressions. Remain default disabled and stop for independent implementation review. |
+| D — integrated acceptance | Complete remaining ARM-01 end-to-end/performance and consumer evidence, separately gated; C design alone does not authorize D or E5.4. |
 
 Use real isolated Linux/OpenSSH/TLS PostgreSQL 17, independent client
 container and SQL/fs oracles. Compare exact rows, key bytes, file
@@ -306,11 +427,15 @@ repository.
 | C05 key custody | Add canonical ordinary key and authenticate separate real client with only actual Repo rights; management key collision both directions, wrong Principal, private/options/cert/malformed key, exact same key idempotence, correct key rotation. No helper operation affects management membership, identities or grants. |
 | C06 durability/faults | Inject before temp fsync/before rename, then after rename/before directory sync, failed/retried file and directory barriers, sink loss, disk/inode exhaustion, symlink/hardlink and selected-inode replacement. Distinguish known no-write and uncertainty by independent bytes; exact repeat reestablishes durability; foreign fingerprint refuses. |
 | C07 races/fencing | Live manager revoke and same-fingerprint fresh enrollment, hold request before dispatch, while privilege starts, at guard/DB gate, after rename and during protected frames; no mutation admitted after effective revoke, earlier in-flight action may be UNKNOWN, no lock held over remote output. Measure contention, clean retirement, audit outage and stuck helper fencing. Verify ordinary session semantics and no unrelated grant/row changes. |
-| C08 recover/compat | Same-config replacement preserves key state; known stale backup never enables automatically; explicit fence/DB witness/re-enrollment required. No `no-new-privileges` or broad package bypass, no extra ports/DB query interface. Synthetic standalone client only sees intended typed output; B and ordinary Restore/E5 regressions pass. |
+| C08 recover/compat | Same-config replacement preserves key/audit state; exact B/C matrix and partial flags (§5.2) on real separate binaries, no silent fallback; stale backup never enables automatically; explicit fence/DB witness/re-enrollment required. No broad package bypass, no extra ports/DB query interface. B/Restore/E5 regressions pass. |
+| C09 flags/retirement | Independent disable/enable, stale status/session/helper attempts across stopped upgrade, non-terminating helper and unresolved publication. Prove old processes absent before config replacement; forced stop never invents a terminal outcome. |
+| C10 audit capacity/recovery | Backing storage and logical cap reservation covers two full records before mutation; fail before write on quota/ENOSPC/reservation/record validation, exercise failed terminal after durable key change, incomplete tail survives restart and blocks next helper. Offline repair/archive, no synthetic success, local root emergency revoke still works. |
 
-**Review decisions requested:** C-D01 exact privilege transition and packaging;
-C-D02 process/descriptor trust and narrow immutable ABI; C-D03 authorization,
-custody, failure, audit and fencing. Independent security review of this
+**Re-review decisions requested:** C-D01 exact privilege transition and
+packaging; C-D02 process/descriptor trust and narrow immutable ABI; C-D03
+authorization, custody, failure/fencing and compatibility; C-D04 durable
+audit capacity and offline recovery. R01 → §5.1/C09; R02 → §5.2/C08;
+R03 → C-D04/C10; R04 → §5.3/C1–C3. Independent security review of this
 design is the gate to implementing C. The package policy, helper and
 fault tests themselves require separate real evidence before enabling the
 feature; no approval of those future artifacts is implied here.

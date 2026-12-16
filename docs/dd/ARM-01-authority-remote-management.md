@@ -66,8 +66,11 @@ This is an operational recovery contract, not a rollback detector inside an old 
 ### 3.3 Management process and small privileged writer
 
 The separate [ARM-01C privilege-transition and key custody proposal](ARM-01C-key-helper-threat-review.md)
-is the independent threat-review candidate for the first concrete helper.
-It is not implementation approval and does not change the accepted B lane.
+is the independent V0.2 threat re-review candidate for the first concrete
+helper. Its explicit feature/restart gates, B/C compatibility matrix, persistent
+audit reservation and staged C1/C2/C3 proof govern the proposed C details
+(including the concrete wait/lock/IPC choices below if approved). This is
+not implementation approval and does not change the accepted B lane.
 
 
 - Existing pinned OpenSSH host key, `HELLO/HELLO_ACK` version, expected Authority UUID/activation, original binding and actual Principal remain; the management forced entry additionally binds locally rendered management fingerprint and enrollment UUID. It checks the configured dedicated UID, exact fixed argv and SSH original command; user bytes cannot supply actor/fingerprint. Management lane rejects asset operations, ordinary lane rejects all authority-management operations. No arbitrary path, environment, executable, shell, SQL or DB URL from client.
@@ -168,7 +171,12 @@ Security negatives mandatory, including shared-fingerprint collision between cre
 
 1. **ARM-01A (current V0.2 candidate):** independent design re-review of R01–R06 and D01–D03, current profile/DB binding, management restore and local custody, status/ambiguity, and helper guard design boundary. No runtime coding before re-review approval and E5.3D completion.
 2. **ARM-01B:** implement dedicated management identity and remote Namespace/Repository + ordinary public Catalog, authenticated remote status and dual-profile/DB binding checks. Existing bootstrap SQL and ordinary reads reused. Test independently with real SSH; upon upstream interface acceptance unlock consumer DW-02/DW-03 if separately authorized. No principal/key mutation helper yet.
-3. **ARM-01C:** remote Principal + ordinary public-key maintenance, minimal helper only after separate concrete privilege/lock threat review, privilege/fault tests; no changes to repository core. Keep local CLI and emergency administration; no duplicate permanent logic.
+3. **ARM-01C:** after independent threat design approval, C1 nonroot remote
+   Principal, C2 inert real Bookworm sudo/IPC proof (no key mutation), and C3
+   guarded ordinary public-key operations only after proof approval. Separate
+   feature gates, offline changes, clear B/C compatibility and tested audit
+   recovery are specified in the [C threat proposal](ARM-01C-key-helper-threat-review.md).
+   Keep repository core and trusted local emergency administration unchanged.
 4. **ARM-01D:** complete A01…18 actual light-weight independent verification, final upstream CLI contract, packaging docs, standalone consumer synthetic proof; DotWorks real integration separately reviewed. Consumer changes: remove same-host Unix Socket and DotWorks-side privileged helper, retain CLI adapter, independent DB, audit and Service Principal; two profiles and feature gating. Do not implement or change DotWorks in this Dot PR. Existing E5 frozen criteria unchanged; if ARM code merges before formal G-DOT, final candidate review/regression and one final long run must evaluate the actual release tree, not reuse pre-ARM source proof blindly. No new provider or native macOS requirement.
 
 Contract impact after approval: update DD-01 authority role/namespace/principal permissions (no new Repository role); DD-02 CLI/wire/status and identity lanes; DD-04 host config, key and recovery/fencing; DD-05 ARM acceptance appendix distinct from prior 39 Must; README/FAQ/ops/Authority packaging; tests. No change DD-03 workspace, history model, transaction encoding, original recovery identity, immutability, existing feature scope. Do not overwrite historical design decisions or evidence. Keep ARM separate from E5.3C PR and do not weaken ordinary core acceptance.

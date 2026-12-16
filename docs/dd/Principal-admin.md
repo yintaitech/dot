@@ -32,4 +32,7 @@ recovery path. [ARM-01C](ARM-01C-key-helper-threat-review.md) proposes a
 separate authenticated management route with nonroot Principal operations
 and a narrowly qualified ordinary-key writer. It does not expose management
 enrollment, change Key/Principal/Repository role semantics, or authorize
-implementation before independent security design review.
+implementation before independent security design review. The proposed
+remote writer requires a persistent, bounded custody audit and a reviewed
+inert launcher proof. Audit damage or a disabled remote feature does not
+affect trusted host-local offline ordinary-key revocation.

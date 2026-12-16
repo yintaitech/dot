@@ -348,6 +348,13 @@ verified.
 `admin principal create/list` and `admin principal key add/list/revoke`
 on the management profile. Its private host-helper ABI, peer credentials,
 audit and custody rules are not public wire operations. The vetted B command,
-status, exit and complete-result rules remain authoritative and C cannot
-advertise unsupported/disabled capability. The proposal is for independent
-security review; do not install a helper or enable C from this document.
+status, exit and complete-result rules remain authoritative. The proposed
+C client accepts only the exact B management capability set or its three
+explicit C subsets; an absent feature is unsupported without dispatch.
+Existing B clients may reject management status with C enabled, so deploy
+a compatible C CLI before enabling C. No negotiation fallback, credential
+switch, local root substitute or mutation retry. Each C feature has its
+own current gate; an operation, helper and protected response must not use
+stale status. Change gates only while stopped and drained. The proposal is
+for independent security re-review; it does not install, enable or claim
+implementation of C.
