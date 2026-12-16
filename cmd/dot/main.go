@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/hostconfig"
@@ -43,7 +44,7 @@ func main() {
 	if route == "log" || route == "commit" || route == "freeze" || route == "detail" || route == "observe" {
 		converted, e := positionalDirectory(args)
 		if e != nil {
-			measuredExit(2)
+			measuredExit(writeInvalidArgs(args))
 		}
 		args = converted
 	}
@@ -66,6 +67,46 @@ func main() {
 	}
 	fmt.Fprintln(os.Stderr, "UNSUPPORTED: operation not enabled")
 	measuredExit(2)
+}
+
+// Fail closed with the ordinary machine-readable error envelope even when
+// positional normalization rejects input before the typed command parser.
+func invalidArgEnvelope(args []string) (string, map[string]any) {
+	format, command := "human", ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if valueOption(a) || a == "--confirm-instance" {
+			if i+1 >= len(args) {
+				break
+			}
+			if a == "--format" {
+				format = args[i+1]
+			}
+			i++
+			continue
+		}
+		if command == "" {
+			command = a
+		}
+	}
+	env := map[string]any{"schema": "dot-cli/1", "command": command, "status": "INVALID_INPUT"}
+	return format, env
+}
+func writeInvalidArgs(args []string) int {
+	format, env := invalidArgEnvelope(args)
+	if format == "json" || format == "jsonl" {
+		if format == "jsonl" {
+			env["type"] = "error"
+		}
+		if e := json.NewEncoder(os.Stdout).Encode(env); e != nil {
+			return 7
+		}
+	} else {
+		if _, e := fmt.Fprintln(os.Stderr, "INVALID_INPUT"); e != nil {
+			return 7
+		}
+	}
+	return 2
 }
 
 // Only options with a value can precede the public command. Consume their

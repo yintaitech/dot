@@ -189,13 +189,13 @@ func runRepoLifecycle(args []string) int {
 		}
 		if strings.HasPrefix(a, "-") {
 			if seen[a] || i+1 >= len(args) {
-				return 2
+				return writeInvalidArgs(args)
 			}
 			seen[a] = true
 			i++
 			v := args[i]
 			if v == "" {
-				return 2
+				return writeInvalidArgs(args)
 			}
 			switch a {
 			case "--format":
@@ -211,24 +211,24 @@ func runRepoLifecycle(args []string) int {
 			case "--workspace":
 				explicit = v
 			default:
-				return 2
+				return writeInvalidArgs(args)
 			}
 		} else {
 			positional = append(positional, a)
 		}
 	}
 	if (format != "human" && format != "json" && format != "jsonl" && format != "summary") || command == "" {
-		return 2
+		return writeInvalidArgs(args)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
 	fail := func(e error) int { return localFormat(os.Stdout, command, format, nil, e, false) }
 	if command == "init" || command == "clone" {
 		if revision != "" || len(positional) > 2 {
-			return 2
+			return writeInvalidArgs(args)
 		}
 		if remote != "" || repo != "" || len(positional) == 0 {
-			return 2
+			return writeInvalidArgs(args)
 		}
 		remote, label, addressErr := repositoryAddress(positional[0])
 		if addressErr != nil {
@@ -238,7 +238,7 @@ func runRepoLifecycle(args []string) int {
 		positional = positional[1:]
 
 		if explicit != "" && len(positional) != 0 {
-			return 2
+			return writeInvalidArgs(args)
 		}
 		if len(positional) == 1 {
 			target = positional[0]
@@ -249,7 +249,7 @@ func runRepoLifecycle(args []string) int {
 		} else if _, name, ok := history.SplitRepositoryName(label); ok {
 			target = name
 		} else {
-			return 2
+			return writeInvalidArgs(args)
 		}
 		target, e := absoluteLocal(target)
 		if e != nil {
@@ -263,7 +263,7 @@ func runRepoLifecycle(args []string) int {
 		return localFormat(os.Stdout, command, format, v, e, false)
 	}
 	if remote != "" || repo != "" || confirm != "" || (command == "update" || command == "add") && revision != "" || len(positional) > 1 || explicit != "" && len(positional) != 0 {
-		return 2
+		return writeInvalidArgs(args)
 	}
 	target := explicit
 	if len(positional) == 1 {
@@ -271,7 +271,7 @@ func runRepoLifecycle(args []string) int {
 	}
 	implicit := target == ""
 	if command == "add" && implicit {
-		return 2
+		return writeInvalidArgs(args)
 	}
 	path, e := absoluteLocal(target)
 	if e != nil {
@@ -315,7 +315,7 @@ func runRepoLifecycle(args []string) int {
 		return localFormat(os.Stdout, command, format, v, e, already)
 	}
 	if command != "checkout" && command != "update" {
-		return 2
+		return writeInvalidArgs(args)
 	}
 	v, e := workspace.LocalCheckout(ctx, h, name, revision, command == "update")
 	return writeWorkspaceResult(os.Stdout, command, format, v, e)

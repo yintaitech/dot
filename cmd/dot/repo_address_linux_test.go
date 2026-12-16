@@ -27,3 +27,14 @@ func TestRepositoryAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidPositionalEnvelope(t *testing.T) {
+	args := []string{"--format", "jsonl", "log", "--remote", "fixture", "--limit"}
+	if _, e := positionalDirectory(args); e == nil {
+		t.Fatal("missing limit was accepted")
+	}
+	format, env := invalidArgEnvelope(args)
+	if format != "jsonl" || env["command"] != "log" || env["status"] != "INVALID_INPUT" || env["data"] != nil {
+		t.Fatal(format, env)
+	}
+}
