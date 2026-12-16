@@ -1,6 +1,6 @@
 # Dot · FAQ
 
-> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Future local model: clone entire authorized Repo or init existing local directory against empty remote; add one existing directory creates/enrolls Strand, not staging. Commit commits only managed Strand; no hidden Add or Push. Existing historical import guidance applies to per-Strand ordinary files, not old init grammar. See [Repo-Local-01](dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** V0.2: empty Repo Init/Clone, directory Add creates one Strand/Genesis but no business commit; same legal name unique and exactly directory. Checkout existing remote member by name (not implicit Add). dot update customer1 updates only that managed Strand; root no-target update/commit rejected. No durable all-member synchronization. See [current candidate](dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
 
 ## Is Dot a database?
 
@@ -61,3 +61,7 @@ The first two rules cover Git metadata directories and worktree pointer files at
 ## What does commit submit after freeze?
 
 A plain `dot commit -m MESSAGE` scans the entire workspace again and submits all effective changes directly to the authority, including new files and deletions. There is no separate push. For a reviewed submission, use `dot freeze --format json`. The independent reviewer verifies the frozen assets and computes the full `input_digest` with the exact message and optional context as specified in [DD-02 §6](dd/DD-02-cli-and-ssh.md#6-frozen-input-binding-v2-independent-freeze). Retain the key, authority binding, base and approved digest. Pass that digest to `dot commit -m MESSAGE --expect INPUT_DIGEST`. Supplying the asset digest alone fails. Later edits stay local.
+
+## How do I obtain another customer's assets after initialization? (V0.2 candidate)
+
+Use dot strand list to discover the currently authorized remote members. Then dot checkout customer2 for the exact unique remote name, if not already enrolled and the target is absent or safely empty. dot update customer1 updates only an already managed directory. No command updates all customers or implicitly creates/attaches a new Strand. A definitive Add name conflict releases the original local intent only after verified permanent remote rejection; uncertain requests retain their recovery association.

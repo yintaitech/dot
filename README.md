@@ -1,6 +1,6 @@
 # Dot
 
-> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Proposed new interface: dot init production:customers, dot add customer1, dot commit customer1 -m 'Initial customer data'. Empty Repo is valid; each local clone owns its .dot/SQLite, no global workspace registry. This is a design review candidate only, not the currently implemented CLI or a released product. See [Repo-Local-01](docs/dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Candidate V0.2: dot init production:customers; dot add customer1; dot commit customer1 -m 'Initial customer data'. Or dot clone production:customers once, dot strand list, dot checkout customer2, dot update customer1, dot commit customer1. Zero Strand legal, same legal name unique per repo and equals directory, .dot local. No whole-Repo Update/batch writes. Not implemented/released yet. See [current candidate](docs/dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
 
 **Git for code. Dot for state.**
 

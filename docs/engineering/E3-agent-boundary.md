@@ -1,6 +1,6 @@
 # E3 — External Agent isolation and trusted review boundary
 
-> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Historical E3 test profile retains its evidence and remains an optional stricter Harness deployment. Planned repository-local .dot is not required to be outside Agent-visible root by Dot itself; actual Agent isolation, credential placement and approval quiescence are the Harness's responsibility. Existing fixture must be adapted/reverified in future implementation, not declared passed here. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Historical E3 optional stricter Harness profile remains evidence. V0.2 .dot belongs to local trusted Repo, direct unique names, single-Strand operations; no external Workspace Registry, Agent isolation is configured by Harness. Actual revalidation separately authorized. See [current candidate](../dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
 
 Status: disposable Linux/ext4 CI profile candidate, not a production sandbox certification.
 

@@ -78,4 +78,4 @@ PR17–19 repository authorization, collection sync and host principal administr
 
 ## Repository architecture change (2026-12-16)
 
-[Repo-Local-01](dd/Repo-Local-01.md) is the new detailed-design gate (G-RL OPEN). Repo-Fast-Init-01 implementation paused/superseded. PR21 remains Draft. Preserve remote Scale-02 and historical actual calibration; next gates after independent design acceptance: authorized Repo-Local-02 (local format/locator/state), -03 lifecycle/CLI/clone, regression and separate calibration. Formal 120k/200k, E5 and production remain paused; no new capacity assertion.
+[Repo-Local-01 V0.2](dd/Repo-Local-01.md) is the current G-RL re-review candidate. Only initial whole clone, then explicit named Checkout and single-strand Update/Commit. Local independent .dot, no global Registry/catalog refresh, unique legal name directly mapped; Add terminal receipt. Original Repo-Scale-02 remote code and measured data retained, prior local scope superseded. PR21 Draft. Repo-Local-02/-03, regression/calibration separately authorized; formal 120k/200k, E5 and production paused.

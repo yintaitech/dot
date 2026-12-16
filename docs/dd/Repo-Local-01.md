@@ -1,206 +1,214 @@
-# Repo-Local-01 — Repository 自包含架构与目录 CLI 详细设计
+# Repo-Local-01 — Repository 自包含架构与目录 CLI
 
-**状态：V0.1，G-RL 独立评审候选；仅设计，未授权编码。** 负责人于 2026-12-16 09:06（UTC+08）明确调整方向。基线 PR #21 HEAD `27e49b7a8dbd0547d27a20195283022cf1b15c90`；保留已复审的远端 Catalog、批量 Snapshot（`c8ee32d`）及 [1k/10k 实测](../engineering/Repo-Scale-02-calibration.md)。Repo-Fast-Init-01 停止实施，旧全局 Registry 路线不作为后续实现要求。PR #21 保持 Draft；正式 120k/200k、E5、生产均暂停。本文及配套 [影响与退役清单](Repo-Local-01-impact.md) 是一个候选变更集，G-RL 通过前不宣称取代已经合并的实际代码；G-RL 后只在另行授权的实施阶段替换旧路径。
+**V0.2 · G-RL 待复审，仅设计，未授权实现。** 负责人 2026-12-16 09:34（UTC+08）复审基线 [acd9ca6](https://github.com/yintaitech/dot/tree/acd9ca6107b3e1039a7bf1ac4d8ec8a9e3db5cbd)，Request Changes R01–R12。本版完整替代 V0.1 候选，PR #21 保持 Draft。原 Repo-Fast-Init-01 不实施，120k/200k、E5、生产均暂停，保留 [原 1k/10k 性能证据](../engineering/Repo-Scale-02-calibration.md)。[配套 Impact](Repo-Local-01-impact.md) 与本篇同审。
 
-## 1. 裁决与目标
+## 1. 统一裁决
 
-| ID | 拟冻结契约 |
+| ID | V0.2 决策（对应复审） |
 |---|---|
-| RL01/R01 | 每个本地 Repository 自包含 SQLite、工作文件、Base、Freeze、Pending、锁；删除全局 Workspace Registry，Client 仅配置 Remote/信任/凭据。 |
-| RL02/R02 | 从实际 CWD 向上定位唯一 Repository；路径相对、实例身份独立、同文件系统静止整体移动、拒绝副本自动成为新实例。可信本地编辑者不是隔离沙箱。 |
-| RL03/R03 | Repository 0～N Strand 独立存在；空 Clone/Init 合法；Init 不写远端、不默纳管；Checkout 只读取既有 Strand。 |
-| RL04/R04 | 单目录 Add 建立持久绑定和远端 Genesis，原请求可幂等恢复；不暂存、不提交业务变更。 |
-| RL05/R05 | 目录是操作入口、Strand 是事务单元；根目录 Commit 必须指定唯一目标；Freeze/Input Digest/Result/Resolve 契约不变。 |
-| RL06/R06 | Clone 私有整仓构建、一次无覆盖 Rename、最终 fsync；未发布失败不需要逐客户恢复；Init 只发布 .dot。 |
-| RL07/R07 | READY 表示本地完整发布而非远端最新；独立 pin、完整校验、最终授权；已发布目录观察单调且不可替换有状态文件。 |
-| RL08/R08 | 消除重复 SQLite 事务/Slot 移动/持久化中间状态，再限定并行流水线；不削弱已发布数据耐久性。 |
-| RL09/R09 | 已发布 Repository 保留原 Standalone 事务可靠性、冻包、未确认结果、跨 Authority 合法继任及业务审批绑定；不同客户普通处理不锁全仓。 |
-| RL10/R10 | 1k/10k 同环境、同资产对照与全量独立校验；1k ≤20s、10k ≤200s 为候选第一阶段目标，10s/100s 为探索目标。 |
-| RL11/R11 | 新 24 项生命周期验收、扩展故障/竞态/安全回归；旧 E3/E4 事实保留，不追认。 |
-| RL12/R12 | HLD/SRS/DD/CLI/运维/测试统一修订；仅一种新本地格式，无静默迁移、重置或两套 Registry 长期共存。 |
+| R01 | 只在初始化 Clone 全仓；取消全仓 Update、集合观察与恢复、持续同步和自动新增成员检出。完整 Catalog 是有界临时查询。 |
+| R02 | 同 Repo 的合法 Strand 名字严格唯一，等于本地一级目录名；数据库唯一约束，无 fallback 映射、无重命名。 |
+| R03 | Add 创建远端 Strand+Genesis，按原请求安全恢复；确切永久未接受可释放本地占位，未知保留。最小创建回执，不复制业务 commit system。 |
+| R04 | 以当前 Repo + 唯一名称按需 Checkout 已有 Strand；Update 只处理已纳管单 Strand。 |
+| R05 | 目录 CLI，根无目标仅 Status 等 Repo 级明确命令；根无目标 Update/Commit 拒绝。无批量 Add/Commit、文件暂存、跨 Strand 写入。 |
+| R06 | Clone capture 固定 pins，最后轻量当前 Repo 授权检查，不二次要求全仓最新；READY≠Fresh。 |
+| R07 | 可信本地编辑模型，仅必要的路径/身份/事务完整性检查；无全局物理注册、全仓扫描或复杂防复制机制。 |
+| R08 | 私有 staging + durable seal + 单次 no-replace rename + fsync，失败可重建；无父目录持久票据、锁与逐成员恢复。 |
+| R09 | .dot 内最小 per-Repo SQLite: metadata、workspace binding、单 Strand Add/Checkout intent；必要版本水位归入 workspace state，不维护 Catalog 副本。 |
+| R10 | 原 E3/E4 单 Strand 历史、Base/Freeze/Pending/Result/Resolve、独立授权、正常事务/故障回归不变。 |
+| R11 | Clone 1k≤20s/10k≤200s，探索10s/100s；校准单操作及并发，不再验收全仓增量 Update。 |
+| R12 | 同步修订 Definition/SRS/HLD/DD/工程/CLI；明确旧代码退役清单与测试门禁。 |
 
-设计哲学：Dot 是面向 Agent 优化的通用版本管理；文件系统负责目录组织，Repository 负责本地管理，Strand 负责独立历史与单事务，Authority 负责授权与权威历史，Harness 负责隔离和业务审批。没有 Repository Revision、Genesis、Commit、跨 Strand 原子事务、远端 shell、后台同步服务或文件暂存区。原六核心对象、39 Must 的业务无关能力维持；本次修改其本地接口和实现条件，旧验收不可直接作为新实现通过证据。
+全仓初始化，按需 Checkout，单 Strand Update，单 Strand Commit。Repository 是资产组织、授权与本地状态边界，独立存在、0～N Strands；Directory 是使用入口、Strand 是独立版本及事务单元、Authority 是远端授权/权威历史、Harness 是 Agent 隔离/业务审批。Dot 不是安全沙箱。无 Repo Revision/Genesis/Commit、跨 Strand atomic transaction、新后台服务或业务暂存。39 Must、六个核心概念及原有业务无关保证保留。
 
-## 2. 本地布局与身份
+## 2. Repository 自包含与路径模型（R07）
 
 ```
 customers/
   .dot/
-    config                 # 严格格式、版本、实例与远端绑定；不含密钥
-    registry.sqlite        # 唯一目录绑定及 catalog 水位，纯元数据
-    registry.sqlite-wal    # SQLite 自行管理；可能不存在
+    config                  # 格式、instance UUID、远端 Repo/Authority/Principal
+    registry.sqlite         # 本仓目录绑定与未完成 Add/Checkout
+    registry.sqlite-wal     # SQLite 管理
     registry.sqlite-shm
-    workspaces/
-      <workspace UUID>/
-        state              # 原 versioned/checksummed workspace record 的新相对布局
-        generations/       # 完整已验证 Base；必要的旧/目标代及恢复材料
-        packages/          # 仅按需：精确 Freeze、Pending/终局相关材料
-        transitions/       # 仅按需：checkout/update/commit 恢复材料
-    locks/
-      structure           # 单 Repo 稳定 inode
-      <workspace UUID>    # 按需创建；同一持续绑定锁不换 inode
-    staging/              # 已发布仓库的有界事务临时材料，非初始化全局目录
+    workspaces/<workspace UUID>/
+      state                 # 原单 Strand versioned/checksummed record
+      generations/          # Base 与恢复必须的旧/新状态
+      packages/             # Freeze/Pending，按需
+      transitions/          # 单 Strand checkout/update/commit journal，按需
+    locks/                  # 本仓结构短锁；每 workspace 稳定锁按需
+    publish-seal            # 初始化完成证据，不是当前版本索引
+    ready                   # 仅首发完成耐久确认后建立
   customer1/
   customer2/
-  untracked-folder/       # 允许存在，不自动纳管或提交
+  untracked-folder/         # 未纳管，不自动 Add/Commit
 ```
 
-- `config` 用现有严格 JSON/envelope 工具（独立 magic + format_version=4；不复用旧外置 v3 schema 标识），包含 local_instance_id 随机 UUID、repo_id、remote_label/profile、原 authority binding（lineage/activation/host-key 既有编码）、principal_id、root_anchor、初始化类型及协议版本；SQLite singleton 绑定 config 的精确摘要/instance/repo。远端名称是显示标签，绝非身份。新独立 Clone 即便同 Repo/目录名也须新 instance、workspace UUID 和独立物理锁。
-- Root anchor 在创建时记录完整物理根和 .dot 目录的 device/inode；每个登记目录及 slot 记录各自身份。打开时按物理目录描述符严格检查，拒绝 symlink、路径置换、硬链接替换受管文件、跨 mount/bind alias、特殊对象、异常重复身份。不持久化绝对路径作查找键；持久身份只用于本地普通损坏、复制/替换检测，不代替远端授权。运行期 mount ID 可检测挂载穿越，不把瞬时 mount ID 当作永久 relocation key；设备/文件系统不可确认时保守拒绝。静止同一文件系统整体目录 Rename 支持：所有相对键、inode、instance、原 request key 不变，不需重新登记或改写冻结摘要。禁止运行中移动、单独移动/重命名管理目录、跨文件系统复制搬迁、普通 cp 作为 Clone；复制会产生新 inode，校验拒绝。迁移工具不在本期。可信用户全盘协同修改元数据不在安全承诺内。
-- Client 仍可用现有 root-controlled SSH profiles 与授权 continuity proof，保留 strict host key、Admin/Operator 和 Principal 身份；配置仅选择已注册 profile，不能以本地 config、环境变量、CLI 参数直接注入 HostKey/Principal/原 authority 或重定向 pending。无强制 WorkspaceParent/外置 Registry/全局 Stage；客户端配置加载不需要先开数据库。
-- `.dot` 可由可信用户读取，不是业务资产；Repo 根的 .dot 绝不扫描，Strand 根 .dot 继续使用原 ValidatePath 保留字规则。禁止在仓库内 Init/Clone 新 Repo，发现实际嵌套 Repo 标记（包括坏 config/registry）阻断扫描及结构操作，不忽略可能的历史资产。原协议允许普通非 Repository 的嵌套路径如 `a/.dot`，其合法历史不更改；不得把真正的内部元数据当普通文件提交，也不得静默过滤既有历史路径。嵌套标记辨识、保留原 literal 路径测试和拒绝的边界由 G-RL 审查。清楚区分本地可信访问与 Harness 按需只读/隔离，不承诺 Dot 自身阻止同 UID 恶意改全部文件。
-- 向上定位用实际 CWD 的 fd 链，从最近标记开始，不跟随 symlink；只要遇到 .dot（包括普通文件、部分、损坏、旧版本）就**停止向上**并严格查验，不回退。所有正常仓库操作要求已验证实例；根目录指定路径时只在同一实例内解析，禁止嵌套、越界及隐式新建。无标记时 NOT_REPOSITORY（本地元数据全部丢失时不凭普通文件猜测曾经受管；无法从完全无痕目录证明旧状态不存在）。不允许在已有仓库子目录初始化，故不承诺检测被人完全抹除的非法嵌套实例。Init 必须用户显式指定空远端，发现已知旧状态或未决记录时拒绝；运维经独立原 key 恢复，不以“未找到 .dot”授权销毁/重建。
-- 平台继续 Linux/ext4 受支持范围，确切 UTF-8、字节区分大小写，非支持文件系统/不支持原子无覆盖 Rename 或 SQLite durability 时明确拒绝。不扩大 macOS/Windows 生产支持声明。
+Client 配置只含受信 Remote/profile、SSH host key/credentials、Principal 映射、Authority 连续性证明；不含 Workspace Registry、外置 Stage 或强制 WorkspaceParent。config 严格版本、instance_id UUID、repo_id、原 remote/profile/authority binding/principal，数据库 singleton 精确绑定 instance/repo/config digest；不保存凭据。新 Clone 产生独立 instance；本地元数据不授予远端权限。
 
-## 3. SQLite v4 候选物理 Schema
+**物理身份最小化。** 不持久注册 Repository/.dot/slot 的全局 device/inode/mount 元组，也不做每次操作的全仓验证或跨仓身份查询。普通操作打开物理 CWD，定位最近 .dot（任何存在但不合规的 marker 均停止并报错，不向上回退）；以真实 repo/dirfd 解析一级路径，校验 config/DB singleton、选中 workspace 的 scope、state checksum、Base、引用的 artifact 和锁关联。打开当前文件时做 no-follow/beneath、设备/挂载穿越、特殊文件/硬链接及 fd 身份检查；不把动态 mount ID 当持久身份。持久保留**选中 Strand 根**的 device/inode（以及已有单事务意图中必须校验的实际临时/目标文件身份），目的是防止目录被替换却使用旧 Base 推导删除或恢复时覆盖别的目录；不存全仓 inode 索引，不做全库 slot 扫描。初始 Clone 在一次完整确认时检查所有生成成员与封存，不把这个工作扩大到普通客户操作。SQLite/records 名字绑定与完整性失败关闭，不根据空目录或猜测重建。
 
-复用 `modernc.org/sqlite`、STRICT、foreign_keys ON、WAL + FULL、4KiB 页、1GiB 主库上限（独立 WAL/暂存/文件字节/inode 门禁），复用现有 SQLite writer/读取/严格 schema 辨识，不将业务字节写数据库。不复用全局 registry_id/absolute anchor/claim/collection/physical_binding 全局键。下表是实现必须兑现的表、键、索引与关系，不是新领域对象。UUID BLOB16、digest BLOB32、序列 int64 非负，字符串 BINARY 规范编码；保留原序列/长度约束，空值只允许状态规定的列。Schema ID 采用 local-repo 专用 application_id（建议 DOTL=0x444f544c）与 user_version=4；与旧 DOTR v1/v2/v3 明确区分，读取 DB 不创建文件也不执行迁移。
+同一支持文件系统上静止整体 Rename/移动有效（相对路径、instance、Strand root inode 与 pending key 不变）；先停止 Dot 与编辑者，正常重新打开、校验选中状态。跨文件系统搬移、普通 cp（尤其 Pending 副本）不是受支持的独立 Clone；不尝试自动识别所有可能副本、不为此建设复制防御系统。复制出来的元数据不能自动获得新 instance/原请求身份；如需新独立工作区用 Clone。若目录替换/设备身份无法确认，保留本地状态并明确阻断；不能当成空工作区。恶意同 UID 协同篡改所有本地文件不在威胁模型内。
 
-| 表 | 最小列与约束 |
-|---|---|
-| repo_meta | singleton=1, instance_id, repo_id, config_digest, root_anchor, init_kind, init_seal, published_format；local_state=READY/STRUCTURE_RECOVERY_REQUIRED，initial 完整 seal 绑定首发内容（历史收据，不随普通经营更新）；catalog_generation nullable（只有私有构建过程中为空），blocked_reason nullable；计数可从绑定行/观察派生，不维护跨仓 quota。 |
-| workspace | workspace_id PK, relative_dir UNIQUE, strand_id UNIQUE nullable（ADD_INTENT 未取得结果可空；本设计预分配 ID，正常非空）, label, phase ADD_INTENT/CHECKOUT_INTENT/REGISTERED, root_anchor nullable（Checkout 创建前为空）, slot_anchor nullable, creation_receipt nullable；CHECK phase/所需字段组合；REGISTERED 必须拥有确切 scope、root/slot 和可验证 state，Base 只由 workspace state 记录提供，不在 SQL 再维护一个可变 Base 指针。 |
-| add_intent | workspace_id PK/FK workspace, request_id UNIQUE, proposed_strand_id UNIQUE, original_authority, owner_principal, request_binding_digest, exact_label, original_root_anchor, receipt nullable, phase PREPARED/RESULT_KNOWN；持久化先于发送。收到结果后 atomically 保存确切 Genesis receipt；完成 REGISTERED 后只保留 workspace 中必要不可变创建绑定（request ID, actor, exact name, strand, genesis），清除活动 intent；原 request 永不作为业务 commit key。 |
-| checkout_intent | workspace_id PK/FK workspace, requested_revision（指定 UUID 或明确 HEAD selector）, pin_revision, pin_seq, original authority/actor, root_anchor/owned staging, phase；选择到确切 pin 后不得将 HEAD 重试解释为新 pin；已存在工作区 checkout 用原 state transition，不引入第二套 journal。 |
-| catalog_generation | generation_uuid PK, count CHECK 0..200000, digest, repo/authority/actor, seal；最多活动 current 和必要构建/旧代，事务切换。 |
-| catalog_member | generation FK, strand_id, label, revision_id, seq, PRIMARY KEY(generation,strand_id)，按 label 非唯一索引；完整 catalog 不代表已本地同步。 |
-| known_pin | strand_id PK, seq, revision_id；每个已验证本地接受/确切远端观察所见的最高 pin，防止本地 Commit 后收到低于已知的 catalog；只更新经原协议认证/确认结果的 pin，与已接受 base pointer 不混同。 |
+只支持现有 Linux、case-sensitive UTF-8 本地文件系统和可验证的 durable fsync/no-replace rename；不扩大 macOS/Windows、NFS、casefold filesystem 支持。禁止 Init/Clone 嵌套 Repo；仓库根 .dot 不进入任何业务扫描；Strand 根 .dot/.dotignore 继续原规范（.dotignore 文件自身按旧版本规则），不允许实际嵌套 Repository 元数据进入候选。既有协议合法的普通内部路径如 a/.dot（并非嵌套 Dot metadata）不改变 historical path semantics；发现真实或部分嵌套标记拒绝而非静默删除历史资产。Harness 可独立实现只读挂载、隔离 Agent、审批与凭据管控。
 
-约束：已分配/待恢复 workspace 行也占 200,000 本仓成员上限；完整 Catalog cap 200,000、label 4096 bytes、wire 双向/spool/逻辑 512MiB 等 RSC 已实现门禁维持。不能把 200k catalog/metadata 解释为任意文件组合可物理落盘。Add/Checkout 在发出可能改变结构的请求前短事务预留本仓路径、UUID、容量及本地 journal 空间；远端由 Add 引入但本地未完成仍占位。仓储余量不足拒绝新建，已承诺恢复不得因新增占位抢占；预留由本仓实际 workspace 行表达，无单独 global quota/claim 机制。Catalog 收到超限或部分流不得宣称完整，记录只读诊断；已验证的完整新观察必须持久化再允许 refresh/发布（观察事务失败设本仓阻断，见 §8）。保持独立磁盘/inode/encoded byte/SQLite WAL 预算，限额是 admission，不允许破坏已有事务修复。
+## 3. 最小本地 Schema（R01/R09）
 
-`workspace_id`、目录、远端 Strand 三者一对一；相对目录仅一级，不允许嵌套或路径交叉；同一 repo 内发现物理 alias 失败。当 READY 单元的 state 文件缺失/损坏，禁止构造空 Base 或从远端覆盖。单 workspace 出错不必阻塞其他健康 Strand 的普通提交；校验到 repo/config/schema/结构不一致涉及身份时整个 repo fail closed。Registry verify 在当前仓库上下文逐行与真实目录、slot、Base/状态相验（空仓也成功）；不扫描全局目录或要求全局 init。临时态和 orphan 的身份化诊断可读、不可静默重置。无需在 SQLite 重复存储 pending input、全部 Manifest 或业务内容。
+复用 modernc SQLite STRICT、foreign keys、WAL/FULL、独立 1GiB main DB page limit（WAL、暂存、内容、inode 另有边界）；DOTL application_id 0x444f544c、user_version=4，拒绝原全局 DOTR v1/v2/v3，未批准迁移；读取不自动 create。UUID16、digest32、严格 UTF-8/SQLite BINARY、序列非负，状态约束明确。
 
-## 4. 目录映射与命令解析
-
-- Add 仅一级、存在的真实普通目录，名字通过现有 `history.ValidateRelativePath` 的单组件 UTF-8/byte≤255/无控制字符/backslash 等检查，加拒绝 .dot、.dotignore、保留前缀 `.dot-strand-`（以及内部临时目录命名空间），拒绝嵌套 Repo 标记或有既存绑定的别名。默认 exact directory basename 成为远端 Strand label（大小写与 UTF-8 字节不改写）。不支持移动/renaming 单 Strand、显式 Add 指定另一名称、glob 扩展成多参数、多个目录或单文件。shell 已展开为唯一真实目录时 CLI 只看到一个参数；未展开的 glob 不由 CLI 解释，文档禁止用作批量。路径以 `--` 终止选项支持以 - 开头的合法名称。
-- 既有远端允许任意合规 4096 字节 label 并可能重名；不能将它直接拼文件路径。Clone 预计算全量映射：可安全作为一级目录且本 catalog 中字节唯一的 label 用原名；非安全/超255字节、保留组件、同名（每个重复均如此）用 `.dot-strand-<canonical-uuid>`（用户 Add 不得选择该前缀）；使用 exact bound mapping，名称不等于 ID。普通仓库名作为 clone 默认目标也须安全，否则要求显式目录。映射写入 SQLite；后续 update 不因 label 变化/新重名改已有路径，给新增成员按已有绑定+完整 catalog 分配确定映射。与未纳管文件/目录冲突时报告 PATH_CONFLICT，不自动覆盖、采用另一名称偷偷跳过或将它纳管。即使 label 是 UUID 也不与 UUID fallback 前缀冲突。JSONL/list 显示 id、label、path，名字可差异；浏览目录无需知道 UUID。明确不改变远端既有 label/history；Add 在发布事务中拒绝其他 Strand exact 同名（不是根据名称判断重试）。详见 §6。
-- 所有显式路径从物理 CWD 解释；允许 `.`、普通相对路径及同仓绝对路径（拒绝 `..`、symlink/cross-mount、跨仓目标）；显式 Strand 参数必须解析到一级绑定根，不能把文件/子目录当做选择性提交。省略参数时从当前受管 Strand 根或子目录推导整个 Strand；在未受管子目录不自动猜测父 Repo 的某个 Strand。仓库根不带目标，只有定义为 Repo 命令的允许。显式目标和已有低层 ID/remote 选择器不能相互矛盾；变更操作不接受另一绑定覆盖。
-- Parser 一次确定 command、各选项值和最多一个 positional；不再遍历任意 argv 寻找命令，保留 P1 freeze/status 参数值回归；`--format` 输出错误非零（历史 exit contract），空/重复目标和多位置参数在任何远端写入前拒绝。路径可以是命令词；使用 -- 支持特殊目录名，不把 shell 模式当批量功能。
-
-| 命令 | 首期正式语法及作用域 |
-|---|---|
-| clone | `dot clone PROFILE:REPO [DIR]`，DIR 默认安全名称；目标不存在，完整 catalog；UUID locator 可用 `--remote P --repository R [DIR]`（不同时给 locator）。 |
-| init | `dot init PROFILE:REPO [DIR]`，DIR 默认当前已有目录；确认远端空 Repo，初始化 .dot、不建 Strand，不自动扫描/提交。UUID 对等语法。 |
-| add | `dot add DIRECTORY`，仅同仓一级已有目录、恰一目标；不是 index，CREATE + 绑定；无参数或多参数拒绝。 |
-| checkout | `dot checkout DIRECTORY [--revision ID]` 对已登记 Strand 取 exact pin/HEAD，保留 clean/no-pending safeguards；`dot checkout PROFILE:REPO/STRAND DIRECTORY [--revision ID]` 或 exact --repository/--strand 从同仓 root 注册已有远端、目标不存在/明确空且无绑定；不创建远端、不导入未纳管非空目录；existing 同 ID 可精确重试。checkout 无目标在 Strand 内沿用绑定；在 Repo 根拒绝。无仓库时先 clone/init（非空远端不允许 init，故先 clone）；不再支持独立外置 workspace。 |
-| status | 根无参数：本地仓库摘要及成员各状态（未管理/未完成 Add/Checkout、dirty、pending、READY 与 freshness）；空仓合法；`status DIRECTORY` 单 Strand，默认未指定目标在其下同样。无网络。对未知未纳管目录给出 UNMANAGED/NOT_FOUND，不假伪合法空 Strand。 |
-| update | 根无参数：完整 Catalog 与按独立 pin 的增量更新；`update DIRECTORY` 或 Strand 内省略：仅一 Strand；不覆盖 dirty/pending 并报告阻断。 |
-| diff | `dot diff [DIRECTORY]` / `--from R1 --to R2` / 原版本 diff，须确切 Strand；路径参数不等于文件选择。根无 Strand 拒绝。 |
-| freeze | `dot freeze [DIRECTORY]`，完整候选；返回原 asset_digest/request/authority，非普通 status。 |
-| commit | `dot commit [DIRECTORY] -m MESSAGE [--context TEXT] [--expect DIGEST]`；必须登记完整 Strand，保留原 no-change-only no-message 检查；根无目标拒绝即便只有一成员；无隐式 Add、push、跨 Strand 或文件暂存。 |
-| log/show/verify | `dot log [DIRECTORY] [--revision ID] [--limit N]`；`dot show [DIRECTORY] --revision ID` 及既有 asset/version/transaction/path/output 精确选择器；`dot verify [DIRECTORY]`，根不推断 Strand。保留 detached exact authorized read selectors 和 host `verify --authority`；机器 schema 及 exact historical output 保持。 |
-| result/resolve | `dot result [DIRECTORY] --pending` / `dot resolve [DIRECTORY] --pending` 原 key 恢复；保留 detached `--remote --authority --repository --strand --owner --request`（原 key 与权限校验，不要求 local repo）；不能用 Add key 假装 commit result。 |
-| admin/strand list | 保留既有 Authority host principal/key/repo bootstrap 和授权 admin、远端 `strand list` 只读发现。普通 `strand create` 公开命令退役；保留一个 Add 专用受限创建协议，不保留第二普通写入口。 `dot admin registry verify` 改为当前本地 Repo verify（仅维护兼容 alias，不是全局数据库），删除全局 registry init。 |
-
-`--workspace PATH` 不再公开作为默认选择器，兼容期只允许作为同仓明确路径的 alias、不得与 positional 同时出现；没有新 architecture runtime 与旧路径双栈，其他独立部署的旧客户端明确不兼容；读取历史/远端 admin/Detached recovery 必须可不依赖本地目录。既有 SSH/JSON envelope、exit codes 0/2/3/4/5/6/7/8/9 按原定义；新稳定 reason: NOT_REPOSITORY/UNMANAGED/ADD_INCOMPLETE/PATH_CONFLICT/ALREADY_MANAGED/INCOMPATIBLE_LOCAL_FORMAT/CLONE_PUBLICATION_UNCERTAIN/CREATE_REQUEST_BINDING_MISMATCH 等映射既有语义（详见 §10）。迁移前在 G-RL 冻结精确命令表与 oracle，不维持重叠 legacy workflows。
-
-## 5. Repository 初始化流程
-
-### 5.1 Clone (0～N)
-
-1. 在 client trust 中解析远端 exact ID/授权 label（重名拒绝），核对 profile/authority/principal；取得完整授权 Catalog，含空集合合法 envelope/END/EOF/SSH success，不能将拒绝/截断当空。验证全量 count/digest/order、UUID、label、Revision & Sequence、独立上限及映射。不存在远端 Repo 与无权限不泄漏区别。选择每 Strand 独立 pin；不引入跨 Strand 原子时间点。
-2. 在目标父目录同文件系统创建唯一命名、mode 0700 私有 sibling stage。使用 target-specific 短生命周期初始化票据和锁（§7），不是注册中心；已有目标、已知旧 registry/未知结果不覆盖。构建 .dot/config、SQLite 及所有 child root，保存 instance 和各 scope/anchor。
-3. 按现有 bounded batch 协议请求 exact pins（不能用变化后的 HEAD 替代），完成整批身份、Manifest、content、target/base/logical budgets、transcript END、EOF 和 SSH exit 后才能使用；不把一段 streaming output 当完整。按验证好的 snapshot 直接构建最终 Base + live 两份独立内容（无 writable hardlink）；仅完整受保护的已验证对象可入封存。设置 workspace state READY，原 manifest/bytes 规则保持；不需要为每客户发布意图或单独 fsync/commit 中间状态。
-4. 分批（建议≤4096 metadata rows/txn）写本仓私有 SQLite，prepared statements、复用连接；写 catalog/known pins/workspace rows，允许未发布期间使用 SQLite NORMAL 的 WAL 批处理（不允许 OFF/跳过已发布数据确认）。最终完整对账：catalog 0..N 与每 row/slot/live 一一对应、identity/base/sequence、Manifest/内容 digest、没有额外管理对象、边界、完整性；来源验证及写入字节 hash/length，落盘元数据核对；无法保持写入完整性证明时重读实际，真实 acceptance 独立全量字节复核。封存 inventory digest 绑定所有目录名、scope、pin、manifest、state digest、anchors、catalog digest 和 config；这不是 Repository Revision/权威认知。
-5. 结束所有文件 worker；要求最终 role/lineage/principal 独立核验。可用同一原授权 Catalog 做最终完整核验（不另建服务）。若新增 Strand/Revision 合法，仅将新完整观察写入 catalog/known_pin 与当前 checked-out rows 分离，READY+STALE（需要更新），不下载或替换已经封存版本，不存在全仓最终“最新”承诺；遇成员收缩、版本回退、相同 seq 不同 Revision、身份/授权失败则不发布。最终授权发生在 Authority 处理该请求边界；之后并发撤权与本地 rename 不构成分布式锁，禁止后续新未授权远端操作，不撤回合法已经下载的文件。
-6. 必须成功 FULL 同步最终事务、checkpoint TRUNCATE（确认 busy=0、所有 WAL 内容 checkpoint，连接关闭），在只读查验完成记录/integrity/foreign_key/schema 后确保 durable DB 文件/config/state/manifest、内容和子目录：fsync 每个新最终文件一次（可复用写入阶段同步结果），目录 bottom-up，每个共享目录一次；不把 close、SQLite commit 或全局 syncfs 替代文件+目录屏障。WAL/SHM 如仍存在必须按 SQLite 正确 durable 状态处理，候选基线要求无未 checkpoint 帧/无 writer。fsync stage 根和 target 父。收到任何失败均不进入发布。
-7. 同一父 fd 上 `renameat2(RENAME_NOREPLACE)` stage -> final；不允许普通覆盖 rename、跨设备复制、existed fallback。fsync 父，重新打开最终 root 验证 instance/seal/inode/SQLite 容量/READY；成功后输出。空 catalog 省略所有成员步骤但同样完成最终授权、seal、fsync、发布。整个目录原子可见，但没有“远端+本地原子”承诺。
-
-### 5.2 Init (已有目录 + 空 Authority Repo)
-
-仅现有真实目录（可以含任意已有业务文件及普通未管理子目录），无 .dot 或受管理 ancestor/descendant（完整有界检查嵌套实际标记，超限拒绝而非跳过）；远端完整授权 Catalog 必须空；不建默认 Strand，不写远端。构建私有同文件系统 .dot metadata tree（零 workspace），禁止触碰现有 live files；最后一次完整 Catalog 必须仍空（新远端成员出现则停止，提示 clone 或显式整理后续；授权检查后的后续合法变化仅 freshness）。按 §7 确认实例，`renameat2(RENAME_NOREPLACE)` 到目标 .dot，fsync repo 根及 staging 源父（若不同）；重读验证。Init 默认不因目录已存在重复返回成功：已合法绑定同一实例提示 ALREADY_INITIALIZED，不改配置/状态；其他绑定或部分/损坏明确拒绝。常规 status 零 Strand 但有未纳管目录；首次 Add 才改变远端。Init/Clone 使用同一 local format、发布验证与身份语义，而非旧 Genesis-only standalone Init。
-
-## 6. Add/Checkout —— 单目录管理关系
-
-### 6.1 Add 精确幂等请求
-
-现有 `internal/store/catalog.go:CreateStrand` 在 repository exclusive lock 后分配随机 Strand/Genesis，写入两表同事务、但每次调用分配新 ID 且 label 非唯一；`catalog_wire.go` 的普通 strand_create 无 durable request identity。仅重试原 endpoint 或查询同名不满足要求。建议复用现有 UUID 和 authority binding，不用业务 commit request ledger 搭载“创建”或生成业务 Transaction。
-
-**最小变化：** 客户端在事务里分配 workspace UUID、稳定 create_request UUID 及 proposed_strand UUID（独立）；先持久化确切 scope（repo, original lineage/activation, principal）、relative_dir/root_anchor、exact_label、selected ID 与 request_digest（domain-separated, length-prefixed exact UTF8 label + repo/owner/request/proposed_strand v1；原始 binding 与本地记录另行绑定，不改业务 input_digest）。提交 SQLite FULL，稳定 lock/intent/目录身份和必要 fsync 完成才允许 SSH accepting create。新 wire operation `strand_add_v1` 明示版本能力；未知支持拒绝 before send，禁止退回无幂等 strand_create。旧客户端写入口在切换部署时封闭；旧 read/commit/snapshot exact 协议不变。服务器 receipt 单独 schema，见下方，保持 Genesis 与历史 commitment 不变。
-
-| Authority 处理 | 原子规则 |
-|---|---|
-| 请求解析 | 取 SSH authenticated principal，不信请求自报 owner；精确 repo/activation/lineage 检查、请求 UUID/stride/label/digest 验证、当前 Operator/Admin。原 binding 只在允许原 lineage 的合法继任下可复用；不在不同 lineage 重发未知创建。 |
-| 幂等 receipt | 在现有 repository exclusive row lock + fresh role 下，以 (repo_id, owner_principal_id, create_request_id) 查 `strand_creation_receipts`。精确 digest/proposed_strand/name 一致且 receipt 与实际 scope、Genesis seq0/commitment 核验一致：返回原 Genesis pin；即使 HEAD 已进展也返回 Genesis，不把当前内容作为初始 Base。Mismatch => CREATE_REQUEST_BINDING_MISMATCH，无写入；跨 owner 不泄露。 |
-| 首次 | 无 receipt，若 proposed Strand ID 已存在（不同创建），或任一同名 Strand 存在（包含历史重复）则拒绝，不推断绑定；否则原 CreateStrand 两表插入 + receipt 一笔 PG authority transaction；原 Genesis 仍 independent seq0 empty，不创建 accepted transaction/result。 |
-| 响应 | 提交之后按现有新鲜授权边界返回精确 receipt（scope, key, digest, strand_id, genesis_id, seq=0），严格 frame + EOF + exit；响应失败/未知不代表未创建；后续同 key GET-like replay/创建在同一原子入口，权限拒绝不抹去 receipt；禁止远端自动删除。 |
-
-候选 physical table `strand_creation_receipts(repo_id, owner_principal_id, request_id, strand_id, name, request_digest, genesis_revision_id)`：PK repo+owner+request，UNIQUE repo+strand，精确 FK scope、owner、genesis revision（现有复合约束可扩展验证），约束 Genesis seq=0，INSERT/SELECT only，runtime 不允许 UPDATE/DELETE；存量通过当前 PG schema migration 流程显式加表、旧无 receipt 的 Strand 保留、不得补造创建者；在 repository lock 下 exact label 冲突检查与创建同事务，增加 repo/name B-tree（或测量现有 index 后同等方案），不强制清理历史重名。备份/restore/verified continuous succession 包含 receipt 及实际 Genesis，controlled-loss 不发明 outcome；非同 lineage 禁止重发。创建回执是幂等结构操作的内部记录，不是第七个核心对象/新通用事务系统。可用现有 immutable schema 约束等价实现，但必须保存 authenticated owner + exact request binding + original Genesis，不能只依赖名称或 UUID 碰撞概率。Add request 不可在任一旧端点无绑定地接受。
-
-### 6.2 本地 Add 状态机
-
-```
-unmanaged -- durable intent + directory identity --> ADD_INTENT
-  --> send/replay exact request --> RESULT_KNOWN (receipt durable)
-  --> verify exact authorized Genesis / build empty Base + state
-  --> durable root/slot state + short SQLite registration TX --> REGISTERED
-```
-
-在已存在目录只读验证、保留所有业务 bytes（不移动、不同步、不写文件），无需文件数为零。建立 root physical identity、检查不嵌套 repo 和普通扫描合法性；如用户后来修改正常业务文件，恢复仍保留；目录被移动/替换/丢失时保留意图并拒绝操作，不根据新目录猜原请求。远端结果得知后 re-check 原 binding/receipt integrity/current authorization，并获取确切 Genesis/manifest 空 snapshot（或等价独立受认证 receipt+verify），即使 current HEAD 新增内容也以 Genesis 为 Base，后续 stale conflict 如常。先完成 slot/files/lock/state 耐久屏障，再在 SQLite 结束注册与 intent 清除，以实际 state 和 receipt 两相校验；任何故障恢复重用原 intent/id/inode，不能创建第二 Strand。已持久 READY 的重复 Add 返回 ALREADY_MANAGED/0，无网络、无需重新确认 remote role，**不得**重新 freeze、改 base、清除 pending、改文件或自动 update。部分 Add：重复 Add 同目录恢复原创建；不同请求/新路径/同名 legacy Strand 不自动绑定。对明确“同名冲突”/无权限等拒绝，保留能证明无写入的终局状态；**未知结果不删除/释放**；只有原 key 权威确认不存在且具备无迟到接受风险时才允许显式安全撤销；本期不提供通用 Add cancel/recreate（保守留待运维）。在后续远端授权恢复可重试原 key。成功但 stdout 丢失时，本地 status/retry Add 可观察原绑定，不错误重开请求。
-- 两进程同目录：短结构 txn unique(relative_dir)/UUID 只保留一个意图并释放结构锁；按 intent 的 workspace 锁串行检查原键，第二个完成后返回 ALREADY_MANAGED。两个独立 clone 同名 Add：PG repo exclusive lock + exact label check，最多一个创建；未持本地原 key 的另一方收到冲突，不凭名称附着；refresh 不能借普通 Checkout 解决不确定 Add。
-- 远端已有 Strand 但本地未绑定：使用显式 checkout 或整仓 update 对合法未占目标创建本地完整快照，永不通过 Add 同名推认。
-- Checkout 单既有远端 Strand：必须属于已关联 Repo、授权、精确 ID（唯一 label 可解析）、exact pin；无远端创建。预先持久化 requested selector 和后续 chosen pin，目标不存在或明确空无冲突时建立自包含 root/slot；利用原 checkout WAL/action journal 和 exact physical recovery，不采用 Clone 可丢弃语义。已有绑定只可在同 scope 和正确 authority lineage 中按旧 clean/no-pending 规则 checkout HEAD 或历史 pin；旧 version 不假装远端回退，known_pin 水位不降低。重试不同 revision/target 拒绝。存在非空未管理目录拒绝，不自动 import/merge（Add 是对新客户的管理入口）。
-
-## 7. 私有初始化发布、清理与故障边界
-
-每次 Init/Clone 的目标父目录只创建确定 target-hash 锁/票据 namespace（经严格文件类型与 owner、parent fd identity、mode 检验；非全局状态）；锁只协调同一目标初始化。票据包含 operation kind、target basename/root anchor、repo/profile/original authority/principal、attempt + instance UUID、stage basename/anchor、phase BUILDING/PREPARED/PUBLISHED、seal checksum。初次原子创建且 fsync ticket 与 parent，不能覆盖未知票据；stage 随机模式 0700，先持久化 ownership 再写业务 bytes。负例：两个进程同目标、目标由第三者创建、恶意 symlink/替换、父目录移动/设备不符，不覆盖，返回错误。任何 cleanup 只在锁下以 fd 验证票据记录的 exact stage inode/owned path，**从不**递归删除 target（包括已发布但输出未完成）。不扫描其它仓库/临时目录，不自动回收无归属目录。
-
-| 中断 | 重试/结果 |
-|---|---|
-| stage/ticket 刚创建，未封存 | 只清理身份已证明的未发布 stage，重新 Clone/Init 获完整新 Catalog；未经完整验证的 stream 不算观察。不能确认 owned stage 时留存、明确诊断。 |
-| 完整封存，未 rename | 可丢弃私有 stage，重新从零初始化；若持久票据已确认完整 catalog 观察，继续同 attempt 时校验单调性，允许用户明确放弃整个未发布尝试后重新初始化新实例；不能借此清除已发布仓库水位。 |
-| rename 已执行、parent fsync 未确定 | PREPARED ticket 显式标识预期 inode/instance/seal。查看 final path 与 stage，若 final 精确匹配且通过完整发布验证，补 data/parent durability barrier，确认原实例；否则报 CLONE_PUBLICATION_UNCERTAIN，保护两处数据，不依据单一“目录存在”说成功。若 stage 仍确切未发布且 final 不存在，按未发布流程处置。 |
-| fsync 成功、输出/票据清理失败 | 已成功的 Repository 绝不删除；重复请求需显式确认 exact ticket，或若 ticket 已清理，普通 clone 对存在的 target 报 ALREADY_EXISTS，status 报实际 instance 与已发布 seal，用户可确认；不制造另一个 instance 或覆盖。 |
-| 已发布后有编辑/Freeze/Pending | 不重做 bootstrap、不删除/reclone。若发现残留 PREPARED 票据但现有业务变更，不能按首发 bytes 清理；通过真实 state/identity/既有 durability barrier 核对，再显式运维处置票据。 |
-
-票据在首发耐久性确认后可删除并 fsync 父，稳定 lock 在所有初始化并发退出后有安全清理策略（不 unlink 正被等待的 lock inode；允许保留小型无状态锁锚，非全局 Registry，清理只通过离线确认无持有者）。普通 Repo 打开时不依赖父路径/票据（利于移动），但任何首发 READY 在首次或重启后进行依赖写入/发送之前，必须在真实 root/slot 校验下 re-sync 必要 .dot/config/DB/state/祖先目录 barrier，防止 rename 后进程死但另一个 CLI 先提交。未发布 stage 不作为合法普通 Repo 路径：config 包含预期最终 basename/anchor、首次 publish seal 状态与 init ticket；stage 内普通发现拒绝，publish proof 建立后可移动且不受历史 basename 限制。设计候选用 **发布后本地 durable ready marker** 区分 stage（在最终 parent fsync 后建立并 fsync .dot 及 root）；marker 缺失仅允许按原票据恢复，普通命令 fail closed。该 marker 只证明初始发布，不给业务数据做第二份权威状态。不能仅把 stage READY SQLite 行当可用仓库。Init 对已存在根只发布 .dot，任何失败不删除/变更原业务目录。
-
-## 8. 正常工作区事务、同步与并发
-
-- 重用 DD-03 完整 Base/manifest、严格 path scan、.dotignore tracked-exception、freeze immutable copy、expected input binding、pending-before-send、result terminal receipt-before-local finalize、update action journal、每阶段 fsync 及重启再次耐久屏障。将路径解析/存放位置替换为当前实例 .dot/相对 root 后，协议、request key、asset_digest/input_digest、版本、历史及审批不变。候选包含相同有效资产变更，目录名/instance_id 只本地路由，不混入原业务 digest 或把相同 scope 重新绑定另一个请求。未纳管/创建未完/损坏拒绝 Commit before send。普通无效 commit 不抢占已审核 freeze；普通 commit 与 --expect 行为清晰，不将 Add 解释为 staging。Pending 不允许清空、盲目重试或丢弃，原 detached Result/Resolve 仍可独立使用。
-- 只依赖单 Repo 结构锁 + per-workspace 稳定锁 + 短 SQLite transaction。锁序：发现/分配新绑定只持 structure，再短 SQL，释放；对具体 Strand，持其 workspace lock 后按需短暂 structure→SQL（结构操作**绝不在持 structure/SQL 时等待 workspace lock**）；读者同序、恢复重新验证 generation/row 身份；任何操作最多一个 workspace 锁，不跨两 Strand。概览可分成员读取，不宣称原子全仓工作树快照；同一个 Repo 全仓 update 用单 coordinator lock（它只排斥另一个整仓 refresh，不妨碍普通客户更新/commit），网络等待/大文件/工作树扫描不持 structure/SQL。Add/独立 checkout 结构预留与最终绑定是短事务，远端调用持单 workspace 锁。不同 Repo 不共享任何 SQLite/Workspace/操作锁，仅 Client 只读配置与远端必要授权锁。
-- 整仓 update：取得完整授权 Catalog → 全部验证 → 单 SQLite observation transaction 写新 generation、与 prior complete catalog 及 known_pin 比较并 atomically 发布指针（配额/资源不足可拒绝并留下本 Repo blocked observation；不得在已完整观察到新水位后接受更旧集合）。若无法耐久保存完整观察，先设可恢复的本 Repo observation marker（bound attempt/digest/scope，短事务，在远端 capture 前；只在结构 refresh 路径，非全局），阻断下一次 refresh 直到能确认 same-or-newer完整观察；完整源须先 durable spool 后进入事务，可复用 RSC catalog stream seal；未收到完整数据可重新请求，但已完整且源未持久化失去时 fail closed/明确运维处置，不比较旧水位冒充连续。既有 workspace ordinary commit 不需依赖全仓 refresh；遇该成员未决 Add/Checkout 继续保守。旧全局 generation/claim 复杂全局恢复退役，**保留**每仓的最小完整 catalog 水位与恢复屏障。
-- 新观察比较所有此前见过的成员（不得 shrink）及独立 seq/Revision；本地 verified commit 根据其合法 result 更新 known_pin：原 receipt durable 后、清除 Pending/终局恢复材料前，在同 workspace 锁内短 SQLite 事务推进水位；若事务失败保留可发现的 terminal/Pending 恢复材料，阻止有竞争的整仓 refresh 发布旧观察（refresh start/publish 同结构锁检验活动 terminal transition，禁止在 state/SQL 暂时分歧下宣告新完整水位）。普通其他客户操作不必等待。该顺序不改变已接受远端结果，但显式 historical checkout 不降低已知最大 seq；同序不同 ID 拒绝。Catalog 与本地 Commit 在并发中可能存在先 capture 后 commit 导致旧 pin：用 capture 时的 known-watermark generation 比较，发布前发现本地新接受则拒绝 stale observation 并重新抓取，而不是指为远端历史损坏或降水位。Add 意图、checkout pin 与新观测冲突只针对确切 ID；同 scope 允许已知新成员，未决 create 不能自动采用。
-- 将新 catalog 作为 observation，不意味全仓所有 member READY；按目录/固定 ID 比较 base/pin。干净无变化只观察，传输 0；修改/新增用有界 batch Fetch，保持 exact manifest/base/content 与 END 验证，应用前每 Strand 锁下重新读取实际 base/dirty/pending、original scope、chosen pin。网络抓取可无锁只读 immutable Base handle，使用前 revalidate generation/state/identity，变更丢弃该下载而不是覆盖。已有 dirty、Pending、损坏、路径冲突、未完 Add/Checkout 拒绝该成员或整体调用给 partial/stale，其他可独立安全更新，无跨 Strand 原子承诺。不得把未同步成员报告最新、不删目录以迎合 catalog。新增路径短事务绑定且完整 checkout 后状态 READY；未知目录不自动加入。重试重查 complete catalog、恢复原单成员 journal，不要求重下已完成成员，不引入全局计划预留及跨仓恢复。
-- 状态输出：local repository 初始发布 READY 与 member local integrity/ongoing/pending 区分；freshness 仅相对最后 verified catalog，`status` 不联网，不承诺实时 HEAD；root status 可以给 count/JSONL per member、未纳管目录（不递归扫描其内容）、blocked/incomplete/dirty，并明确未查询远端。 `update` 返回实际全部成员结果与非零部分失败；不因新 revision/strand 合法出现使本地首发不成立。保留 summary/json/jsonl bounded/终止封套、stdout failure 非零、输出失败不回滚已接受事务。
-- 业务和历史正确性仍由 Authority PostgreSQL enforce。已复制到本地的数据撤权不回收，新的 remote read/write/result 必须新鲜权限。发生本地损坏提取原 request binding 只通过可信记录或外部 Harness 原审批关联，禁止从名称/digest 自造原 key。维护操作不自动释放未确认 Add/Commit 的状态。无历史生产数据不等于允许删除当前测试者有状态仓库。
-
-## 9. 性能设计与校准
-
-保持同原 TEST、4 CPU/8GiB、同数据集（99% one 128-byte file + one accepted revision；每百分位四文件及三 revisions）、相同授权/历史和协议。不同 label→目录映射只改变本地路径编码，不评价内容；固定原 fixture labels/IDs/原文逐 byte/pin oracle。实际 measured base 1k 60.50s、10k 607.81s；1k 48.506s apply (80.22%)、11.019s fetch (18.22%)、其余 0.94s；原 local empty registration 25.94s/251.64s 是另外的 workload，不叠加耗时。Unchanged update 1.37/11.08s，mixed 1% changed+1% new 2.62/22.39s，保留原证据。
-
-优先减少实际工作量：1 个 SQLite 实例、分批元数据、一棵 staging、每最终文件只必要 fsync、每共享父目录一次 fsync、无需 N 个独立注册及 Slot 移动；纯生成 Base/READY layout 使用旧验证函数，不绕过 Manifest/content checks。初期有界 1 个 batch in-flight + 4 worker、batch max64/512MiB logical target & base、64MiB metadata、实际 bytes/spool independent；流水线可对 verified batch 与下一 batch 下载做双缓冲（**总**内存/暂存预算明确，不将每 batch cap 当全局 cap；建议最多两个批次 resident，逻辑 target+base 各合计≤512MiB、受 8GiB runtime 约束，达到即 backpressure），所有 staged files 已独立，stream 不留 10k snapshots 内存。No hidden global ControlMaster/timeout increase。第一次优先达到 20/200 秒，探索 10/100 秒需要同时降低 fetch overhead 或 pipeline overlap，不能宣称仅靠 SQLite 达到。每阶段候选速度门槛为真实端到端（直到耐久 publish + 验证），提前标定且不得删除安全步骤。一旦性能失败记录真实原因，下一轮修改另审。
-
-小型回归及独立 review 后校准 1k/10k，建议各 2 次独立新目录、全部报告，中位数及 worst 不隐藏；统一测 SSH sessions & byte endpoints、fetch / verify/write/FS sync/SQLite transaction count and writer hold/publish、RSS/own allocated bytes/inodes、完整 exact file/base/slot count。普通 Add/Commit/single+whole Update/并发两仓、同仓独立 Strand 不退化：与同环境旧单 Strand 操作、whole unchanged/mixed 的配对测量，候选中位≤120%旧值（若新 Add 无同语义旧命令，则同时记录旧 strand_create+Genesis Init 对照；不臆造原基线）。并发实际写锁请求与持有时间重叠测量，不以普通 command elapsed 重叠代替争用。早先 formal 120k/200k 计划 source/threshold 已失效，禁止运行旧脚本；后续新代码、短测、独立 review、校准量化完成再单独批准正式矩阵。不宣称 100k/120k/200k 承载通过。
-
-## 10. 机器语义和验收
-
-新增 reason 不乱改已有退出码：NOT_REPOSITORY/UNMANAGED/PATH_CONFLICT/invalid target = INVALID_INPUT(2)；ALREADY_MANAGED/ALREADY_INITIALIZED = OK(0)，原 NO_CHANGES 按 DD-02 不变；未获授权=DENIED_OR_UNAVAILABLE(3)，旧本地格式 INCOMPATIBLE_LOCAL_FORMAT=UNSUPPORTED(2)，已存在 state/config/schema/authority receipt 损坏=INTEGRITY_ERROR(6)，结构不完整/本地恢复失败=LOCAL_RECOVERY_REQUIRED(7)；ADD_INCOMPLETE 中可能已远端创建但无验证回执时 UNKNOWN(5)，已知结果但本地未完成=LOCAL_RECOVERY_REQUIRED(7)；CLONE_PUBLICATION_UNCERTAIN=LOCAL_RECOVERY_REQUIRED(7)，不存在远端接受结果声明；CREATE_REQUEST_BINDING_MISMATCH 同 REQUEST_BINDING_MISMATCH(9, UNKNOWN，不制造 terminal)，获权确定同名冲突 CONFLICT(4) 但不是 commit NOT_ACCEPTED；限额 LIMIT_EXCEEDED(8)；输出失败按原 workspace CLI LOCAL_RECOVERY_REQUIRED(7)，host-admin 旧退出规则保持不变，完整 stdout 对关键输出失败返回非零（本地 durable remote outcome 不能因输出错误改写）。机器 envelope 继续 dot-cli/1，新增命令和 field version 明确；不承诺旧命令 init 的兼容解析。原 detached request exact key schema 不变；新 creation receipt 单独 versioned，非 commit outcome。详细 wire 契约按 DD-02 amendment，上述 status/exit/reason 是 G-RL 候选契约，编码 fixture 应逐项锁定。
-
-| 验收 ID | 独立 oracle / 最小场景（均待执行） |
-|---|---|
-| T01/T02 | empty authorized catalog terminal；Clone/Init READY zero；init existing pre/post all bytes and inode unchanged，不产生 authority genesis；denied/truncated catalog 不当空；非空 Init 拒绝。 |
-| T03/T04/T05 | 非空/空 dir Add，server 1 strand+genesis seq0, zero asset revisions，local empty base，既有文件 hash 不变；重复 Add（dirty/frozen/pending/remote revoked）0 remote mutations、原状态不变。 |
-| T06/T07/T08/T09 | SIGKILL after durable intent/before send、PG committed before response、receipt durable before local READY、output failure；2 processes same dir and 2 clones same label；exact same key only, 1 receipt+Genesis per operation, foreign-owner/mismatch/old lineage/no grant rejected，legacy duplicate labels refused for Add，no name lookup adoption。 |
-| T10/T11/T12 | unmanaged/missing/unfinished Add Commit zero sends；whole eligible bytes including .dotignore、correct SHA and one independent revision；no-change empty Strand with existing semantics。 |
-| T13/T14/T15 | CWD vs explicit path equivalent candidate/input binding，root omission even one Strand拒绝，多目标/invalid args before server mutation，command-word directory/--/invalid escaped glob tests。 |
-| T16/T17 | actual ext4 same-volume static Rename when clean/dirty/freeze/pending, exact instance/request/digest preserved；two clones different locks/anchors, ordinary cp/cross-device fails; no automatic nested init。 |
-| T18/T19/T20 | private init cut before/after seal, before/after rename/parent fsync/marker/cleanup, FS full, lost output, target replaced/foreign, no overwrite; verify exact instance/owned stage; if original accepted and application edits, never delete/reclone; old primary/pending recovery preserved。 |
-| T21/T22/T23 | .dot bad/unsupported/partial/missing, nested marker/physical alias, no fallback/reset; freeze→explicit commit digest identical，both clones stale conflict remote rejection and dirty preserved。 |
-| T24 | concurrent independent repos no shared DB locks; same repo separate-workspace operations overlap with true lock instrumentation, one directory serial and no deadlock. |
-
-Additional RLA-25..35: duplicate/4096-byte unsafe labels and collision fallback, unmapped directory collision blocked; complete authorized Catalog 0/limit+1 and count/digest mismatch; same-seq substitution, shrink, interrupted observation and re-observe regression; concurrent new Add during whole update; legal authority successor and unauthorized/new lineage rejection at every init/add/checkout/commit cut; permission revoke after authorized snapshot and before final publish; legitimate remote advance during clone READY+STALE; 512MiB high-reuse/target resource and incomplete batch diagnostic; real crash after fsync failure & second recovery; output failure `/dev/full` for Add/Init/clone/status/commit; compare existing file/path/ignore, freeze approval, pending/lost ack, history and SSH/PG integrity suites. Test quoted legitimate nested literal .dot asset vs actual nested repo mark. Use real Linux/ext4, PG17, SSH in isolated existing CI/TEST runtime, independent Python expected state/file/hash and DB query audit; fixture code must assert real terminal/exit and not accept synthetic success. No old review passed result becomes a new test pass.
-
-## 11. Implementation and gates
-
-| Stage | scope / required evidence | current |
+| 持久数据 | 字段/约束 | 必要性 |
 |---|---|---|
-| Repo-Local-01 | this design + companion actual source inventory and coordinated contract changes | design candidate |
-| G-RL | independent design review of RL01–12, Add receipt/protocol, directory mapping, filesystem publication, crash durability, migration, CLI output and concurrency; owner approval | OPEN |
-| Repo-Local-02 | local format/locator/relative state/locks, retention of existing core, replace active global registry/host use (one format only); scoped tests | NOT AUTHORIZED |
-| Repo-Local-03 | Init/Add/Checkout/directory CLI, server receipt and whole clone/update, publish gates | NOT AUTHORIZED |
-| Regression | Foundation actual PG/SSH/ext4 plus T01–24 and RLA negatives, all affected review/approval/pending/authority/previous tests; retain historical evidence | NOT AUTHORIZED |
-| Calibration | same 1k/10k environment, paired measurements after review/gate | NOT AUTHORIZED |
-| Scale / E5 | 120k actual physical+remote, 200k metadata + boundary, new plan/fingerprints and owner approval | PAUSED |
+| repo_meta（1 row） | instance_id, repository_id, config_digest, format_version, init_seal_digest | 数据库与本地实例绑定，检测错库；不含当前远端 Catalog/READY member count。 |
+| workspace | workspace_id PK, name TEXT UNIQUE COLLATE BINARY, strand_id UNIQUE, phase ADD_INTENT / CHECKOUT_INTENT / REGISTERED, root_anchor nullable until exists | 名称就是一级相对目录，索引准确查找；ID 稳定绑定。Add 预分配 Strand ID，Checkout 确认已有 ID 后登记。REGISTERED 要求实际安全根及有效 state。占位只在本仓，含未完成意图。 |
+| add_intent | workspace_id PK/FK, request_id UNIQUE, original_binding, owner_principal, request_digest, phase PREPARED/SEND_POSSIBLE/TERMINAL, terminal_receipt nullable | 查询原请求、远端成功或永久拒绝后的可靠恢复；存期至本地完成或安全释放，不用第二业务 Pending。 |
+| checkout_intent | workspace_id PK/FK, requested_revision（HEAD 或 exact ID）, selected_revision/seq nullable until pin, verified_head_pin, original_binding/owner, owned transition ref | 仅用于单 Strand 未完成登记，exact retry 不替换 pin；已有工作区 checkout/update 直接复用旧 state/journal。完成即删除活动 intent。 |
 
-No production deployment, merge, actual code/SQL edits, long test or capacity run in this design-only turn. Scope changes to HLD/SRS/DD are explicitly review candidates, not silent mutation of older frozen decisions. Independent G-RL may revise proposal; only upon separately authorized implementation will legacy code be removed. DotHub and Phoenix Business Harness remain outside this PR; notify consumers of the future CLI/storage contract after G-RL review, don't change them here.
+每个已登记 workspace 的现有 state 增一个 `known_head`（最大已验证权威 head seq/Revision，**不是**最大历史读取 pin 或业务 Base 第二指针）；Base、Freeze、Pending/Dispositions 均保留旧机制。已知水位与相应 intent/verified receipt 在同一 durably published workspace state 推进，无独立 SQL 水位协调。显式历史 checkout 可设较早 Base，但验证当时 current HEAD 不低于 known_head，历史读取本身不使知晓的 current head 降低。确知 remote accepted Commit 通过旧终局 receipt 与最终 state 更新 max watermark；崩溃由原 Pending/terminal 材料恢复，不能清除确认材料后才持久水位。无已知 Base 的 Add 初始化 Genesis 时也验证 current HEAD（若后来合法推进，Genesis 仍是初始 Base；后续 update/commit 正常检查）。不同 seq advancement 必须以原 exact history prefix verification 支撑；同 seq 不同 ID、低于 known_head 拒绝。只有明确的 DD-04 新 lineage controlled-loss 处置，不自动重置水位或旧 requests。
+
+**删除** catalog_generation/catalog_member、catalog_observation/retirement、known_pin 全仓 table、全仓 freshness/blocked/plan、全仓 coordinator/refresh lock、global claims/physical_binding、slot promotion、跨仓配额。完整 Catalog 仅在 Clone 私有 staging spool（有界、成功后清理）或只读发现查询中获取。seal 持久化首发 catalog count/digest 及按初始绑定构建的 inventory digest（诊断收据，不维护远端目录副本；后续 Added/Checkout 不更新它）；每个初始 workspace 必要的 ID/pin 已在自身 state，没必要重复保存 catalog rows。Status 从本仓 registry/选中 workspace 获取，不联网，不枚举远端未下载成员。
+
+保留 200k 本地成员/意图行及独立 remote Catalog 200k cap；本仓新增短事务检查实际 count/权限及空间，预留自身意图至完成；不跨仓共享配额，也不宣称 200k 物理容量已达标。保留 per-Strand 100k entry/revision, 10k live assets, 256MiB live data 和原 asset cap；repo 元数据限制不是数据总容量。SQL failure/disk full 不得覆盖已有状态。
+
+## 4. Name 与 CLI（R02/R04/R05）
+
+### 4.1 唯一名称
+
+- Strand 名称是一个合法 Dot 一级目录 **精确 UTF-8 字节**，1–255 bytes（不是字符数），不含 slash、backslash、NUL、ASCII C0/DEL、空字符串、.、..、.dot、.dotignore。大小写区分，不 Unicode normalization/casefold，不 percent-decode，不因路径特殊字符自动改名。允许合法 Unicode/空格/以 - 开头的目录（引号/-- 防 CLI 解析误会）。远端与客户端使用同一个 StrandName 验证契约，使用历史 ValidateRelativePath 的单组件规则加 reserved name。Repo label 与 Principal label 仍按各自既有契约，不错误套用本限制。
+- PG UTF8 database, `name TEXT COLLATE "C" NOT NULL`，CHECK octet_length 1..255、禁止字符/保留名，与客户端一致（PG 本身拒绝 NUL）；`UNIQUE (repository_id,name)`。现有 PK repo/strand_id 保留。正式迁移在关闭旧 admission、锁定相关关系后先检查所有实际远端 rows：UTF8 exact byte/length/name、按 (repo,name COLLATE C) group 重名。若数据不合规停；只经明确批准重建证明可丢弃 fixture，需保全资产另行处置，**禁止**自动合并、删除或重命名历史。无自动迁移脚本本阶段，数据检查与 constraint migration 仅在授权实现。DB UNIQUE 为全部创建路径最终边界，不能仅依赖 SELECT。所有 CREATE 入口统一验证；不提供独立重命名 API/更新 name capability。
+- Clone/Checkout 直接使用 exact 名称创建一级目录，Registry name→Strand ID 一对一。Catalog 看到重名/非法名称或 name→ID 冲突为不合规/INTEGRITY_ERROR，拒绝完整初始化，不跳过、不 UUID fallback；实际本地目录与声明字节不匹配同样拒绝。远端存在同名且本地有未管非空目录，拒绝覆盖/自动附着/改名。两个不同 Repo 同名合法。已纳管路径不自行重命名。
+
+### 4.2 统一命令表
+
+所有目录参数只针对明确的 Repository/单 Strand；从物理 CWD 向上定位最近有效 .dot，显式相对参数相对 CWD 解析，只允许同仓真实一级根（不把文件/内部子目录变成选择性提交），省略时仅在受管 Strand 根或内部推导该 Strand。绝对路径如保留兼容 alias 必须验证同仓真实根，无 symlink、.. 或 path escape；不接受另一个 scope/remote 覆盖已绑定身份。未管子目录默认不猜 Strand；多个 positional、多目标、CLI glob 批量模式在任何远端 mutating call 前拒绝，shell 展开恰一真实目录仍只是一目标，CLI 不扩展 glob。保留命令词作目录名与 -- 分隔符测试。
+
+| 命令 | 语义 |
+|---|---|
+| dot clone PROFILE:REPO [DIR] | 全仓固定 pins 一次性初始化；目标不存在；空 Catalog 合法。缺 DIR 用合法 Repo label，否则显式路径。 |
+| dot init PROFILE:REPO [DIR] | 现有普通目录绑定空远端 Repository，缺 DIR 当前目录；保留业务文件，不创建 Strand。 |
+| dot add DIRECTORY | 恰一已有一级目录，原名创建 Strand/Genesis 并纳管；已合法纳管 ALREADY_MANAGED。 |
+| dot checkout DIRECTORY [--revision ID] | **同仓唯一 Strand name**；已纳管按原 clean/no-Pending 契约读取 HEAD 或 pinned 历史；未纳管查当前 Repo 的精确远端 name→Strand ID（无 remote create；结构化 name 不把合法冒号当作 locator 分隔符）、目标不存在或已确认安全空目录；非空拒绝。缺 DIRECTORY 仅在已纳管 Strand 内。 |
+| dot update [DIRECTORY] | 仅已纳管单 Strand；Repo 根无目标拒绝；未纳管提示 checkout（若新业务目录则 Add）。不隐式创建/下载其他 Strand。 |
+| dot status [DIRECTORY] | Repo 根无目标: 本地状态 counts/JSONL per-member（含 untracked/intent/Pending/dirty，状态只基于本机）；显式目标或在 Strand 内默认为单 Strand。无网络、不是远端 freshness。 |
+| dot diff / freeze / commit [DIRECTORY] | 确切一个已登记完成的 Strand：全有效变更，Freeze 原 asset/input digest 规则；commit -m MESSAGE [--context TEXT] [--expect DIGEST]；根省略目标即使只一个 member 也拒绝。无变更保留原 NO_CHANGES/no-message 语义。 |
+| dot log / show / verify [DIRECTORY] | 一个确切 Strand；既有 history revision/version/asset selectors、limit、output 和 exact detached read 形式保留。 |
+| dot result / resolve [DIRECTORY] --pending | 原 commit request/owner/base/authority/input 绑定恢复。Add replay 仅通过 Add，不伪装成 commit result。完整 detached result/resolve 原 flags 仍可在无 Repo 目录环境使用。 |
+| dot strand list | 当前 Repo 授权完整远端发现，含合法 zero member；支持现有显式远端 read-only discovery / summary/JSONL 界限，不持久化 catalog 或隐式 Checkout。 |
+| admin | 原 host principal/key/repository bootstrap、repo grant/revoke/list；保留本仓 registry verify（维护 alias）非全局 init/verify。普通 strand create 退役，唯 Add 创建。 |
+
+原 remote:repo/strand locator 不是必需日常 Checkout；现有 exact UUID 显式 detached history/read/admin/recovery 仍支持，若保留 Checkout 兼容 selector 必须解析同一当前 Repo、exact name 与同目录，不引入任意命名。普通 Root 不带目标只允许明确 Repo status/strand list 等，Update/Commit 立即 INVALID_INPUT。Init/Clone 为显式 lifecycle command、非 legacy standalone init。首期不支持 add *, --all, 批量 Add/Commit, 全仓 Update、批量增量更新、跨 Strand write、文件级 staging（shell glob 不当作批量 CLI）。保留原有 --format 和严格 argv parser，不把路径或选项值误识别为命令。--workspace 若作为兼容 alias 仅允许已选同仓确切路径，不能与 positional 同时给，不启用旧 registry。
+
+```sh
+dot init production:customers
+dot add customer1
+dot commit customer1 -m "Initial customer data"
+dot checkout customer2
+dot update customer1
+dot commit customer1 -m "Update customer data"
+# 同样：cd customer1; dot update; dot commit -m "Update customer data"
+```
+
+## 5. 初始化（R06/R08）
+
+### 5.1 Clone
+
+1. 通过已信 Client profile 解析/核验 exact remote Repository scope、Principal、Authority，完整授权 Catalog capture（set-oriented，0..200k；strict count/order/digest/terminal EOF、SSH exit）；合法空 catalog 与 denied/truncated 区分。每个 name/ID/Revision/Sequence 合法唯一。选定固定 snapshot pins；没有 Repository global Revision。数据仅留有界 private staging spool/流水线。
+2. 目标必须不存在，在同文件系统父目录 `mkdtemp` 私有 sibling stage 0700（随机 attempt/instance UUID、创建 owner marker）；不注册全局路径。stage 内部 config 指明初始化类型、目标 basename/parent identity 仅用于首次确认，状态 BUILDING；没有正常 .dot/ready。可验证是自己创建的目录后才写入。映射就是原名称，不转换。按既有 bounded Snapshot batch 分批请求 exact pins、验证每 member/END、完整批次 transcript、EOF 与成功 SSH exit 后才可用；不因 HEAD 后续变化换 pin。可并行构造每个 live + independent complete immutable Base、最终 state/registry rows；不逐 member 注册/发布/journal 或移动 slot，不让 Agent 用未发布 stage。
+3. 私有 SQLite 批量事务/复用连接、bounded file writers；建设所有真实目录、state/generation/manifest，验证每初始成员名、scope/pin/字节、identity/location、数量/限额及无额外管理对象；写一次 immutable publish-seal（instance, scope, catalog digest/count, exact initial inventory digest, intended final location）。至少独立 bytes/Manifest/length 验证，不能只校验 write count；验证后的 batch 内容才可进入 seal。零 Strand 按同样的完整 catalog/DB/ready seal 流程，零 workspace。
+4. **最终授权**：复用现有 repository authorization lock/requireRepositoryRole/identity + response guard，候选在现有受限 SSH Catalog protocol 增一项小型 `repository_admit_v1`（exact Repo UUID，current authenticated Operator/Admin，current authority activation/principal、bounded exact success terminal + EOF/exit，拒绝不泄露 metadata；无内容、无 catalog 成员、无新长锁或服务）。实际 V0.1 source 中 admitCatalog 在 repository_catalog 响应内已有这类 role check，尚无独立轻量 public op；提取复用原逻辑并测试，**不是已有可直接调用命令**。若经协议能力协商明确不支持轻量 op（非 denial、超时或中断），显式使用现有完整 authorized catalog 作为 fallback（只核 identity/role/完整协议，不持久化比较 freshness）；绝不退回无最终授权。无权限/错误中断不发布。新增 Revision/Strand 不阻碍已经校验的旧固定集合 READY，无需重新 Clone；后续单 Strand Update 或 Checkout。最终授权与发布非分布式原子，无法回收先前合法下载的数据，后续远端操作必须重新授权。
+5. 所有 worker 结束，final SQLite FULL transaction，WAL checkpoint/close 确认，无未确认 writer/帧；check schema/integrity/foreign keys、seal/config/row 与 state 完整。fsync durable 最终 config/DB/content/manifest/state、目录 bottom-up（共享父目录一次；可复用同阶段已经成功同步且未变化的文件），fsync stage 和 target parent，执行同一父 dirfd `renameat2(RENAME_NOREPLACE)` stage→target；不覆盖、不跨设备 copy fallback。完成目标 parent fsync 后建立内部 durable .dot/ready（绑定 instance/seal，fsync 文件、.dot/root），再次确认 root/marker/format/instance；只有此时返回 OK/READY。任何错误均非成功。不承诺网络 snapshot 完成即远端最新。
+
+### 5.2 Init
+
+已有真实目录，验证无已有 .dot/祖先受管/嵌套 repo，保留所有普通业务文件，不自动 Add；远端完整 authorized catalog 必须为空，最后可再用原完整空 catalog 确认身份、角色与空集合（若新增成员发生在最后检查前，拒绝本次空绑定；检查后发生属合法变化，无跨系统原子性）。在同文件系统私有 stage 仅构建 .dot，seal、fsync 和 `RENAME_NOREPLACE` 到现有 root/.dot，fsync 两端父目录和 root/.dot；建立 durable ready marker，保留全部文件和 inode，不删除既有 root。Init 与 Clone 都使用相同 SQLite/version marker、0 member 合法；已有合法同 binding 提示已初始化，不重置其他状态。
+
+### 5.3 最小恢复，不用父目录票据或锁
+
+仅 private stage 内 owner/config/instance/seal 记录。两个并发 Clone/Init 同 target 各自 private stage，原子 no-replace 确保至多一个发布；失败者只清理由自己 fd/确定 marker/inode 证明的未发布 stage。没有 parent init lock/ticket、external Registry 或逐客户恢复日志。未发布失败可以删除已确切证明归属的 stage，重新下载；未知 stage 或进程死在 marker 创建前不自动扫描/删除，可由运维显式核对后清理。永不删除目标（包括看似未 READY 的目标）。
+
+| 故障边界 | 安全处置 |
+|---|---|
+| 未封存/封存但未 rename | 私有 stage 不可供普通 Dot 使用（缺 ready marker）；不要求继续下载；确认归属后重新 Clone。 |
+| rename 成功但 parent fsync 或 ready 未完成 | 目标存在且完整 seal/config/instance/真实目标 initial inventory 匹配，无已发布经营修改；status 只读显示 INIT_PUBLICATION_UNCERTAIN 与 instance ID；显式对 **同一目标/同一 instance** 重试确认（见下面），补必要 data/parent/marker sync；不能验证则阻断，绝不删除目标或叫作新 clone。 |
+| ready 已持久化但 CLI output lost | 目标已合法发布；status 返回真实 instance/READY；clone 普通重试 ALREADY_EXISTS，不能覆盖。已有编辑/冻结/Pending 不以首发 inventory 比较作为正常运行条件。 |
+| 未完成 Init/Clone 遇非原目标、inode 置换、实际文件变化、seal 损坏 | 拒绝确认；保留所有数据，显式人工处理。Init 仅看 .dot 及 root 绑定，绝不清理任何业务文件。 |
+
+最小确认入口：`dot clone PROFILE:REPO DIR --confirm-instance UUID` / 同样 `dot init ... --confirm-instance UUID` 只可处理目标中缺 ready 的确切 original seal/instance（或同 instance 已有 ready 则只确认成功、绝不更改正常状态），验证原预期物理位置与完整初始 metadata/bytes（Clone）和 current authority admission，再补 sync 并建立 marker。若普通 retry 发现未确认目标，仅给出明确实例与提示由用户/调用者确认，不新建/恢复下载。该选项不为正常使用增加步骤，不依赖外部票据；初始尚未完成时的 intended parent/name 仅用于确认，完成后不限制静止移动。任何普通写操作见到 ready 但前次 fsync 可能中断，须在目标锁/选中 workspace 的现有 restart barrier 下确认并 re-sync 必要祖先、marker/state（非全仓 fsync），才允许外部发送。不存在 stage→发布过程中可供普通 CLI 写入的窗口。保留首发 seal 作为初始事件证明，绝不要求已发布修改后仍匹配旧全量 bytes。无 rename 与 PG 原子性承诺。
+
+## 6. Add 单目录生命周期（R03）
+
+### 6.1 最小 creation receipt
+
+实际 V0.1 `store.CreateStrand` 每次在 Repo lock 中分配新的 Strand/Genesis，无持久创建键；名称唯一只能防止重名，不能确定是谁的请求。保留客户端提前分配 stable request_id 与 proposed_strand_id、独立 workspace_id；创建请求与业务 commit 的 key/digest/ledger 分离。客户端持久 intent 在第一次可能发送前写入原 authority binding / owner Principal / Repo UUID / exact name / root identity / request UUID / proposed Strand UUID / domain-separated exact request hash（包含原 Authority lineage ID 和原 binding 的规范编码、repo、authenticated owner、request ID、strand ID、UTF8 length+bytes name；当前 Authority activation 单独按既有协议核验，合法接任不改原 digest）；先 durable PREPARED，再 SEND_POSSIBLE fsync/commit，之后才发 accepting request。无可靠未送达证明时未知，不能产生新请求。
+
+**一个最小 Authority immutable table**（不是第七领域对象）：
+```
+strand_creation_receipt(
+  repository_id, owner_principal_id, request_id, request_digest,
+  original_authority_binding, proposed_strand_id, name,
+  outcome CREATED | REJECTED,
+  genesis_revision_id nullable,
+  rejected_reason nullable
+)
+PK(repository_id,owner_principal_id,request_id)
+```
+CREATED: FK 到确切 Repo/Strand 及 Genesis revision seq0，genesis 非空、无 reject_reason，original genesis commitment verified。REJECTED: genesis 为空、稳定允许的 reject_reason（NAME_CONFLICT、STRAND_ID_CONFLICT 等经授权且永久终局）；proposed ID 保留请求身份但不表示存在 Strand，拒绝行不引用不存在的 Strand。CREATED 的 repo/strand 唯一（DB partial unique index），原 strands/revisions 表约束继续独立；name/digest/UUID 精确编解码，runtime SELECT/INSERT only（no UPDATE/DELETE）。可合并共享既有 SQL helpers，不引入独立 prepare/resolve/cancel 协议、通用创建事务子系统、第二 business request ledger。保留 receipt 不设自动 TTL，否则迟到请求会重新接受。迁移仅加入约束/receipt，不修改已有正式 revision/Genesis；旧已存在 Strand 无 receipt，不补造。备份恢复及合法 Authority succession 必须覆盖真实 receipt/Genesis；新 lineage 不自动重发旧请求。
+
+现有 repo exclusive row lock + fresh auth，`strand_add_v1` 显式 capability/operation；不支持新协议拒绝，禁止降级无幂等 create。服务端同时：
+1. 完整解析，采用 SSH authenticated actor、当前 Repo Operator/Admin，校验当前 Authority/activation 与请求 lineage，client 按现有可信 succession proof 验证原 binding；原绑定进入 immutable receipt 和 digest，接任不替换。不信 caller 自报 owner。查同 orig key 的 immutable receipt **先于**名称冲突。精确 hash/name/proposed_id 一致且 receipt/Genesis 完整：原 CREATED 或 REJECTED terminal；不同则 REQUEST_BINDING_MISMATCH(9)，不改变终局。不能从同名推断成功，不能泄露他人 key。已 advance HEAD 仍返回原 Genesis。
+2. 新请求合法且无 receipt：在同一 PG transaction 创建 Strand＋Genesis＋CREATED receipt；若合法 name 已存在或 proposed ID 属于不是原请求的 Strand，写入 REJECTED terminal receipt；不创建任何 Strand/Genesis。DB unique 即使并发或其他合法创建路径仍最终生效；如 constraint violation 导致事务 aborted，使用同 repo lock 内 savepoint/错误分类回滚局部插入后写 terminal receipt，或者重新进入同一序列化事务查询 original key 并持久确切 terminal；不将未提交事务失败当已拒绝。只有已确认 durable transaction 与完整授权响应才认定永久拒绝。无其他隐式写入口，所有写入一致 name constraints。
+3. 发送原 creation key/digest/outcome/genesis 或拒绝原因，严格有界 frame/END/EOF/exit 及当前身份/授权 guard。发送超时/截断/角色被撤销（包括 create transaction 已提交但响应被拒）一律不伪造 terminal。无权限/不可用/invalid request/protocol failure 本身**不证明**旧请求永久未接受；未授权不允许探测或写 receipt。原键一旦持久 REJECTED，后续任何迟到/并发原键请求相同则返回 REJECTED，永不能创建。若已发送却拿不到 terminal（比如权限撤销），保留 intent，权限恢复后 exact replay；无通用 Add Cancel。
+
+普通“已经存在”由 terminal REJECTED（写入并校验绑定的拒绝 receipt）明确返回 CONFLICT/NAME_CONFLICT，而不是早期 SELECT 无结果后释放的临时冲突。首次本地路径非法/文件不存在/未派发前独立可证的 PREPARED 失败，可在锁下直接释放；SEND_POSSIBLE 即使实际尚未发出，保守按可能已送达恢复。权限/transport/SQL异常不等同 durable rejection。选择终局 receipt 的成本只在目录 Add 一次，正常经营不引入额外业务事务。
+
+### 6.2 本地流程与安全释放
+
+- 校验命令是已有一级目录、合法名称、无嵌套 Repo、不重叠、物理身份安全；本地已有 REGISTERED 合法管理关系直接 ALREADY_MANAGED/0（即使 dirty、Freeze、Pending 或远端撤权），不进行授权、创建、update 或改 state/文件；该成功只证明已纳管。
+- 短结构 txn 创建 workspace ADD_INTENT + request binding/anchor（预先占唯一 path/name/UUID）；按稳定 workspace lock 读取 intent，持久 send-possible 后调用远端。结构锁/SQLite 不跨网络。重试读取原 intent/id；同一目录两进程共享唯一 row/lock；另一独立 Clone 同名 Add 受 PG constraint，至多一个 CREATED，另一收到 REJECTED/冲突。
+- CREATED receipt durable 在本地保存并确认精确 Genesis 与当前权限/HEAD 水位，创建 empty Base 与 final state/slot（复用原验证）；全程不移动、不覆盖目录业务字节，即使原业务文件后来正常编辑也保留。完成 fsync → 短 SQL REGISTERED 并删活动意图（必要原创建绑定保留在 state）。若 receipt 已获、local failure，重复 Add 根据真实 slot/intent 恢复原 Strand。原目录换 inode/消失时阻断，不附着到新目录。
+- REJECTED terminal：核验原 key/digest/authority 与 exact outcome，在本地 durable intent 保存 receipt；在 workspace lock 下只清理经身份证明、未发布的**内部 Add staging**，绝不删除业务目录或其文件；短 SQLite txn 结束 intent 并释放 path/UUID claim。若清理失败保留 terminal receipt 及恢复门禁直到安全完成；不重新发送创建请求。稳定 lock inode 仅在绑定寿命内使用，释放后新操作分配新 UUID；旧等待者取得锁仍必须重新核验 row/原 key 后才可发送，失效直接退出，不复用旧 UUID。仅安全回收无引用的内部锁。崩溃先前/之后都不能让旧键迟到接受。返回 CONFLICT/对应确定失败，用户现在可以执行合法新操作；同名存在提示 Checkout 至安全空/不存在目录（非空业务目录不直接覆盖）。后续 Add 新键仍会检查同名，绝不绑定已有 Strand。No-send proved terminal local failure 同样安全释放，若不确定则**保留**。
+- UNKNOWN：原 intent/row/anchor 必须保留；Commit/Update/Checkout 不能绕过。再次 Add 只恢复原请求；AUTHORITATIVE CREATE 成功但本地仍未完成 = LOCAL_RECOVERY_REQUIRED；新 lineage/权威异常按原人工处置，不创建新键替代。
+
+## 7. Checkout / Update / Commit（R04/R10）
+
+**Checkout 单 Strand：** 当前 Repo 已知，目标 name 即唯一远端 name，先复用既有 `resolve_scope` 的 exact authorized scope lookup（内部 UUID，use unique name index；既有 resolve function须支持 exact Repo UUID + name，最小适配；不要求下载完整 Catalog 来找一个客户）。现有绑定直接用 ID，验证远端 name/scope；未纳管目标真实不存在或经安全确认的空目录才可发起，非空拒绝。No remote create；短事务记录选中 ID、原 authority/owner、requested HEAD or revision 与选中 exact pin（不可在重试时替换），按原逐 Strand protected update/checkout materialization+journal 和完整 verified Snapshot 处理。初始目标 scope/identity 出错时不删除其他目录；恢复同一意图、精确 pin。若其后有编辑/未决业务状态不可重建覆盖。既有 workspace checkout 保留 clean/no-Pending/历史选择契约。
+
+**Update 单 Strand：** 仅已纳管 state，取当前 verified head，验证 >= known_head 且 same-seq ID exact，原 history integrity/manifest/content、实际 clean/no Pending/Freeze 原规则；基于已验证 Base 增量 fetch 和旧 update action journal，durable 旧完整或新完整（或安全 blocked），先 verify & publish actual state 后再清理材料。更新 exact Base 和 known_head，不回写其他客户或全仓状态。未纳管拒绝，提示 Checkout；root 无目标拒绝，无后台 Catalog refresh；远端有新增成员只由显式 strand list/checkout 获取。合法 stale fork 应由原 authority version conflict 处理。显式历史读取可用原 reference, no watermark downgrade。
+
+**Commit / Freeze / result / resolve：** 已纳管且完整的单 Strand，严格继承原全文件有效变更、.dotignore、byte scan、exact candidate/asset/input digest、原 Authority/Principal/RequestKey/Base、Pending before send、真实 terminal receipt before local finalize、重新 fsync/verify 及 live edits preservation；INVALID/UNKNOWN 不冒充 terminal；ordinary Commit 无隐式 Add，无文件选择、无跨 Strand/Repo transaction；位于 Repo root 无明确 target 拒绝。Freeze 仍独立，--expect 只提交原审核包，不改变 metadata/资产 digest。旧 detached exact Result/Resolve 在无本地 Repo/本地损坏也可依据外部 Harness 原审批绑定使用。Authority legal succession 与 controlled-loss 策略原样，禁止猜测请求结果或丢弃 dirty/Pending。
+
+**锁/并发：** 最小 workspace stable advisory lock（串行该 Strand 的 Dot mutation/transition，允许共享观察）＋Repo 结构短锁/SQLite short transactions。初始 path/ID row reservation 持 structure→SQL，释放后取得 workspace lock；持 workspace lock 才能必要时短取 structure→SQL；结构从不等待某 workspace lock。Network、scan、file IO、approval 等均不持全仓/SQLite write lock；不同 Repo 独立锁、同 Repo 不同 Strand 独立推进。无需全仓 coordinator 锁、跨 Repo Slot 检查或持久化物理集合索引。Status 可逐成员有界读（不是原子全仓视图），只报告本地。保留 editor quiescence 前提：flock 只保护 Dot commands，不防任意同时编辑。损坏的单 state/receipt 阻断该客户，Repo config/schema 破坏则拒绝全仓定位。未发布 clone 可重做，read-only Catalog/Status/Diff/Log 失败重查，Init 保留文件、Add precise recovery、Checkout safe complete bootstrap、Update/Commit 原严谨局部事务；不将 Commit 级复杂度扩散给只读或未发布操作。
+
+## 8. 性能及验收（R11/R12）
+
+实际历史 1k 60.50s / 10k 607.81s；1k local apply 48.506s (80.22%)、snapshot fetch 11.019s (18.22%)，其余约0.94s。此前全仓 unchanged/mixed 增量及注册耗时全部保留原始证据，但**不再做全仓更新验收或优化**。
+
+本轮目标：同原隔离 Linux/ext4/PG17/SSH、4CPU/8GiB 同数据内容/请求版本及授权、独立全量实际 bytes/pins Oracle。1k clone≤20s、10k≤200s；探索10s/100s（不是已测结果）。消除逐 workspace registration/slot 移动/中间 journal、按最终布局 batch SQLite（private transaction可选 NORMAL但最终 full/flush），bounded file worker（初始建议4）与同 batch streaming，保留真实 batch EOF/checks/max64；逻辑 target/base 各 512MiB，双缓冲必须共享实际内存/spool/metadata cap，达到 backpressure，不能仅凭网络 bytes 上限放大本地资源。每个最终文件必要 fsync一次、共享父目录一次、整体 no-replace rename、轻量 final auth；不重复完整 Catalog 作为 freshness。未有新实测不加其它优化。测空 Repo Clone/Init、1k/10k Clone、独立 Add/Checkout/Update/Commit、同仓不同 Strand 及不同 Repo 并发实际锁时间，stage times、SQL trx/writer hold、SSH sessions/endpoint bytes、RSS、allocated bytes/inode；全量独立验收，真实失败留存。历史旧 create+Init 可作参考但非同语义假比较；无需全仓增量 perf gate。正式120k/200k、E5 尚未授权。
+
+| Test | 实际验收 oracle（均未执行） |
+|---|---|
+| T01–02 | 空 authorized Clone/Init READY zero, real terminal; denied/truncated 绝非空；Init existing nonempty 文件字节/inode 不变、nonempty remote 拒绝。 |
+| T03–05 | nonempty/empty dir Add 单 Genesis，零业务 commit，Base=Genesis；重复管理关系，包括 dirty/frozen/Pending，返回0，文件、state、远端 history/网络不变。 |
+| T06–08 | durable Add before send、server commit/response lost、local fail、mid-fsync、重复执行，exact old receipt; 两进程同 directory/两个独立客户端同名最多一个 CREATE；other key/owner/digest 和 authority succession/revocation。 |
+| T09 | 同名/ID conflict definitive REJECTED receipt、local path release，迟到原键永不接受；kill before/after receipt保存/clear。未确认撤权/timeout 保留原意图。 |
+| T10 | 名称约束边界：UTF8 byte 255/256、slash/backslash/control/reserved/duplicate、case difference、跨 Repo 同名。DB 直接写同名/非法拒绝；legacy invalid fixture preflight fail（不自动清理）。clone matching exact dir，错误 catalog fail，no fallback. |
+| T11–12 | 按名称 Checkout remote existing new member，无 remote create，空/不存在合法，非空/名称异ID冲突拒绝；未纳管 Update/Commit无写入，提示 Add 或 Checkout。 |
+| T13–14 | root explicit dir 与 CWD command equivalence，root no-target Update/Commit 拒绝即使一个，批量 Add/Commit、path escape/invalid flags no side effect。 |
+| T15–17 | 单 Strand Update/Freeze/Commit exact digest、实际增量/NO_CHANGES，其他 Strand 无变动；same FS static move 保留 Pending/original key，独立 clones instance/locks 独立；普通复制不自动新 instance。 |
+| T18–20 | 私有 stage incomplete, SIGKILL before/after seal/rename/fsync/ready，竞争 target/foreign path、disk full、lost stdout，指定 exact confirm; 已发布存在编辑/Pending绝不删除或重建；Init 业务文件全保留。 |
+| T21–23 | 坏 config/schema/record/base、nested mark、symlink/alias/root replaced fail closed；HEAD lower or equal different ID rejected，historical checkout pinned lower leaves watermark；valid successor accepted, different lineage/expired authorization denied；两个 clones stale commit conflict preserves bytes。 |
+| T24 | 两 Repo 无共享本地写锁，同 Repo 不同 Strand 的慢网络/IO 不阻塞独立操作，单目标恢复串行，无 deadlock。 |
+
+补充原完整 E3/E4：actual Linux/ext4 PG/SSH, approval lost ACK、terminal mismatch、冻结后改文件、ignore carry、各 fsync/second crash、wire caps/high-reuse batch、strict EOF、权限/Principal/Authority、原历史 exact query/golden/Python Oracle、stdout failure /dev/full、资源超限。Clone 核验 remote advance/new Strand 在 final auth 前允许发布固定 pins，撤权拒绝；最终轻量 admission proof 必须是实际 fresh auth，fallback 两次 Catalog 不存 freshness。新验证重点不再测试或允许 collection update partially success、global watermark/refresh、重名映射。
+
+## 9. 机器错误与变更门禁
+
+沿用 DD-02 0 OK/ALREADY_MANAGED/NO_CHANGES；2 INVALID_INPUT/UNSUPPORTED（未纳管、root未指定、非法名称/路径/老格式）；3 DENIED_OR_UNAVAILABLE；4 CONFLICT（Add only after durable REJECTED receipt; history stale conflict 原语义）；5 UNKNOWN（可能已发送且无 terminal）；6 INTEGRITY_ERROR；7 LOCAL_RECOVERY_REQUIRED（已知创建/accept 后本地未完成，或 clone publish uncertain）；8 LIMIT_EXCEEDED/RETRYABLE（不得掩盖 unknown）；9 REQUEST_BINDING_MISMATCH。新增可机读 reason UNMANAGED / ROOT_TARGET_REQUIRED / NAME_CONFLICT / ADD_INCOMPLETE / CLONE_PUBLICATION_UNCERTAIN / INCOMPATIBLE_LOCAL_FORMAT 等，沿用原 envelope schema，stdout failure非零，不反转权威终局。status/strand list 不写远端、完整 read output 失败不可解释成空。新 creation receipt 独立 wire version；无其他业务 protocol 变更。
+
+| 阶段 | 状态 |
+|---|---|
+| Repo-Local-01 V0.2 | R01–R12 设计修订候选，G-RL OPEN |
+| Repo-Local-02 | 本地 Schema/定位/单事务状态重构、受影响全局路径退役，未授权 |
+| Repo-Local-03 | lifecycle/CLI/Add/DB constraints/Checkout/Clone private publish + final auth，未授权 |
+| Regression & Calibration | 独立实现评审、实际常规 CI/故障和 1k/10k 性能，未授权 |
+| 120k/200k scale/E5/production | PAUSED |
+
+只改文档，未检查真实远端 DB 数据、未执行源码修改、迁移、生产部署、长/规模验收或 PR 合并。实际数据约束预检、最小 receipt 终局验证以及旧实现退役须进入授权后的工作。以 Impact 文档锁定影响范围。所有旧历史成果和性能数据保持原裁决；新实现必须独立评审与验收，不能以先前 Foundation 通过代替。

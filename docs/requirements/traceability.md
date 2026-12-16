@@ -1,6 +1,6 @@
 # Dot · Requirements Traceability
 
-> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Map existing BR-M01/M07/W01–04/T01–03/T06–10/A01–06/I01–03 to T01–24/RLA-25..35; see companion acceptance map. No new acceptance credit or deletion of existing 39 Must. See [Repo-Local-01](../dd/Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Map unchanged 39 Must to revised V0.2 T01–24: zero/unique exact directory name, Add terminal, on-demand checkout, single update and root no-target failure, per-Strand head/authority/pending. Previous full collection update is not new acceptance. See [current candidate](../dd/Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
 
 Version: V0.9 — Approved initial CLI scope (unexecuted)
 

@@ -1,6 +1,6 @@
 # DD-04 · Integrity, backup/recovery and Alibaba Cloud RDS deployment
 
-> **2026-12-16 · Repo-Local-01 candidate amendment (G-RL OPEN).** Extend independent restore/verification to the immutable creation receipts and their exact Genesis references. Local .dot is per instance; ordinary copy (especially pending) is not a new independent Clone. A different lineage may not recreate unknown Add or Commit from old key. No RDS/deployment/controlled-loss gate changes. See [Repo-Local-01](Repo-Local-01.md). Earlier conflicting local-layout/CLI text is pre-G-RL history, not an additional proposed runtime path. No code/scale execution authorized.
+> **2026-12-16 · Repo-Local-01 V0.2 (G-RL OPEN).** Authority restore proof extends to immutable positive and negative Add receipt/key/digest and valid Genesis exactly; rejected original keys cannot be recreated by late retry. Different-lineage unknown create/commit never replays. Per-Repo state/relative move, no copy reset; unchanged RDS and authority control. See [current candidate](Repo-Local-01.md). Prior contradictory local-layout/CLI text and old performance results are historical. No implementation or scale authorization.
 
 Version: V0.2 — Frozen (2026-12-14)
 Review baseline: `aa028b97fef489cbeea7459cb1bc323f216bac2a` (V0.1); predecessor frozen design `e26debbe24f21da50d45fd21463e6c0072c03de3`.
