@@ -24,3 +24,15 @@ Validation: parser negatives, duplicate/cross-principal, exact revoke, preservat
 The same locked publication path verifies selected inode before/after file and directory durability barriers. Rename followed by directory fsync failure returns INCOMPLETE; repeating exact revoke verifies actual absence and re-establishes durability, and refuses a fingerprint now bound to a different Principal. No added ledger. Tests inject failure at the actual post-rename directory sync and at retry, then recover and prove unrelated bytes unchanged. PostgreSQL UUID cursor pages match the complete stable directory, worst-size JSON page is independently bounded, and real CLI creation with /dev/full response sink is reconciled through multiple pages without repeating create.
 
 Human, JSON and JSONL outputs all return nonzero INCOMPLETE (exit 5) on failed/short output writes, including lost NEXT_AFTER. Real /dev/full creation tests both formats and reconciles each accepted identity exactly once via list.
+
+## Optional remote extension (proposal only)
+
+The root-local commands above remain the supported host custody and offline
+recovery path. [ARM-01C](ARM-01C-key-helper-threat-review.md) proposes a
+separate authenticated management route with nonroot Principal operations
+and a narrowly qualified ordinary-key writer. It does not expose management
+enrollment, change Key/Principal/Repository role semantics, or authorize
+implementation before independent security design review. The proposed
+remote writer requires a persistent, bounded custody audit and a reviewed
+inert launcher proof. Audit damage or a disabled remote feature does not
+affect trusted host-local offline ordinary-key revocation.
