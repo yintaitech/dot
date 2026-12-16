@@ -65,8 +65,21 @@ printf 'retained ignored\n' > "$root/customer1/local.tmp"
 rm "$root/customer1/removed.md"
 chown "$uid:$gid" "$root/customer1/draft.md" "$root/customer1/local.tmp"
 edit freeze customer1 --format json > /fixture/restore-freeze.json
+frozen=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["validation_view"]["candidate_path"])' < /fixture/restore-freeze.json)
+test -d "$frozen"
+restore_authority_rows() {
+  local table
+  for table in $(psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "SELECT tablename FROM pg_tables WHERE schemaname='dot' ORDER BY tablename"); do
+    printf '%s\n' "$table"
+    psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "SELECT to_jsonb(t)::text FROM dot.$table t ORDER BY to_jsonb(t)::text COLLATE \"C\""
+  done
+}
+restore_authority_rows > /fixture/restore-before.rows
 rc=0;edit restore customer1 --expect-base 00000000-0000-4000-8000-000000000099 --format json || rc=$?;test "$rc" = 4
 printf 'dirty profile\n' | cmp - "$root/customer1/profile.md"
+test -d "$frozen"
+if edit restore not-managed --expect-base "$expected" --format json; then exit 1; fi
+test ! -e "$root/not-managed"
 (
   mv /etc/dot/client.json /etc/dot/client.restore-fixture.json
   trap 'mv /etc/dot/client.restore-fixture.json /etc/dot/client.json' EXIT
@@ -78,8 +91,12 @@ printf 'first customer\n' | cmp - "$root/customer1/profile.md"
 printf 'tracked deleted\n' | cmp - "$root/customer1/removed.md"
 printf 'retained ignored\n' | cmp - "$root/customer1/local.tmp"
 test ! -e "$root/customer1/draft.md"
+test ! -e "$frozen"
+restore_authority_rows > /fixture/restore-after.rows
+test -s /fixture/restore-before.rows
+cmp /fixture/restore-before.rows /fixture/restore-after.rows
 edit status customer1 --format json | grep -F '"dirty":false'
-echo 'RESTORE_LOCAL_CLI complete exact_base=true remote_config_absent=true ignored_preserved=true'
+echo 'RESTORE_LOCAL_CLI complete exact_base=true remote_config_absent=true ignored_preserved=true exact_authority_rows=true freeze_retired=true'
 # Two fully independent first-clone attempts target the same pathname.
 # A definite no-replace loser must not leave a full private Repo behind.
 race=/client-fs/work/clone-race
