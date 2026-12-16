@@ -88,7 +88,8 @@ test "$(armq "SELECT count(*) FROM dot.repository_grants WHERE principal_id IN (
 
 # Independently insert a legacy display label longer than the new limit.
 legacy=01000000-0000-4000-8000-000000000056
-legacy_empty=02000000-0000-4000-8000-000000000056
+# Consecutive UUID values make this exact next-row check deterministic.
+legacy_empty=01000000-0000-4000-8000-000000000057
 armq "INSERT INTO dot.principals VALUES('$legacy',repeat('x',1025)),('$legacy_empty','')"
 c1_expect 2 "$c1files/empty-create" armclient admin principal create --remote release-admin --name '' --format json
 jq -e '.status=="INVALID_INPUT" and .data==null' "$c1files/empty-create"
