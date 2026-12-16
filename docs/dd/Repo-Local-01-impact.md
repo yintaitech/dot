@@ -1,5 +1,7 @@
 # Repo-Local-01 V0.3 — impact, decommission and acceptance map
 
+> **Current disposition (2026-12-16 12:00 BJT):** implementation independent review, Foundation and [1k/10k calibration](../engineering/Repo-Local-calibration.md) passed; owner accepted 10k performance and cancelled 120k physical/joint 200k metadata acceptance for this milestone. Design-stage gates below are historical. Existing safety/resource bounds remain, no larger-capacity claim, E5/merge/deployment separately gated.
+
 **Design-only review candidate.** PR #21 baseline 1906e36; see [Repo-Local-01 V0.3](Repo-Local-01.md). Owner R01–R12 were closed at V0.2; V0.3 only addresses three final findings. Actual code remains unchanged. No production data inspection, SQL migration, tests or deployment authorized/executed. All historical evidence retained. G-RL then separate implementation authorization.
 
 ## 1. Decisions, direct impact and removal

@@ -145,3 +145,9 @@ records actual complete 15.439s / 150.072s Clone, first-stage targets PASS,
 all-member exact oracles and individual operations PASS, retained earlier
 fixture-oracle failure, and GitHub-hosted versus historical TEST comparison
 limits. Formal 120k/200k, longitudinal, E5, merge and deployment remain paused.
+
+Owner 12:00 BJT accepted measured 10k performance as satisfying the current
+requirement. Scale/performance calibration is CLOSED at 10k; the former 120k
+physical / 200k metadata joint acceptance is not required or claimed.
+Historical evidence and technical safety bounds are retained. Longitudinal,
+E5, merge and production remain independently gated.

@@ -1,5 +1,7 @@
 # Repo-Local-01 — Repository 自包含架构与目录 CLI
 
+> **Current disposition (2026-12-16 12:00 BJT):** implementation independent review, Foundation and [1k/10k calibration](../engineering/Repo-Local-calibration.md) passed; owner accepted 10k performance and cancelled 120k physical/joint 200k metadata acceptance for this milestone. Design-stage gates below are historical. Existing safety/resource bounds remain, no larger-capacity claim, E5/merge/deployment separately gated.
+
 **V0.3 · G-RL 待最终定点复审，仅设计，未授权实现。** 负责人 2026-12-16 09:34（UTC+08）复审基线 [acd9ca6](https://github.com/yintaitech/dot/tree/acd9ca6107b3e1039a7bf1ac4d8ec8a9e3db5cbd)，Request Changes R01–R12。负责人 2026-12-16 09:48 对 [1906e36](https://github.com/yintaitech/dot/tree/1906e36f5e0549d8adf372f124cdde4952ca22ff) 复审确认 V0.2 的 R01–R12 均已落实；仅剩三项局部问题。V0.3 定点修订，其他边界保持 V0.2 不变。PR #21 保持 Draft。原 Repo-Fast-Init-01 不实施，120k/200k、E5、生产均暂停，保留 [原 1k/10k 性能证据](../engineering/Repo-Scale-02-calibration.md)。[配套 Impact](Repo-Local-01-impact.md) 与本篇同审。
 
 ## 1. 统一裁决（V0.2 范围保持）

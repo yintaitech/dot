@@ -79,3 +79,7 @@ PR17–19 repository authorization, collection sync and host principal administr
 ## Repository architecture change (2026-12-16)
 
 [Repo-Local-01 V0.3](dd/Repo-Local-01.md) is the current final G-RL targeted re-review candidate; V0.2 scope retained, three local corrections only. Only initial whole clone, then explicit named Checkout and single-strand Update/Commit. Local independent .dot, no global Registry/catalog refresh, unique legal name directly mapped; Add terminal receipt. Original Repo-Scale-02 remote code and measured data retained, prior local scope superseded. PR21 Draft. Repo-Local-02/-03, regression/calibration separately authorized; formal 120k/200k, E5 and production paused.
+
+### Repo-Local scale decision (2026-12-16 12:00 BJT)
+
+Independent implementation review and Foundation passed; [actual 1k/10k calibration](engineering/Repo-Local-calibration.md) passed at 15.439s/150.072s respectively. Owner accepts 10k as satisfying current performance requirements, closes the scale/performance gate, and cancels the former 120k physical/joint 200k metadata acceptance for this milestone. Existing bounds and historical data retained; no capacity claim beyond tested 10k. PR #21 remains Draft until separately approved for merge; longitudinal/E5/deployment separately gated.
