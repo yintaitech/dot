@@ -6,6 +6,8 @@ fixture_audit="$c3/audit/arm-key-audit.jsonl"
 fixture_fence="$c3/audit/.arm-key-audit-inflight"
 fixture_stage="$c3/audit/.review-stage"
 fixture_control="$c3/audit/.review-control"
+fixture_release="$c3/audit/.review-release"
+fixture_released="$c3/audit/.review-released"
 
 test_ok_sudo(){
  docker exec -u 10002:10002 "$authority" /usr/bin/sudo -n -l -- /opt/dot/libexec/dot-key-helper >/dev/null
@@ -75,7 +77,7 @@ docker build -f packaging/authority/Dockerfile.keys --build-arg "AUTHORITY_IMAGE
 keys_image="$review_image"
 open_review(){
  docker rm -f "$authority" >/dev/null 2>&1 || true
- sudo rm -f "$fixture_control" "$fixture_stage" "$fixture_fence"
+ sudo rm -f "$fixture_control" "$fixture_stage" "$fixture_fence" "$fixture_release" "$fixture_released"
  sudo install -o root -g root -m 0600 /dev/null "$fixture_audit"
  if test -n "${1:-}"; then
   printf '%s\n' "$1" >"$c3/control"
@@ -105,7 +107,12 @@ await_stage(){
   now=$(sudo cat "$fixture_stage" 2>/dev/null || true)
   if [[ $now =~ ^${stage}\ ([0-9]+)$ ]]; then
    pid="${BASH_REMATCH[1]}"
-   # Ensure the test signal happens only after the real helper is stopped.
+   # Pre-admission is a synchronous gate; the after-rename crash still
+   # requires the real helper to have received its stop signal.
+   if [[ $stage == pre-admit ]]; then
+    docker exec "$authority" sh -ec 'kill -0 "$1"' sh "$pid" || return 1
+    printf '%s\n' "$pid"; return 0
+   fi
    if docker exec "$authority" sh -ec 'grep -Eq "^State:[[:space:]]+T" "/proc/$1/status"' sh "$pid"; then
     printf '%s\n' "$pid"; return 0
    fi
@@ -243,8 +250,18 @@ for race in revoked re-enrolled; do
   replacement=$(grant_manager)
   test "$replacement" != "$old_enrollment"
  fi
- docker exec "$authority" sh -ec 'kill -CONT "$1"' sh "$helper_pid"
+ docker exec "$authority" sh -ec 'kill -0 "$1"' sh "$helper_pid"
+ printf '%s\n' "$helper_pid" > "$c3/release"
+ sudo install -o root -g root -m 0600 "$c3/release" "$c3/.review-release"
+ sudo mv "$c3/.review-release" "$fixture_release"
  rc=0; wait "$writing_job" || rc=$?
+ # UNKNOWN is not enough: prove the exact helper observed release, not
+ # that it timed out or rejected a malformed marker before admission.
+ if ! sudo cmp -s "$c3/release" "$fixture_released"; then
+  echo "DOT_ARM_C3_REVIEW_RELEASE missing_or_mismatch race=$race" >&2
+  return 1
+ fi
+ printf 'DOT_ARM_C3_REVIEW_RELEASE confirmed race=%s\n' "$race"
  test "$rc" = 5; expect_unknown "$c3/$race.result"
  sudo test ! -s "$fixture_audit"
  sudo sha256sum "$root/authority/authorized_keys" | cmp "$c3/ordinary.before" -
