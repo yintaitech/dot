@@ -144,6 +144,30 @@ capture() {
 test "$(q -c "SELECT head_seq FROM dot.strands WHERE repository_id='$repo' AND strand_id='$strand'")" = 1
 receipt_query="SELECT json_build_object('transaction_id',v.transaction_id,'revision_id',v.revision_id,'base_revision_id',b.revision_id,'sequence',v.seq::text,'base_sequence',b.seq::text,'input_digest',encode(r.input_digest,'hex')) FROM dot.request_results r JOIN dot.revisions v ON (v.repository_id,v.strand_id,v.seq)=(r.repository_id,r.strand_id,r.accepted_seq) JOIN dot.revisions b ON (b.repository_id,b.strand_id,b.seq)=(r.repository_id,r.strand_id,r.base_seq) WHERE r.repository_id='$repo' AND r.strand_id='$strand' AND r.owner_principal_id='$owner' AND r.request_id='$key' AND r.outcome=1 AND r.reason='ACCEPTED'"
 q -c "$receipt_query" > "$out/pg-original.json"
+# A second failure is real local I/O, not an invented authority outcome:
+# the workspace remains readable, but the authenticated CLI cannot select
+# its recovered terminal state in the protected record directory.
+slot=$(python3 - "$operator_clone" "$name" <<'PY2'
+from pathlib import Path
+import sqlite3,sys
+meta=Path(sys.argv[1])/".dot"
+with sqlite3.connect(f"file:{meta}/registry.sqlite?mode=ro",uri=True) as db:
+    [(slot,)]=db.execute("SELECT workspace_id FROM workspace WHERE name=?",(sys.argv[2],))
+print(meta/"workspaces"/slot)
+PY2
+)
+test "$(stat -c '%a' "$slot")" = 700
+capture > "$out/rows-before-local-fault"
+cp "$slot/state" "$out/state-before-local-fault"
+(
+  chmod 0500 "$slot"
+  trap 'chmod 0700 "$slot"' EXIT
+  expect 7 operator result --pending --format json > "$out/local-fault.json"
+)
+cmp "$slot/state" "$out/state-before-local-fault"
+capture > "$out/rows-after-local-fault"
+cmp "$out/rows-before-local-fault" "$out/rows-after-local-fault"
+
 fixture_run admin revoke --remote fixture --repository "$repo" --principal "$owner" --format json > "$out/revoke.json"
 admin update --format json > "$out/admin-update.json"
 printf 'newer accepted bytes\n' > "$admin_clone/$name/facts.md"
@@ -190,6 +214,10 @@ assert {k:end["owner_principal_id" if k=="principal_id" else k] for k in key}==k
 assert {k:end[k] for k in sql}==sql
 assert sql["base_revision_id"]==a["base_revision_id"] and sql["input_digest"]==a["input_digest"]
 assert (sql["base_sequence"],sql["sequence"])==("0","1")
+local_fault=read("local-fault")
+assert local_fault["status"]=="LOCAL_RECOVERY_REQUIRED" and local_fault["local_state"]=="FINALIZATION_REQUIRED"
+assert local_fault["authority_outcome"]=="ACCEPTED" and local_fault["accepted"]==sql and local_fault["request"]==key
+
 for n in ("result-revoked","resolve-revoked"):
     denied=read(n)
     assert denied["status"]=="DENIED_OR_UNAVAILABLE" and denied["authority_outcome"]=="UNKNOWN"
@@ -210,4 +238,4 @@ assert read("head-advance")["accepted"]["sequence"]=="2"
 assert read("head-advance")["accepted"]["revision_id"]!=sql["revision_id"]
 PY
 test -z "$(ls -A /client-fs/stage)"
-echo 'E6_T08_LOST_ACK_APP_LOG complete genuine_lost_end=true app_append_failed=true head_advanced=true revoked_denied=true admin_original_exact=true result_rows_unchanged=true pending_preserved=true'
+echo 'E6_T08_LOST_ACK_APP_LOG complete genuine_lost_end=true app_append_failed=true local_terminal_write_failed=true head_advanced=true revoked_denied=true admin_original_exact=true result_rows_unchanged=true pending_preserved=true'
