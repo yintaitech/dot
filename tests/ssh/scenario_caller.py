@@ -425,11 +425,13 @@ def asset(root, path):
     return next(a for a in cli("freeze", root=root)["data"]["candidate_manifest"] if a["path"] == path)
 unchanged = asset(mr, "open-items.json")
 m2map = dict(m1map, **{"facts.md": b"capacity 60\n"})
+offline_before = scope_rows((m, research))
 put(mr, "facts.md", m2map["facts.md"])
-m2 = approved(mr, m, m2map, "correct capacity", '{"prior":"'+m1+'"}')
+assert tree(mr) == m2map and scope_rows((m, research)) == offline_before
+m2_context = json.dumps({"prior": m1}, separators=(",", ":"))
+m2 = approved(mr, m, m2map, "correct capacity", m2_context)
+assert historical(m, "show", "--revision", m2)["data"]["revision"]["context"] == m2_context
 assert asset(mr, "open-items.json") == unchanged
-put(stale, "facts.md", b"stale proposal\n")
-approved(stale, m, dict(m1map, **{"facts.md": b"stale proposal\n"}), "stale", conflict=True)
 # The application reads exact earlier bytes and uses that evidence for a
 # new correction; an unmodified responsibility keeps its exact identity.
 old_fact = historical(m, "show", "--revision", m1, "--path", "facts.md", "--output", "-", raw=True)
@@ -443,22 +445,42 @@ assert asset(mr, "open-items.json") == unchanged
 verify_pin(m, correction, "e6-memory-correction-pin", corrected_map)
 revision = historical(m, "show", "--revision", correction)["data"]["revision"]
 assert revision["message"] == "correct from exact old reference" and revision["context"] == correction_context
+# S2.4 must conflict against R3, not R2. Only a new rejected receipt
+# may be written; every accepted row and independent research row stays exact.
+assert head(m) == 3 and tree(mr) == corrected_map
+before_conflict = scope_rows((m,))
+stale_map = dict(m1map, **{"facts.md": b"stale proposal\n"})
+put(stale, "facts.md", stale_map["facts.md"])
+assert approved(stale, m, stale_map, "stale R1 after R3", conflict=True) is None
+after_conflict = scope_rows((m,))
+for table in ("strands", "revisions", "assets", "asset_versions", "contents"):
+    assert before_conflict[table] == after_conflict[table], table
+old_receipts = set(before_conflict["request_results"].splitlines())
+new_receipts = set(after_conflict["request_results"].splitlines())
+assert old_receipts <= new_receipts and len(new_receipts - old_receipts) == 1
+conflict_receipt = json.loads(next(iter(new_receipts - old_receipts)))
+assert conflict_receipt["reason"] == "CONFLICT" and conflict_receipt["base_seq"] == 1
+assert conflict_receipt["accepted_seq"] is None
+assert head(m) == 3 and tree(mr) == corrected_map and tree(stale) == stale_map
+assert scope_rows((research,)) == research_before
+verify_pin(m, correction, "e6-memory-r3-after-conflict", corrected_map)
+print("E6_1_S2_STALE_R1_AFTER_R3 head=3 history_unchanged=true exact_conflict_receipt=true local_preserved=true research_unchanged=true", flush=True)
 (mr / "facts.md").unlink()
-m3map = {"open-items.json": m1map["open-items.json"]}
-m3 = approved(mr, m, m3map, "delete obsolete fact")
-assert historical(m, "show", "--revision", m3)["data"]["revision"].get("context") is None
+m4map = {"open-items.json": m1map["open-items.json"]}
+m4 = approved(mr, m, m4map, "delete obsolete fact")
+assert historical(m, "show", "--revision", m4)["data"]["revision"].get("context") is None
 assert historical(m, "show", "--revision", correction, "--path", "facts.md", "--output", "-", raw=True) == corrected
 print("E6_1_S2_EXACT_PRIOR correction=true provenance=true absent_context=true deleted_history_exact=true", flush=True)
 verify_pin(m, m1, "scenario-memory-r1", m1map)
 verify_pin(m, m2, "scenario-memory-r2", m2map)
-verify_pin(m, m3, "scenario-memory-r3", m3map)
+verify_pin(m, m4, "scenario-memory-r4", m4map)
 print("SCENARIO_S2_SUBSET complete", flush=True)
 put(mr, "open-items.json", b'{"seller":"closed"}')
 refuse_candidate("S2", mr, m, memory_policy, "UNPROVEN_CLOSURE")
-put(mr, "open-items.json", m3map["open-items.json"])
-assert tree(mr) == m3map
+put(mr, "open-items.json", m4map["open-items.json"])
+assert tree(mr) == m4map
 assert scope_rows((research,)) == research_before
-refactor("S2", mr, m, m3, m3map, ("open-items.json",),
+refactor("S2", mr, m, m4, m4map, ("open-items.json",),
          {"responsibilities/open-v2.json": b'{"schema":2,"items":[{"owner":"seller","status":"open"}]}'},
          peers=(research,))
 verify_pin(research, research_pin, "e6-s2-research-pin", research_files)
