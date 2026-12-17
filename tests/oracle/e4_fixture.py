@@ -44,7 +44,7 @@ def bval(raw):
     return '\\x' + raw.hex() if raw is not None else None
 
 
-def generate(n, cardinality, repo, owner, name, emit, fixed=False):
+def generate(n, cardinality, repo, owner, name, emit, fixed=False, message=None):
     if fixed:
         if not (1 <= n <= 100000 and 1 <= cardinality <= 1000 and n*cardinality <= 1000000):
             raise ValueError("fixed history fixture outside registered envelope")
@@ -105,7 +105,7 @@ def generate(n, cardinality, repo, owner, name, emit, fixed=False):
             emit('asset_versions', (*pfx,str(aid),seq,str(vid),2 if op==3 else 1,bval(digest)))
             pending.append((slot,path,op,aid,vid,digest,size))
         a = tag('DOT-ASSET-INPUT-V1')+scope+own+req.bytes+base.bytes+u64(seq-1)+before+b'\0\0'+u64(len(records))+b''.join(x[1] for x in sorted(records))
-        m=metadata(f'E4 fixture {seq}',None); metadata_bytes+=len(m)
+        m=metadata(message(seq) if message else f'E4 fixture {seq}',None); metadata_bytes+=len(m)
         binding=inp(h(a),m)
         commitment=h(revtag+rev.bytes+u64(seq)+u64(len(records))+b'\1'+tx.bytes+own+req.bytes+u64(seq-1)+binding+meta_binding(m)+b''.join(x[1] for x in sorted(commitments)))
         emit('revisions', (*pfx,seq,str(rev),seq-1,str(tx),str(owner),str(req),bval(m),len(records),bval(commitment)))
@@ -127,14 +127,14 @@ def generate(n, cardinality, repo, owner, name, emit, fixed=False):
     return summary
 
 
-def sql_fixture(n,cardinality,repo,owner,name,output,summary_path,fixed=False):
+def sql_fixture(n,cardinality,repo,owner,name,output,summary_path,fixed=False,message=None):
     # The generator has no DB access. Temporary bounded spools place every
     # table in foreign-key order inside one transaction, no constraint override.
     with tempfile.TemporaryDirectory(prefix='e4-fixture-') as d:
         files={t:open(Path(d)/t,'w+',encoding='utf-8',newline='') for t in TABLES}
         try:
             writers={t:csv.writer(f,lineterminator='\n') for t,f in files.items()}
-            summary=generate(n,cardinality,repo,owner,name,lambda t,r:writers[t].writerow(r),fixed=fixed)
+            summary=generate(n,cardinality,repo,owner,name,lambda t,r:writers[t].writerow(r),fixed=fixed,message=message)
             output.write('SET ROLE dot_runtime; BEGIN;\n')
             for t,columns in TABLES.items():
                 output.write(f'COPY dot.{t} ({columns}) FROM STDIN WITH (FORMAT csv);\n'); files[t].seek(0); shutil.copyfileobj(files[t],output); output.write('\\.\n')
