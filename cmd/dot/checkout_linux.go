@@ -179,7 +179,11 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 			if display == "" {
 				display = "Workspace ready at"
 			}
-			_, e = fmt.Fprintf(w, "%s revision %s (sequence %d, %d assets)\n", display, r.Revision, r.Sequence, r.Count)
+			if command == "update" && r.AlreadyUpToDate {
+				_, e = fmt.Fprintln(w, "Already up to date.")
+			} else {
+				_, e = fmt.Fprintf(w, "%s revision %s (sequence %d, %d assets)\n", display, r.Revision, r.Sequence, r.Count)
+			}
 			if e == nil && r.GitRules {
 				_, e = fmt.Fprintln(w, "GITIGNORE_NOT_APPLIED", gitImportHint)
 			}
@@ -188,7 +192,9 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 				if *r.Dirty {
 					state = "DIRTY"
 				}
-				_, e = fmt.Fprintln(w, state)
+				if command != "update" || !r.AlreadyUpToDate || *r.Dirty || len(r.Expansion) != 0 {
+					_, e = fmt.Fprintln(w, state)
+				}
 				for _, p := range r.Expansion {
 					if e != nil {
 						break

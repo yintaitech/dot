@@ -161,8 +161,18 @@ test ! -e "$second/customer2"
 test -d "$second/customer2"
 printf 'updated\n' > "$root/customer1/profile.md";chown "$uid:$gid" "$root/customer1/profile.md"
 edit commit customer1 -m 'update' --format json
-(cd "$second";run update customer1 --format json)
+(cd "$second";run update customer1) > /fixture/local-update-human.txt
+grep -E '^Updated revision .+\(sequence [0-9]+, [0-9]+ assets\)$' /fixture/local-update-human.txt
 cmp "$root/customer1/profile.md" "$second/customer1/profile.md"
+test "$(cd "$second";run update customer1)" = 'Already up to date.'
+(cd "$second";run update customer1 --format json) > /fixture/local-update-noop.json
+python3 - <<'PYUP'
+import json
+v=json.load(open('/fixture/local-update-noop.json'))
+assert v['status']=='OK' and v['local_state']=='READY' and v['data']['dirty'] is False
+assert 'AlreadyUpToDate' not in v['data'] and 'already_up_to_date' not in v['data']
+PYUP
+echo 'DOT_HUMAN_UPDATE complete advanced=true same_head=true machine_contract=true'
 # Definitive conflict from a distinct clone releases local intent.
 install -d -m 0700 -o "$uid" -g "$gid" "$root/customer3" "$second/customer3"
 printf 'do not overwrite\n' > "$second/customer3/local.md"; chown "$uid:$gid" "$second/customer3/local.md"

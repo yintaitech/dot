@@ -140,7 +140,11 @@ func updateSelected(ctx context.Context, d *RecordDir, live *Root, s stateRecord
 				if err != nil || len(scan.Changes) != 0 {
 					return zero, ErrUnsafe
 				}
-				return readyCheckoutResult(ctx, d, live)
+				result, err := readyCheckoutResult(ctx, d, live)
+				if err == nil {
+					result.AlreadyUpToDate = q.Revision == "" && result.Dirty != nil && !*result.Dirty
+				}
+				return result, err
 			}
 			if err := beginUpdate(ctx, d, live, m.Revision, m.Sequence, m.Digest, target); err != nil {
 				return zero, err

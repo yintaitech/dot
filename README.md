@@ -55,7 +55,7 @@ CGO_ENABLED=0 go build -trimpath -o bin/dot ./cmd/dot
 ./bin/dot --help
 ```
 
-Run `dot`, `dot --help`, or `dot -h` for a command overview. Use `dot status --help` for detailed usage, including review, request recovery, and remote administration.
+Run `dot`, `dot --help`, or `dot -h` for a command overview. Use `dot <command> -h` or `dot <command> --help` for its own usage and options (including nested commands, e.g. `dot admin principal key add -h`).
 
 After an administrator has configured an authorized repository and trusted SSH profile, manage one named Strand at a time:
 

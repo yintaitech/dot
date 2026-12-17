@@ -149,3 +149,30 @@ func TestHumanARMWorkflowMatrix(t *testing.T) {
 		t.Fatalf("%d %q", n, b.String())
 	}
 }
+
+func TestHumanUpdateAlreadyUpToDate(t *testing.T) {
+	clean := false
+	r := workspace.CheckoutResult{Revision: "rev", Sequence: 2, Count: 2, Dirty: &clean}
+	var advanced, noop bytes.Buffer
+	if n := writeWorkspaceResult(&advanced, "update", "human", r, nil); n != 0 || !strings.HasPrefix(advanced.String(), "Updated revision rev") {
+		t.Fatal(n, advanced.String())
+	}
+	r.AlreadyUpToDate = true
+	if n := writeWorkspaceResult(&noop, "update", "human", r, nil); n != 0 || noop.String() != "Already up to date.\n" {
+		t.Fatal(n, noop.String())
+	}
+	for _, format := range []string{"json", "jsonl"} {
+		advanced.Reset()
+		noop.Reset()
+		writeWorkspaceResult(&noop, "update", format, r, nil)
+		r.AlreadyUpToDate = false
+		writeWorkspaceResult(&advanced, "update", format, r, nil)
+		r.AlreadyUpToDate = true
+		if !bytes.Equal(advanced.Bytes(), noop.Bytes()) {
+			t.Fatal("machine envelope changed", format)
+		}
+	}
+	if n := writeWorkspaceResult(humanShortSink{}, "update", "human", r, nil); n != 7 {
+		t.Fatal(n)
+	}
+}
