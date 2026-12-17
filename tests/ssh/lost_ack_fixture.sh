@@ -9,6 +9,8 @@ uid=$(id -u dotfixture)
 gid=$(id -g dotfixture)
 install -m 0755 /fixture/faultproxy /opt/dot/bin/faultproxy
 install -d -m 0700 -o "$uid" -g "$gid" /client-fs/fault-evidence
+bash /src/tests/ssh/e6_t08_app_log.sh | tee /fixture/e6-t08-app-log.log
+grep -Fx 'E6_T08_LOST_ACK_APP_LOG complete genuine_lost_end=true app_append_failed=true head_advanced=true revoked_denied=true admin_original_exact=true result_rows_unchanged=true pending_preserved=true' /fixture/e6-t08-app-log.log
 profile=/etc/dot/profiles/fixture.json
 cp -p "$profile" /fixture/fault-profile-original
 cp -p /etc/dot/authorized_keys /fixture/fault-keys-original
