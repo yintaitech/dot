@@ -196,6 +196,13 @@ for marker in SCENARIO_S1_CALLER_REJECT SCENARIO_S2_CALLER_REJECT SCENARIO_S3_CA
   grep -E "^$marker reason=[A-Z_]+ cli_calls=0 rows_unchanged=true local_preserved=true$" /fixture/scenario-caller.log
 done
 grep -Fx 'SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true' /fixture/scenario-caller.log
+for scenario in S1 S2 S3; do
+  grep -Fx "E6_1_${scenario}_SCHEMA_REFACTOR old_pin_exact=true new_pin_exact=true offline_history_unchanged=true old_immutable_rows_preserved=true same_cli=true peer_rows_unchanged=true" /fixture/scenario-caller.log
+done
+grep -Fx 'E6_1_S1_SHARED_IDENTIFIER both_accepted=true exact_peer_rows=true exact_metadata=true' /fixture/scenario-caller.log
+grep -Fx 'E6_1_S2_STALE_R1_AFTER_R3 head=3 history_unchanged=true exact_conflict_receipt=true local_preserved=true research_unchanged=true' /fixture/scenario-caller.log
+grep -Fx 'E6_1_S2_EXACT_PRIOR correction=true provenance=true absent_context=true deleted_history_exact=true' /fixture/scenario-caller.log
+grep -Fx 'E6_1_S3_EXACT_DETAIL old_binary=true exact_diff=true content_diff_not_supported=true' /fixture/scenario-caller.log
 bash /src/tests/ssh/approval_fixture.sh
 bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
@@ -222,6 +229,20 @@ python3 /src/tests/ssh/e4_history.py smoke | tee /fixture/e4-history-smoke.log
 grep -Fx 'E4_HISTORY_SMOKE complete revisions=20' /fixture/e4-history-smoke.log
 PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_history_10k.py | tee /fixture/e5-history-10k.log
 grep -Fx 'E5C_HISTORY_10K complete revisions=10000 exact_ranges=5000..4901,4900..4801 combined_equivalent=true' /fixture/e5-history-10k.log
+# E6.1 regular regression exercises the same assertions on a small prefix.
+# Maximum history is explicit and never inferred from the smoke.
+case "${DOT_E6_HISTORY_CAPACITY:-0}" in
+  0) e6_history_mode=smoke; e6_history_count=221 ;;
+  1) e6_history_mode=full; e6_history_count=100000 ;;
+  *) echo 'invalid E6 history acceptance mode' >&2; exit 2 ;;
+esac
+PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e6_history_combined.py "$e6_history_mode" | tee /fixture/e6-history-combined.log
+for phase in healthy revoked regranted corrupt restored clean; do
+  grep -F "E6_H05_ISOLATION phase=$phase exact_authority_rows=true exact_grants=true exact_commitment=true spool_empty=true" /fixture/e6-history-combined.log
+done
+grep -F "E6_H05_ISOLATION complete revisions=$e6_history_count phases=6 independent_sql=true" /fixture/e6-history-combined.log
+grep -F "E6_H05_WIRE complete revisions=$e6_history_count" /fixture/e6-history-combined.log
+grep -Fx "E6_H05_CLI complete revisions=$e6_history_count exact_full=true fixed_pin=true exact_metadata=true" /fixture/e6-history-combined.log
 if [ "${DOT_E5_PHYSICAL_LIMITS:-0}" = 1 ]; then
   bash /src/tests/ssh/e5_local_capacity.sh | tee /fixture/e5-local-capacity.log
   grep -Fx 'E5D_L09_REPO_LOCAL_CHECKOUT complete exact=100000 excess=100001 assets=8334 ready_unchanged=true authority_unchanged=true' /fixture/e5-local-capacity.log

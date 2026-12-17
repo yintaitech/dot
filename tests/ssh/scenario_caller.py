@@ -79,6 +79,11 @@ def checkout(strand, name, rev=None, seq=None):
     return root
 
 
+def historical(strand, command, *args, raw=False, code=0):
+    return cli(command, "--remote", "fixture", "--repository", REPO,
+               "--strand", strand, *args, raw=raw, code=code)
+
+
 def head(strand):
     return int(sql(f"SELECT head_seq FROM dot.strands WHERE repository_id='{REPO}' AND strand_id='{strand}'"))
 
@@ -332,6 +337,45 @@ def refuse_candidate(scenario, root, strand, policy, expected_reason, peers=()):
     print(f"SCENARIO_{scenario}_CALLER_REJECT reason={expected_reason} cli_calls=0 rows_unchanged=true local_preserved=true", flush=True)
 
 
+# E6.1: a domain schema/layout migration is an ordinary whole-Strand
+# transaction. Compare immutable prior rows and historical bytes, without
+# creating a domain history table or alternate acceptance authority.
+def refactor(scenario, root, strand, previous_pin, previous, removed, added, peers=()):
+    assert tree(root) == previous
+    old_head = head(strand)
+    old_rows = scope_rows((strand,))
+    peer_rows = scope_rows(peers) if peers else None
+    expected = previous.copy()
+    for name in removed:
+        del expected[name]
+        (root / name).unlink()
+    for name, data in added.items():
+        assert name not in expected
+        expected[name] = data
+        put(root, name, data)
+    assert tree(root) == expected
+    # Intermediate offline edits must not become accepted history.
+    assert head(strand) == old_head and scope_rows((strand,)) == old_rows
+    message = f"{scenario} application schema/layout v2"
+    context = json.dumps({"schema": 2, "previous": previous_pin}, separators=(",", ":"))
+    pin = approved(root, strand, expected, message, context)
+    assert pin != previous_pin and head(strand) == old_head + 1
+    after = scope_rows((strand,))
+    for table in ("revisions", "asset_versions", "request_results"):
+        before_rows = set(old_rows[table].splitlines())
+        after_rows = set(after[table].splitlines())
+        assert before_rows <= after_rows, (scenario, table, "old immutable rows changed")
+    assert len(after["revisions"].splitlines()) == len(old_rows["revisions"].splitlines()) + 1
+    assert len(after["request_results"].splitlines()) == len(old_rows["request_results"].splitlines()) + 1
+    if peers:
+        assert scope_rows(peers) == peer_rows
+    verify_pin(strand, previous_pin, f"e6-{scenario.lower()}-schema-old", previous)
+    verify_pin(strand, pin, f"e6-{scenario.lower()}-schema-new", expected)
+    print(f"E6_1_{scenario}_SCHEMA_REFACTOR old_pin_exact=true new_pin_exact=true "
+          "offline_history_unchanged=true old_immutable_rows_preserved=true "
+          "same_cli=true peer_rows_unchanged=true", flush=True)
+
+
 # S1 subset: opaque shared domain identifier, independent Strands and
 # multi-asset acceptance. The caller explicitly chooses domain legitimacy.
 a, ar = new("scenario-app-a")
@@ -342,14 +386,24 @@ for root in (ar, br):
         put(root, name, data)
 a1 = approved(ar, a, initial, "app A initial")
 b1 = approved(br, b, initial, "app B initial")
+b_before = scope_rows((b,))
 a2map = dict(initial, **{"state.json": b'{"id":"shared","step":2}', "attachment.bin": b"\0\xff\x01"})
 for name, data in a2map.items():
     put(ar, name, data)
 a2 = approved(ar, a, a2map, "app A change", '{"evidence":"S1"}', mismatch=True)
-assert head(b) == 1
+assert head(b) == 1 and scope_rows((b,)) == b_before
+assert historical(a, "show", "--revision", a2)["data"]["revision"]["context"] == '{"evidence":"S1"}'
 verify_pin(a, a1, "scenario-app-a-old", initial)
 verify_pin(a, a2, "scenario-app-a-new", a2map)
 verify_pin(b, b1, "scenario-app-b-old", initial)
+# S1.3 explicitly accepts B's independent same identifier after A's R2.
+a_before = scope_rows((a,))
+b2map = dict(initial, **{"shared-ref.json": b'{"id":"shared","independent":true}'})
+put(br, "shared-ref.json", b2map["shared-ref.json"])
+b2 = approved(br, b, b2map, "app B same ordinary identifier")
+assert head(b) == 2 and scope_rows((a,)) == a_before
+verify_pin(b, b2, "e6-s1-b-independent", b2map)
+print("E6_1_S1_SHARED_IDENTIFIER both_accepted=true exact_peer_rows=true exact_metadata=true", flush=True)
 print("SCENARIO_S1_SUBSET complete", flush=True)
 put(ar, "state.json", b'{"id":"shared","step":99}')
 refuse_candidate("S1", ar, a, app_policy, "INVALID_TRANSITION", peers=(b,))
@@ -357,13 +411,21 @@ refuse_candidate("S1", ar, a, app_policy, "INVALID_TRANSITION", peers=(b,))
 # in this disposable fixture without the application policy.
 opaque = tree(ar)
 opaque_pin = approved(ar, a, opaque, "explicit opaque-byte control")
-assert opaque_pin and head(a) == 3 and head(b) == 1
+assert opaque_pin and head(a) == 3 and head(b) == 2
 verify_pin(a, opaque_pin, "scenario-app-a-opaque-control", opaque)
 print("SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true", flush=True)
+refactor("S1", ar, a, opaque_pin, opaque, ("state.json",),
+         {"model/state-v2.json": b'{"schema":2,"customer":{"id":"shared"},"progress":99}'},
+         peers=(b,))
 
 # S2 subset: correction retains open item identity, stale rejection,
 # deletion and historical bytes. Freeze shows unchanged asset identity.
 m, mr = new("scenario-memory")
+research, research_root = new("scenario-memory-research")
+research_files = {"sources.json": b'{"source":"synthetic","checked":true}'}
+put(research_root, "sources.json", research_files["sources.json"])
+research_pin = approved(research_root, research, research_files, "research independent")
+research_before = scope_rows((research,))
 m1map = {"facts.md": b"capacity 80\n", "open-items.json": b'{"seller":"open"}'}
 for name, data in m1map.items():
     put(mr, name, data)
@@ -373,26 +435,76 @@ def asset(root, path):
     return next(a for a in cli("freeze", root=root)["data"]["candidate_manifest"] if a["path"] == path)
 unchanged = asset(mr, "open-items.json")
 m2map = dict(m1map, **{"facts.md": b"capacity 60\n"})
+offline_before = scope_rows((m, research))
 put(mr, "facts.md", m2map["facts.md"])
-m2 = approved(mr, m, m2map, "correct capacity", '{"prior":"'+m1+'"}')
+assert tree(mr) == m2map and scope_rows((m, research)) == offline_before
+m2_context = json.dumps({"prior": m1}, separators=(",", ":"))
+m2 = approved(mr, m, m2map, "correct capacity", m2_context)
+assert historical(m, "show", "--revision", m2)["data"]["revision"]["context"] == m2_context
 assert asset(mr, "open-items.json") == unchanged
-put(stale, "facts.md", b"stale proposal\n")
-approved(stale, m, dict(m1map, **{"facts.md": b"stale proposal\n"}), "stale", conflict=True)
+# The application reads exact earlier bytes and uses that evidence for a
+# new correction; an unmodified responsibility keeps its exact identity.
+old_fact = historical(m, "show", "--revision", m1, "--path", "facts.md", "--output", "-", raw=True)
+assert old_fact == m1map["facts.md"]
+corrected = old_fact.replace(b"80", b"70")
+corrected_map = dict(m2map, **{"facts.md": corrected})
+put(mr, "facts.md", corrected)
+correction_context = json.dumps({"prior": m1, "evidence_sha256": hash_bytes(old_fact).hex()}, separators=(",", ":"))
+correction = approved(mr, m, corrected_map, "correct from exact old reference", correction_context)
+assert asset(mr, "open-items.json") == unchanged
+verify_pin(m, correction, "e6-memory-correction-pin", corrected_map)
+revision = historical(m, "show", "--revision", correction)["data"]["revision"]
+assert revision["message"] == "correct from exact old reference" and revision["context"] == correction_context
+# S2.4 must conflict against R3, not R2. Only a new rejected receipt
+# may be written; every accepted row and independent research row stays exact.
+assert head(m) == 3 and tree(mr) == corrected_map
+before_conflict = scope_rows((m,))
+stale_map = dict(m1map, **{"facts.md": b"stale proposal\n"})
+put(stale, "facts.md", stale_map["facts.md"])
+assert approved(stale, m, stale_map, "stale R1 after R3", conflict=True) is None
+after_conflict = scope_rows((m,))
+for table in ("strands", "revisions", "assets", "asset_versions", "contents"):
+    assert before_conflict[table] == after_conflict[table], table
+old_receipts = set(before_conflict["request_results"].splitlines())
+new_receipts = set(after_conflict["request_results"].splitlines())
+assert old_receipts <= new_receipts and len(new_receipts - old_receipts) == 1
+conflict_receipt = json.loads(next(iter(new_receipts - old_receipts)))
+assert conflict_receipt["reason"] == "CONFLICT" and conflict_receipt["owner_principal_id"] == OWNER
+# A stale bound conflict deliberately stores no accepted/base sequence.
+assert conflict_receipt["base_seq"] is None and conflict_receipt["accepted_seq"] is None
+assert conflict_receipt["input_digest"] is not None
+assert head(m) == 3 and tree(mr) == corrected_map and tree(stale) == stale_map
+assert scope_rows((research,)) == research_before
+verify_pin(m, correction, "e6-memory-r3-after-conflict", corrected_map)
+print("E6_1_S2_STALE_R1_AFTER_R3 head=3 history_unchanged=true exact_conflict_receipt=true local_preserved=true research_unchanged=true", flush=True)
 (mr / "facts.md").unlink()
-m3map = {"open-items.json": m1map["open-items.json"]}
-m3 = approved(mr, m, m3map, "delete obsolete fact")
+m4map = {"open-items.json": m1map["open-items.json"]}
+m4 = approved(mr, m, m4map, "delete obsolete fact")
+assert historical(m, "show", "--revision", m4)["data"]["revision"].get("context") is None
+assert historical(m, "show", "--revision", correction, "--path", "facts.md", "--output", "-", raw=True) == corrected
+print("E6_1_S2_EXACT_PRIOR correction=true provenance=true absent_context=true deleted_history_exact=true", flush=True)
 verify_pin(m, m1, "scenario-memory-r1", m1map)
 verify_pin(m, m2, "scenario-memory-r2", m2map)
-verify_pin(m, m3, "scenario-memory-r3", m3map)
+verify_pin(m, m4, "scenario-memory-r4", m4map)
 print("SCENARIO_S2_SUBSET complete", flush=True)
 put(mr, "open-items.json", b'{"seller":"closed"}')
 refuse_candidate("S2", mr, m, memory_policy, "UNPROVEN_CLOSURE")
-put(mr, "open-items.json", m3map["open-items.json"])
-assert tree(mr) == m3map
+put(mr, "open-items.json", m4map["open-items.json"])
+assert tree(mr) == m4map
+assert scope_rows((research,)) == research_before
+refactor("S2", mr, m, m4, m4map, ("open-items.json",),
+         {"responsibilities/open-v2.json": b'{"schema":2,"items":[{"owner":"seller","status":"open"}]}'},
+         peers=(research,))
+verify_pin(research, research_pin, "e6-s2-research-pin", research_files)
 
 # S3 subset: exactly 200 deterministic text, JSON and binary assets;
 # independently compare full old/new pinned views and one-asset update.
 k, kr = new("scenario-knowledge")
+datasets, datasets_root = new("scenario-knowledge-datasets")
+dataset_peer = {"independent.json": b'{"dataset":"independent","version":1}'}
+put(datasets_root, "independent.json", dataset_peer["independent.json"])
+dataset_pin = approved(datasets_root, datasets, dataset_peer, "independent dataset")
+datasets_before = scope_rows((datasets,))
 k1map = {}
 for n in range(200):
     if n % 3 == 0:
@@ -412,11 +524,23 @@ cli("update", root=reader)
 assert tree(reader) == k2map
 verify_pin(k, k1, "scenario-knowledge-old", k1map)
 assert head(k) == 2 and k1 != k2
+old_binary = historical(k, "show", "--revision", k1, "--path", "binary-002.bin", "--output", "-", raw=True)
+assert old_binary == k1map["binary-002.bin"]
+diff = historical(k, "diff", "--from", k1, "--to", k2)
+assert diff["status"] == "OK" and diff["item_count"] == "1"
+assert [(row["path"], row["operation"]) for row in diff["data"]["changes"]] == [("manual-000.md", "MODIFIED")]
+assert diff["data"]["content_comparison"] == "not_supported"
+print("E6_1_S3_EXACT_DETAIL old_binary=true exact_diff=true content_diff_not_supported=true", flush=True)
 print("SCENARIO_S3_SUBSET complete count=200", flush=True)
 put(kr, "dataset-001.json", b'{"item":999}')
 refuse_candidate("S3", kr, k, knowledge_policy, "CATALOG_KEY_MISMATCH")
 put(kr, "dataset-001.json", k2map["dataset-001.json"])
 assert tree(kr) == k2map
+assert scope_rows((datasets,)) == datasets_before
+refactor("S3", kr, k, k2, k2map, ("dataset-001.json",),
+         {"catalog/dataset-001-v2.json": b'{"schema":2,"record":{"item":1}}'},
+         peers=(datasets,))
+verify_pin(datasets, dataset_pin, "e6-s3-datasets-pin", dataset_peer)
 
 # S4 short synthetic customer trajectory, not the required long variant.
 c, cr = new("scenario-customer")
