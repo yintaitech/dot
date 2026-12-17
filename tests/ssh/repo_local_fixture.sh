@@ -51,6 +51,12 @@ printf 'first customer\n' > "$root/customer1/profile.md";chown "$uid:$gid" "$roo
 edit add customer1 --format json | tee /fixture/local-add.json
 grep -F '"status":"OK"' /fixture/local-add.json
 edit add customer1 --format json | grep -F ALREADY_MANAGED
+edit add customer1 | grep -Fx 'Already managed: customer1'
+alternate_root=/client-fs/work/alternate
+install -d -m 0700 -o "$uid" -g "$gid" "$alternate_root/human-customer"
+(cd "$alternate_root"; run add human-customer) | grep -Fx 'Added: human-customer'
+(cd "$alternate_root"; run add human-customer) | grep -Fx 'Already managed: human-customer'
+echo 'DOT_HUMAN_ADD complete initial=true repeat=true machine_contract=true'
 printf 'first customer\n' | cmp - "$root/customer1/profile.md"
 printf '*.tmp\n' > "$root/customer1/.dotignore"
 printf 'tracked deleted\n' > "$root/customer1/removed.md"

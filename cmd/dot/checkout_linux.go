@@ -172,9 +172,14 @@ func writeCheckoutResult(w io.Writer, format string, r workspace.CheckoutResult,
 func writeWorkspaceResult(w io.Writer, command, format string, r workspace.CheckoutResult, err error) int {
 	status, code := checkoutStatus(err)
 	if format == "human" {
+		w = checkedHumanWriter{w}
 		var e error
 		if err == nil {
-			_, e = fmt.Fprintf(w, "OK %s %s sequence %d (%d assets)\n", command, r.Revision, r.Sequence, r.Count)
+			display := map[string]string{"checkout": "Checked out", "update": "Updated", "restore": "Restored"}[command]
+			if display == "" {
+				display = "Workspace ready at"
+			}
+			_, e = fmt.Fprintf(w, "%s revision %s (sequence %d, %d assets)\n", display, r.Revision, r.Sequence, r.Count)
 			if e == nil && r.GitRules {
 				_, e = fmt.Fprintln(w, "GITIGNORE_NOT_APPLIED", gitImportHint)
 			}
@@ -188,13 +193,17 @@ func writeWorkspaceResult(w io.Writer, command, format string, r workspace.Check
 					if e != nil {
 						break
 					}
-					_, e = fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", p)
+					_, e = fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", humanField(p))
 				}
 			}
-		} else if errors.Is(err, workspace.ErrGitImport) {
-			_, e = fmt.Fprintln(w, status, workspace.ErrGitImport, gitImportHint)
 		} else {
-			_, e = fmt.Fprintln(w, status)
+			reason, hint := localDiagnostic(err, status)
+			if errors.Is(err, workspace.ErrRestoreBaseConflict) {
+				reason = workspace.ErrRestoreBaseConflict.Error()
+			}
+			output := humanWriter{out: w}
+			output.status(status, reason, hint)
+			e = output.err
 		}
 		if e != nil {
 			return 7

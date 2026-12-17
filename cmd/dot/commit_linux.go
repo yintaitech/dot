@@ -177,13 +177,28 @@ func writeCommit(w io.Writer, o commitOptions, r workspace.CommitResult, err err
 		env["latest_disposition"] = r.Latest
 	}
 	if o.Format == "human" {
-		if errors.Is(err, workspace.ErrGitImport) {
-			reason += " " + gitImportHint
-		}
+		output := humanWriter{out: w}
 		if e != nil && e.Status == "ACCEPTED" && e.Revision != nil {
-			reason += " revision=" + *e.Revision
+			output.line("Committed revision %s", *e.Revision)
+			if status != "ACCEPTED" {
+				output.status(status, reason, "Run 'dot result --pending' to reconcile the local workspace.")
+			}
+		} else if reason == "NO_CHANGES" {
+			output.line("No changes to commit.")
+		} else {
+			hint := ""
+			if errors.Is(err, workspace.ErrGitImport) {
+				hint = gitImportHint
+			}
+			if status == "UNKNOWN" && r.Query.Request != "" {
+				hint = "Run 'dot result --pending' before repeating this commit."
+			}
+			output.status(status, reason, hint)
 		}
-		if _, err := fmt.Fprintf(w, "%s %s\n", status, reason); err != nil {
+		if r.Query.Request != "" && (o.Command != "commit" || status != "ACCEPTED") {
+			output.line("Request: %s", r.Query.Request)
+		}
+		if output.err != nil {
 			return 7
 		}
 	} else {
@@ -216,7 +231,7 @@ func runCommit(args []string) int {
 			}
 			if o.Format == "human" {
 				for _, path := range paths {
-					if _, err := fmt.Fprintf(os.Stderr, "IGNORE_EXPANSION %s input_digest=%s\n", path, input); err != nil {
+					if _, err := fmt.Fprintf(os.Stderr, "IGNORE_EXPANSION %s input_digest=%s\n", humanField(path), input); err != nil {
 						return err
 					}
 				}

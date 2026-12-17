@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/hostconfig"
 	"github.com/yintaitech/dot/internal/store"
@@ -71,7 +70,7 @@ func positionalDirectory(args []string) ([]string, error) {
 	}
 	return out, nil
 }
-func localFormat(out io.Writer, command, format string, data any, e error, already bool) int {
+func localFormat(out io.Writer, command, format, target string, data any, e error, already bool) int {
 	status, code := checkoutStatus(e)
 	if already && e == nil {
 		status = "ALREADY_MANAGED"
@@ -86,17 +85,7 @@ func localFormat(out io.Writer, command, format string, data any, e error, alrea
 		status, code = "INVALID_INPUT", 2
 	}
 	if format == "human" {
-		if _, w := fmt.Fprintln(out, status); w != nil {
-			return 7
-		}
-		if e == nil {
-			if _, w := fmt.Fprintln(out, data); w != nil {
-				return 7
-			}
-		} else if _, w := fmt.Fprintln(out, status); w != nil {
-			return 7
-		}
-		return code
+		return writeLocalHuman(out, command, target, status, data, e, code)
 	}
 	o := map[string]any{"schema": "dot-cli/1", "command": command, "status": status, "data": data}
 	if r, ok := data.(workspace.CheckoutResult); ok {
@@ -111,26 +100,10 @@ func localFormat(out io.Writer, command, format string, data any, e error, alrea
 		}
 	}
 	if e != nil {
-		// Output stable reasons; do not expose paths or raw OS/SQL errors.
-		o["reason"] = status
-		switch {
-		case errors.Is(e, workspace.ErrGitImport):
-			o["reason"], o["hint"] = workspace.ErrGitImport.Error(), gitImportHint
-		case errors.Is(e, workspace.ErrNameConflict):
-			o["reason"] = workspace.ErrNameConflict.Error()
-		case errors.Is(e, workspace.ErrUnmanaged):
-			o["reason"] = workspace.ErrUnmanaged.Error()
-		case errors.Is(e, workspace.ErrAddIncomplete):
-			o["reason"] = workspace.ErrAddIncomplete.Error()
-		case errors.Is(e, workspace.ErrPublication):
-			o["reason"] = workspace.ErrPublication.Error()
-		case errors.Is(e, wire.ErrCommitBindingMismatch):
-			o["reason"] = wire.ErrCommitBindingMismatch.Error()
-		case errors.Is(e, wire.ErrRemoteDenied):
-			o["reason"] = wire.ErrRemoteDenied.Error()
-		case errors.Is(e, wire.ErrRemoteIntegrity):
-			o["reason"] = wire.ErrRemoteIntegrity.Error()
-
+		reason, hint := localDiagnostic(e, status)
+		o["reason"] = reason
+		if hint != "" {
+			o["hint"] = hint
 		}
 	}
 
@@ -145,6 +118,31 @@ func localFormat(out io.Writer, command, format string, data any, e error, alrea
 	}
 	return code
 }
+func localDiagnostic(e error, status string) (reason, hint string) {
+	// Output stable reasons; do not expose paths or raw OS/SQL errors.
+	reason = status
+	switch {
+	case errors.Is(e, workspace.ErrGitImport):
+		reason, hint = workspace.ErrGitImport.Error(), gitImportHint
+	case errors.Is(e, workspace.ErrNameConflict):
+		reason = workspace.ErrNameConflict.Error()
+	case errors.Is(e, workspace.ErrUnmanaged):
+		reason = workspace.ErrUnmanaged.Error()
+	case errors.Is(e, workspace.ErrAddIncomplete):
+		reason = workspace.ErrAddIncomplete.Error()
+	case errors.Is(e, workspace.ErrPublication):
+		reason = workspace.ErrPublication.Error()
+	case errors.Is(e, wire.ErrCommitBindingMismatch):
+		reason = wire.ErrCommitBindingMismatch.Error()
+	case errors.Is(e, wire.ErrRemoteDenied):
+		reason = wire.ErrRemoteDenied.Error()
+	case errors.Is(e, wire.ErrRemoteIntegrity):
+		reason = wire.ErrRemoteIntegrity.Error()
+
+	}
+	return
+}
+
 func absoluteLocal(p string) (string, error) {
 	for _, part := range strings.Split(p, "/") {
 		if part == ".." {
@@ -222,7 +220,7 @@ func runRepoLifecycle(args []string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
-	fail := func(e error) int { return localFormat(os.Stdout, command, format, nil, e, false) }
+	fail := func(e error) int { return localFormat(os.Stdout, command, format, "", nil, e, false) }
 	if command == "init" || command == "clone" {
 		if revision != "" || len(positional) > 2 {
 			return writeInvalidArgs(args)
@@ -260,7 +258,7 @@ func runRepoLifecycle(args []string) int {
 			return fail(e)
 		}
 		v, e := workspace.InitializeLocal(ctx, profile, alias, stage, repo, label, target, command, confirm)
-		return localFormat(os.Stdout, command, format, v, e, false)
+		return localFormat(os.Stdout, command, format, target, v, e, false)
 	}
 	if remote != "" || repo != "" || confirm != "" || (command == "update" || command == "add") && revision != "" || len(positional) > 1 || explicit != "" && len(positional) != 0 {
 		return writeInvalidArgs(args)
@@ -303,7 +301,7 @@ func runRepoLifecycle(args []string) int {
 		h := workspace.CheckoutHost{RegistryPath: filepath.Join(root, ".dot")}
 		if _, _, _, e := workspace.LocateLocalWorkspace(ctx, path, false); e == nil {
 			v, already, e := workspace.LocalAdd(ctx, h, name)
-			return localFormat(os.Stdout, command, format, v, e, already)
+			return localFormat(os.Stdout, command, format, name, v, e, already)
 		}
 	}
 	h, e := hostconfig.RepoCheckoutHost(c, root)
@@ -312,7 +310,7 @@ func runRepoLifecycle(args []string) int {
 	}
 	if command == "add" {
 		v, already, e := workspace.LocalAdd(ctx, h, name)
-		return localFormat(os.Stdout, command, format, v, e, already)
+		return localFormat(os.Stdout, command, format, name, v, e, already)
 	}
 	if command != "checkout" && command != "update" {
 		return writeInvalidArgs(args)

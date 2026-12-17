@@ -109,12 +109,13 @@ func writeCollectionResult(w io.Writer, command, format string, r workspace.Coll
 		r.State = "INCOMPLETE"
 	}
 	if format == "human" {
+		w = checkedHumanWriter{w}
 		if _, e := fmt.Fprintf(w, "%s %s %s (%d Strands, %d transferred, %d unchanged)\n", status, r.State, r.Repository, len(r.Members), r.Updated, r.Skipped); e != nil {
 			return 7
 		}
 		if len(r.Members) <= 1000 {
 			for _, m := range r.Members {
-				if _, e := fmt.Fprintf(w, "  %s %q %s %s\n", m.Path, m.Name, m.Revision, m.State); e != nil {
+				if _, e := fmt.Fprintf(w, "  %s  %s  %s  %s\n", humanField(m.Path), humanField(m.Name), m.Revision, m.State); e != nil {
 					return 7
 				}
 			}

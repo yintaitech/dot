@@ -163,6 +163,7 @@ func writeLogOutput(w io.Writer, o logOptions, original string, completion wire.
 			return err
 		}
 	case "human":
+		w = checkedHumanWriter{w}
 		if _, err := fmt.Fprintf(w, "History at %s (sequence %s)\n", pin.RevisionID, pin.Sequence); err != nil {
 			return err
 		}
@@ -195,7 +196,7 @@ func writeLogOutput(w io.Writer, o logOptions, original string, completion wire.
 			}
 			// Quote control characters in untrusted messages, while
 			// preserving exact text including whitespace and newlines.
-			if _, err := fmt.Fprintf(w, "%s %s %s\n", item.Sequence, item.RevisionID, strconv.Quote(item.Message)); err != nil {
+			if _, err := fmt.Fprintf(w, "%s %s %s\n", item.Sequence, item.RevisionID, humanField(item.Message)); err != nil {
 				return err
 			}
 		}
@@ -229,7 +230,9 @@ func logFailure(w io.Writer, format string, err error) int {
 		status, code = "LIMIT_EXCEEDED", 8
 	}
 	if format == "human" {
-		fmt.Fprintln(w, status)
+		if _, x := fmt.Fprintln(checkedHumanWriter{w}, status); x != nil {
+			return 7
+		}
 	} else {
 		env := map[string]any{"schema": "dot-cli/1", "command": "log", "status": status}
 		if format == "jsonl" {

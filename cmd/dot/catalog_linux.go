@@ -154,29 +154,32 @@ func writeCatalogOutput(w io.Writer, o catalogOptions, original string, r wire.C
 		env["type"], env["status"] = "complete", "OK"
 		return enc.Encode(env)
 	case "human":
+		output := humanWriter{out: w}
 		last := ""
+		if r.Repository != nil {
+			output.line("Repository: %s (%s, %s)", humanField(r.Repository.Name), r.Repository.RepositoryID, r.Repository.Role)
+			last = r.Repository.RepositoryID
+		}
 		for _, s := range r.Strands {
 			if s.RepositoryID != last {
-				if _, err := fmt.Fprintf(w, "%s %s\n", s.RepositoryID, strconv.Quote(s.RepositoryName)); err != nil {
-					return err
-				}
+				output.line("Repository: %s (%s)", humanField(s.RepositoryName), s.RepositoryID)
 				last = s.RepositoryID
 			}
-			if _, err := fmt.Fprintf(w, "  %s %s %s sequence %s %s\n", s.StrandID, strconv.Quote(s.Name), s.RevisionID, s.Sequence, s.Role); err != nil {
-				return err
-			}
+			output.line("  %s  %s  revision %s (sequence %s, %s)", humanField(s.Name), s.StrandID, s.RevisionID, s.Sequence, s.Role)
 		}
 		for _, g := range r.Grants {
-			if _, err := fmt.Fprintf(w, "%s %s %s\n", g.PrincipalID, g.Role, g.Source); err != nil {
-				return err
-			}
+			output.line("Principal: %s  %s  (%s)", g.PrincipalID, g.Role, g.Source)
 		}
 		if r.Pin != nil {
-			_, err := fmt.Fprintf(w, "OK %s sequence %s\n", r.Pin.RevisionID, r.Pin.Sequence)
-			return err
+			output.line("Revision: %s (sequence %s)", r.Pin.RevisionID, r.Pin.Sequence)
+		} else if len(r.Strands) == 0 && len(r.Grants) == 0 {
+			if o.Query.Operation == "strand_list" || o.Query.Operation == "repository_catalog" {
+				output.line("No Strands.")
+			} else {
+				output.line("No grants.")
+			}
 		}
-		_, err := fmt.Fprintln(w, "OK")
-		return err
+		return output.err
 	default:
 		return store.ErrInvalidInput
 	}

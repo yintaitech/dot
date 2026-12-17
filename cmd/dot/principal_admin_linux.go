@@ -173,21 +173,31 @@ func writePrincipalOutput(stdout, stderr io.Writer, o principalOptions, data any
 		// A short write that loses NEXT_AFTER must not report success.
 		switch v := data.(type) {
 		case store.PrincipalRecord:
-			fmt.Fprintf(&buf, "%s %q\n", v.PrincipalID, v.Name)
+			fmt.Fprintf(&buf, "Created principal: %s  %s\n", humanField(v.Name), v.PrincipalID)
 		case store.PrincipalPage:
+			if len(v.Principals) == 0 {
+				fmt.Fprintln(&buf, "No principals.")
+			}
 			for _, p := range v.Principals {
 				if p.LabelOmitted {
 					fmt.Fprintf(&buf, "%s LABEL_OMITTED (%d bytes)\n", p.PrincipalID, p.LabelBytes)
 				} else {
-					fmt.Fprintf(&buf, "%s %q\n", p.PrincipalID, p.Name)
+					fmt.Fprintf(&buf, "%s  %s\n", humanField(p.Name), p.PrincipalID)
 				}
 			}
 			if v.NextAfter != "" {
 				fmt.Fprintf(&buf, "NEXT_AFTER %s\n", v.NextAfter)
 			}
 		case []hostconfig.PrincipalKey:
+			if len(v) == 0 {
+				if o.Operation == "key_revoke" {
+					fmt.Fprintln(&buf, "Key is not active.")
+				} else {
+					fmt.Fprintln(&buf, "No ordinary SSH keys.")
+				}
+			}
 			for _, k := range v {
-				fmt.Fprintln(&buf, k.Principal, k.Fingerprint, k.Algorithm)
+				fmt.Fprintf(&buf, "%s%s  %s  principal %s\n", humanKeyAction(command), k.Fingerprint, k.Algorithm, k.Principal)
 			}
 		default:
 			return 5

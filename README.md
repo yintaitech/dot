@@ -66,6 +66,8 @@ dot update customer1
 dot commit customer1 -m "Update customer data"
 ```
 
+By default Dot prints human-readable results. Automation should choose `--format json` or `--format jsonl` where supported, rather than parsing the default text. Human output still includes identifiers needed for recovery and review.
+
 For a new directory in an empty initialized repository, use `dot add customer1` once, then `dot commit customer1 -m "Initial data"`. Add enrolls a Strand; it does not stage individual files or commit data. See the [CLI and SSH contract](docs/dd/DD-02-cli-and-ssh.md), [Repository-local design](docs/dd/Repo-Local-01.md) and [PostgreSQL recovery contract](docs/dd/DD-04-integrity-recovery-and-deployment.md). Use disposable synthetic data during PoC.
 
 ## Linux distribution
