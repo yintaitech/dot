@@ -54,7 +54,7 @@ func TestHumanStatusAndDiff(t *testing.T) {
 		writeObservation(&diff, observeOptions{Command: "diff", Format: "human"}, data, nil) != 0 {
 		t.Fatal("output failed")
 	}
-	if !strings.Contains(status.String(), "PENDING base sequence 7 DIRTY") || !strings.Contains(status.String(), "dot result --pending") || strings.Contains(status.String(), "sha256=") {
+	if !strings.Contains(status.String(), "PENDING · DIRTY (3 changes)\nBase: base (sequence 7)") || !strings.Contains(status.String(), "dot result --pending") || strings.Contains(status.String(), "sha256=") {
 		t.Fatal(status.String())
 	}
 	for _, want := range []string{"- 1 bytes  sha256=before", "asset=a  version=v", "+ 2 bytes  sha256=after", "ADD added", "DELETE removed"} {

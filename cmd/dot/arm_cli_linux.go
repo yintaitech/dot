@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -246,24 +245,8 @@ func writeARMOutput(out, diag io.Writer, o armOptions, e armEnvelope, items []an
 		if w.Encode(e) != nil {
 			return 5
 		}
-	} else if exit != 0 {
-		if _, x := fmt.Fprintln(diag, e.Status); x != nil {
-			return 5
-		}
 	} else {
-		w := json.NewEncoder(out)
-		for _, item := range items {
-			if w.Encode(item) != nil {
-				return 5
-			}
-		}
-		if o.command == "admin principal list" {
-			if cursor, ok := scope.(map[string]string); ok && cursor["next_after"] != "" {
-				if _, err := fmt.Fprintln(out, "NEXT_AFTER", cursor["next_after"]); err != nil {
-					return 5
-				}
-			}
-		}
+		return writeARMHuman(out, diag, o, e, items, scope, exit)
 	}
 	return exit
 }

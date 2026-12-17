@@ -32,7 +32,7 @@ func runClientRegistry(args []string) int {
 		fmt.Fprintln(os.Stderr, "DENIED_OR_UNAVAILABLE: registry initialization or verification failed")
 		return 3
 	}
-	if _, e := fmt.Fprintln(os.Stdout, "OK"); e != nil {
+	if _, e := fmt.Fprintln(checkedHumanWriter{os.Stdout}, "Local registry verified."); e != nil {
 		return 5
 	}
 	return 0

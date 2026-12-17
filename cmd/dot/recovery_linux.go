@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -108,7 +107,20 @@ func writeRecovery(w io.Writer, o recoveryOptions, e *wire.RecoveryEnd, reason s
 		}
 	}
 	if o.Format == "human" {
-		if _, err := fmt.Fprintf(w, "%s %s request=%s\n", env["status"], env["reason"], o.Query.Request); err != nil {
+		output := humanWriter{out: w}
+		status := env["status"].(string)
+		diagnostic := env["reason"].(string)
+		output.status(status, diagnostic, "")
+		if o.Query.Request != "" {
+			output.line("Request: %s", o.Query.Request)
+		}
+		if e != nil && e.Revision != nil {
+			output.line("Revision: %s", *e.Revision)
+		}
+		if e != nil && e.Transaction != nil {
+			output.line("Transaction: %s", *e.Transaction)
+		}
+		if output.err != nil {
 			return 5
 		}
 	} else {

@@ -122,7 +122,11 @@ func runRepositoryCreate(args []string) int {
 	h := hex.EncodeToString(id[:])
 	repository := h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 	if o.Format == "human" {
-		if _, err := fmt.Fprintln(os.Stdout, repository); err != nil {
+		kind := "repository"
+		if o.Namespace {
+			kind = "namespace"
+		}
+		if _, err := fmt.Fprintf(checkedHumanWriter{os.Stdout}, "Created %s: %s (%s)\n", kind, humanField(o.Name), repository); err != nil {
 			return 5
 		}
 	} else if err := json.NewEncoder(os.Stdout).Encode(map[string]any{

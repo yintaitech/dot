@@ -23,21 +23,22 @@ func writeFreeze(w io.Writer, format string, f workspace.FreezeResult, err error
 		return writeWorkspaceResult(w, "freeze", format, workspace.CheckoutResult{}, err)
 	}
 	if format == "human" {
-		_, err := fmt.Fprintf(w, "Frozen %s changes=%d asset_digest=%s\n", f.RequestKey.Request, len(f.Changes), f.AssetDigest)
+		w = checkedHumanWriter{w}
+		_, err := fmt.Fprintf(w, "Frozen %d changes for review.\nRequest: %s\nBase: %s (sequence %s)\nAsset digest: %s\n", len(f.Changes), f.RequestKey.Request, f.BaseRevision, f.BaseSequence, f.AssetDigest)
 		if err != nil {
 			return 7
 		}
 		for _, c := range f.Changes {
-			if _, err := fmt.Fprintf(w, "%s %s\n", c.Operation, c.Path); err != nil {
+			if _, err := fmt.Fprintf(w, "%s %s\n", c.Operation, humanField(c.Path)); err != nil {
 				return 7
 			}
 		}
 		for _, p := range f.Expansion {
-			if _, err := fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", p); err != nil {
+			if _, err := fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", humanField(p)); err != nil {
 				return 7
 			}
 		}
-		if _, err := fmt.Fprintln(w, "Use the reviewed input_digest with 'dot commit --expect' after binding the exact message and context. Plain commit rescans live files."); err != nil {
+		if _, err := fmt.Fprintln(w, "Use the reviewed input digest, not the asset digest, with 'dot commit --expect' after binding the exact message and context. Plain commit rescans live files."); err != nil {
 			return 7
 		}
 		return 0

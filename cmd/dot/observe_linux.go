@@ -71,6 +71,7 @@ func writeObservation(w io.Writer, o observeOptions, data workspace.WorkspaceObs
 		return writeWorkspaceResult(w, o.Command, o.Format, workspace.CheckoutResult{}, err)
 	}
 	if o.Format == "human" {
+		w = checkedHumanWriter{w}
 		if o.Command == "diff" {
 			if _, err := fmt.Fprintf(w, "Changes since %s (sequence %s)\n", data.Revision, data.Sequence); err != nil {
 				return 7
@@ -85,7 +86,7 @@ func writeObservation(w io.Writer, o observeOptions, data workspace.WorkspaceObs
 			if data.Dirty {
 				state = "DIRTY"
 			}
-			if _, err := fmt.Fprintf(w, "%s %s sequence %s %s (%d changes)\n", data.Phase, data.Revision, data.Sequence, state, len(data.Changes)); err != nil {
+			if _, err := fmt.Fprintf(w, "%s · %s (%d changes)\nBase: %s (sequence %s)\n", data.Phase, state, len(data.Changes), data.Revision, data.Sequence); err != nil {
 				return 7
 			}
 			if data.PendingKey != nil {
@@ -95,7 +96,7 @@ func writeObservation(w io.Writer, o observeOptions, data workspace.WorkspaceObs
 			}
 		}
 		for _, c := range data.Changes {
-			if _, err := fmt.Fprintf(w, "%s %s\n", c.Operation, c.Path); err != nil {
+			if _, err := fmt.Fprintf(w, "%s %s\n", c.Operation, humanField(c.Path)); err != nil {
 				return 7
 			}
 			if o.Command != "diff" {
@@ -118,7 +119,7 @@ func writeObservation(w io.Writer, o observeOptions, data workspace.WorkspaceObs
 			}
 		}
 		for _, p := range data.Expansion {
-			if _, err := fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", p); err != nil {
+			if _, err := fmt.Fprintf(w, "IGNORE_EXPANSION %s\n", humanField(p)); err != nil {
 				return 7
 			}
 		}
@@ -177,7 +178,7 @@ func runObserve(args []string) int {
 		if e == nil && root == o.Path {
 			cfg, x := workspace.InspectLocalRepository(ctx, root)
 			if x != nil {
-				return localFormat(os.Stdout, "status", o.Format, map[string]string{"instance_id": cfg.Instance, "local_state": "INIT_PUBLICATION_UNCERTAIN"}, x, false)
+				return localFormat(os.Stdout, "status", o.Format, "", map[string]string{"instance_id": cfg.Instance, "local_state": "INIT_PUBLICATION_UNCERTAIN"}, x, false)
 			}
 			count := 0
 			members := []workspace.LocalOverviewMember{}
@@ -201,7 +202,7 @@ func runObserve(args []string) int {
 					return nil
 				}
 				if o.Format == "human" {
-					_, e := fmt.Fprintf(os.Stdout, "%s %s\n", m.Name, m.Phase)
+					_, e := fmt.Fprintf(checkedHumanWriter{os.Stdout}, "%s  %s\n", humanField(m.Name), m.Phase)
 					return e
 				}
 				return enc.Encode(map[string]any{"schema": "dot-cli/1", "type": "member", "data": m})
@@ -210,7 +211,7 @@ func runObserve(args []string) int {
 				return writeObservation(os.Stdout, o, workspace.WorkspaceObservation{}, e)
 			}
 			if o.Format == "human" {
-				_, e = fmt.Fprintf(os.Stdout, "READY (%d local entries)\n", count)
+				_, e = fmt.Fprintf(checkedHumanWriter{os.Stdout}, "Repository ready (%d local Strands)\n", count)
 			} else if o.Format == "json" {
 				e = enc.Encode(map[string]any{"schema": "dot-cli/1", "command": "status", "status": "OK", "local_state": "READY", "member_count": count, "data": members})
 			} else {

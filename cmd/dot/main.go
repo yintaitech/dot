@@ -25,8 +25,11 @@ func main() {
 		fmt.Println("dot " + buildVersion)
 		return
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--help" ||
-		len(os.Args) == 3 && os.Args[2] == "--help" && commandRoute(os.Args[1:2]) != "" {
+	if len(os.Args) == 1 || len(os.Args) == 2 && (os.Args[1] == "--help" || os.Args[1] == "-h") {
+		fmt.Print(topLevelHelp)
+		return
+	}
+	if len(os.Args) == 3 && os.Args[2] == "--help" && commandRoute(os.Args[1:2]) != "" {
 		fmt.Print(cliHelp)
 		return
 	}
@@ -190,6 +193,37 @@ func commandRoute(args []string) string {
 	}
 	return ""
 }
+
+const topLevelHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
+
+Start a workspace
+  clone    Copy a Repository and its current Strand snapshots
+  init     Bind an existing directory to an empty Repository
+  add      Create and enroll one directory as a Strand (not file staging)
+  checkout Retrieve an existing Strand or an exact revision
+
+Inspect and update
+  status   Show local workspace or Repository state
+  diff     Compare changes
+  update   Advance one clean Strand
+  log      Read accepted history
+  show     Inspect a revision or asset
+
+Review and commit
+  freeze   Freeze a candidate for review
+  commit   Submit changes in one Strand
+  result   Check the outcome of an original request
+  resolve  Resolve the original request; can permanently reject a missing request
+  restore  Discard unsubmitted changes only if the expected base matches
+
+Remote and administration
+  remote      Check an authenticated SSH profile
+  repository  Query the remote Repository catalog
+  strand      List Strands you can access
+  admin       Manage authorized repositories, principals, or keys
+
+Run 'dot status --help' for the full command reference, or 'dot --version' for the build version.
+`
 
 const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
 

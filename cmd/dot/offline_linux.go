@@ -59,11 +59,14 @@ func checkOfflineBoundary(ctx context.Context, conn *pgx.Conn, runtimeLogin stri
 
 func writeOfflineResult(w io.Writer, format, status string, code int, c hostconfig.OfflineConfig) int {
 	if format == "human" {
+		w = checkedHumanWriter{w}
 		if _, err := fmt.Fprintln(w, status); err != nil {
 			return 7
 		}
 		if code == 0 {
-			fmt.Fprintln(w, "Internal integrity verified; external fencing, recovery continuity and current authorization require separate operator evidence.")
+			if _, err := fmt.Fprintln(w, "Internal integrity verified; external fencing, recovery continuity and current authorization require separate operator evidence."); err != nil {
+				return 7
+			}
 		}
 		return code
 	}

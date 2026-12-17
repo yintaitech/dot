@@ -137,7 +137,9 @@ func detailFailure(w io.Writer, o detailOptions, err error) int {
 		status, code = "LIMIT_EXCEEDED", 8
 	}
 	if o.Query.Raw || o.Format == "human" {
-		fmt.Fprintln(w, status)
+		if _, x := fmt.Fprintln(checkedHumanWriter{w}, status); x != nil {
+			return 7
+		}
 	} else {
 		env := map[string]any{"schema": "dot-cli/1", "command": o.Query.Operation, "status": status}
 		if o.Format == "jsonl" {
@@ -236,6 +238,7 @@ func writeDetailOutput(w io.Writer, o detailOptions, original string, d sshtrans
 		return err
 	}
 	if o.Format == "human" {
+		w = checkedHumanWriter{w}
 		if _, err := fmt.Fprintf(w, "%s at %s (sequence %s)\n", r.Query.Operation, r.Pin, r.PinSequence); err != nil {
 			return err
 		}
@@ -255,17 +258,17 @@ func writeDetailOutput(w io.Writer, o detailOptions, original string, d sshtrans
 			}
 		}
 		for _, e := range r.Manifest {
-			if _, err := fmt.Fprintf(w, "%s %s %s %s\n", e.Path, e.Asset, e.Version, e.Content.Digest); err != nil {
+			if _, err := fmt.Fprintf(w, "%s %s %s %s\n", humanField(e.Path), e.Asset, e.Version, e.Content.Digest); err != nil {
 				return err
 			}
 		}
 		for _, e := range r.Versions {
-			if _, err := fmt.Fprintf(w, "%s %s %s %s %s\n", e.Sequence, e.Kind, e.Path, e.Asset, e.Version); err != nil {
+			if _, err := fmt.Fprintf(w, "%s %s %s %s %s\n", e.Sequence, e.Kind, humanField(e.Path), e.Asset, e.Version); err != nil {
 				return err
 			}
 		}
 		for _, e := range r.Changes {
-			if _, err := fmt.Fprintf(w, "%s %s\n", e.Operation, e.Path); err != nil {
+			if _, err := fmt.Fprintf(w, "%s %s\n", e.Operation, humanField(e.Path)); err != nil {
 				return err
 			}
 		}
