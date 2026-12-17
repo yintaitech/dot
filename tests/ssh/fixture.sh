@@ -199,6 +199,8 @@ grep -Fx 'SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true' /fi
 for scenario in S1 S2 S3; do
   grep -Fx "E6_1_${scenario}_SCHEMA_REFACTOR old_pin_exact=true new_pin_exact=true offline_history_unchanged=true old_immutable_rows_preserved=true same_cli=true peer_rows_unchanged=true" /fixture/scenario-caller.log
 done
+grep -Fx 'E6_1_S1_SHARED_IDENTIFIER both_accepted=true exact_peer_rows=true exact_metadata=true' /fixture/scenario-caller.log
+grep -Fx 'E6_1_S2_STALE_R1_AFTER_R3 head=3 history_unchanged=true exact_conflict_receipt=true local_preserved=true research_unchanged=true' /fixture/scenario-caller.log
 grep -Fx 'E6_1_S2_EXACT_PRIOR correction=true provenance=true absent_context=true deleted_history_exact=true' /fixture/scenario-caller.log
 grep -Fx 'E6_1_S3_EXACT_DETAIL old_binary=true exact_diff=true content_diff_not_supported=true' /fixture/scenario-caller.log
 bash /src/tests/ssh/approval_fixture.sh
@@ -235,6 +237,10 @@ case "${DOT_E6_HISTORY_CAPACITY:-0}" in
   *) echo 'invalid E6 history acceptance mode' >&2; exit 2 ;;
 esac
 PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e6_history_combined.py "$e6_history_mode" | tee /fixture/e6-history-combined.log
+for phase in healthy revoked regranted corrupt restored clean; do
+  grep -F "E6_H05_ISOLATION phase=$phase exact_authority_rows=true exact_grants=true exact_commitment=true spool_empty=true" /fixture/e6-history-combined.log
+done
+grep -F "E6_H05_ISOLATION complete revisions=$e6_history_count phases=6 independent_sql=true" /fixture/e6-history-combined.log
 grep -F "E6_H05_WIRE complete revisions=$e6_history_count" /fixture/e6-history-combined.log
 grep -Fx "E6_H05_CLI complete revisions=$e6_history_count exact_full=true fixed_pin=true exact_metadata=true" /fixture/e6-history-combined.log
 if [ "${DOT_E5_PHYSICAL_LIMITS:-0}" = 1 ]; then
