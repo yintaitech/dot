@@ -118,7 +118,7 @@ func run(mode, principal string) error {
 	if os.Geteuid() == 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "/opt/dot/bin/dot serve" {
 		return errors.New("fixture forced identity required")
 	}
-	if mode == "a06-add-hold" || mode == "a06-log-idle" {
+	if mode == "a06-add-hold" || mode == "a06-log-idle" || isE6ENOSPC(mode) {
 		if _, err := os.Stat("/.dockerenv"); err != nil {
 			return errors.New("disposable fixture container required")
 		}
@@ -276,6 +276,9 @@ func run(mode, principal string) error {
 	if waitErr != nil || terminal == nil {
 		return errors.New("real authority did not complete")
 	}
+	if isE6ENOSPC(mode) {
+		return e6ENOSPCTerminal(mode, terminal)
+	}
 	if mode == "a06-add-hold" && ingressResult.snapshot {
 		if _, err := os.Stdout.Write(terminal); err != nil {
 			return err
@@ -383,6 +386,7 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "e6-enospc-blocks-seed", "e6-enospc-inodes-seed", "e6-enospc-blocks-result", "e6-enospc-inodes-result":
 	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end", "lost-add-rejected-end", "incompatible-hello", "a06-add-hold", "a06-log-idle":
 	default:
 		os.Exit(2)

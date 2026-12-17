@@ -19,6 +19,13 @@ chmod 0600 /etc/dot/bootstrap.json
 "$dot" admin repository create --name fixture/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
 "$dot" admin repository create --name fixture/local-init-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
 "$dot" admin repository create --name fixture/operator-bootstrap-fixture --admin 00000000-0000-4000-8000-000000000003 --format json
+# The tiny ENOSPC volumes must start with just the intended transaction,
+# not a full clone of the shared regression Repository (including large assets).
+if [[ ${DOT_E6_RESOURCE_BOUNDARIES:-0} == 1 ]]; then
+  for resource in blocks inodes; do
+    "$dot" admin repository create --name "fixture/e6-enospc-$resource" --admin 00000000-0000-4000-8000-000000000003 --format json
+  done
+fi
 "$dot" admin namespace create --name alternate --format json > /fixture/namespace-create.json
 "$dot" admin repository create --name alternate/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json > /fixture/namespace-other-repo.json
 rc=0;"$dot" admin repository create --name alternate/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0

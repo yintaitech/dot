@@ -179,3 +179,49 @@ func TestProfileSuccessionEndpointAndRollback(t *testing.T) {
 		t.Fatal("retired activation accepted")
 	}
 }
+
+// Exercise the same receiver RunLog uses, independently of the Authority's
+// outgoing spool limit. Send only the over-cap declaration and a sentinel;
+// rejection must occur before the first byte of the body is consumed.
+func TestE63LogClientStageRejectsPlusOne(t *testing.T) {
+	p := profileFixture()
+	q := wire.LogRequest{
+		AuthorityID: p.AuthorityID, ActivationID: p.ActivationID,
+		RepositoryID: "44444444-4444-4444-8444-444444444444",
+		StrandID:     "55555555-5555-4555-8555-555555555555",
+		RevisionID:   "66666666-6666-4666-8666-666666666666",
+	}
+	const limit = 536870912
+	if wire.MaxSpool != limit {
+		t.Fatal("L17 cap changed", wire.MaxSpool)
+	}
+	var output bytes.Buffer
+	id := wire.Identity{AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, PrincipalID: p.PrincipalID}
+	if err := wire.WriteHelloAck(&output, id); err != nil {
+		t.Fatal(err)
+	}
+	begin := []byte(`{"operation":"stream_begin","kind":"log_items","length":"536870913","sha256":"` + strings.Repeat("0", 64) + `"}`)
+	if err := wire.WriteFrame(&output, wire.Frame{Type: wire.Control, Payload: begin}); err != nil {
+		t.Fatal(err)
+	}
+	output.WriteByte(0xa5)
+	stage, err := os.CreateTemp(t.TempDir(), "log-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stage.Close()
+	var input closeBuffer
+	end, err := exchangeLog(&input, &output, stage, p, q)
+	stat, statErr := stage.Stat()
+	if !errors.Is(err, wire.ErrProtocol) || end != (wire.LogCompletion{}) || !input.closed ||
+		!bytes.Equal(output.Bytes(), []byte{0xa5}) || statErr != nil || stat.Size() != 0 {
+		t.Fatal("client consumed an over-cap body or published completion", end, err, output.Len(), statErr)
+	}
+	if err := wire.ReadHello(&input.Buffer); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := wire.ReadLogRequest(&input.Buffer, id); err != nil || got != q {
+		t.Fatal("request did not reach Log exchange", got, err)
+	}
+	t.Log("E6_L17_CLIENT_LIMIT exact_cap=536870912 declared=536870913 body_read=false stage_bytes=0 no_completion=true")
+}

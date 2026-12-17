@@ -19,6 +19,7 @@ on:
           - physical-boundaries
           - history-boundaries
           - e6-history
+          - e6-resources
           - longitudinal
 
 permissions:
@@ -41,6 +42,8 @@ jobs:
       # E6.1's specifically authorized acceptance PR also runs the maximum;
       # all other routine PRs/main pushes keep only the small smoke.
       DOT_E6_HISTORY_CAPACITY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-history') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-1-scenarios-history')) && '1' || '0' }}
+      # The isolated ext4/spool fixtures do not run on main, tags or fork PRs.
+      DOT_E6_RESOURCE_BOUNDARIES: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-resources') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-3-resource-boundaries')) && '1' || '0' }}
     steps: &suite_steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node.js 24)
         id: checkout
@@ -52,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           printf 'E5_LIVE_CAPACITY=%s E5_PHYSICAL_LIMITS=%s E5_HISTORY_CAPACITY=%s\n' "${DOT_E5_LIVE_CAPACITY:-0}" "${DOT_E5_PHYSICAL_LIMITS:-0}" "${DOT_E5_HISTORY_CAPACITY:-0}"
-          printf 'E6_HISTORY_CAPACITY=%s\n' "${DOT_E6_HISTORY_CAPACITY:-0}"
+          printf 'E6_HISTORY_CAPACITY=%s E6_RESOURCE_BOUNDARIES=%s\n' "${DOT_E6_HISTORY_CAPACITY:-0}" "${DOT_E6_RESOURCE_BOUNDARIES:-0}"
           case "$DOT_E3_LONGITUDINAL" in
             regression|full) printf 'LONGITUDINAL_MODE=%s\n' "$DOT_E3_LONGITUDINAL" ;;
             *) exit 2 ;;
@@ -78,7 +81,7 @@ jobs:
           # Only module retrieval needs network. Committed sources stay read-only.
           docker run --rm -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; cp -a /src/. /tmp/source; cd /tmp/source; go mod tidy; cmp /src/go.mod go.mod; cmp /src/go.sum go.sum; go mod verify'
           # Actual compilation and test execution have no network or writable source.
-          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture -e DOT_E5_BOUNDARY_STREAM="${DOT_E5_LIVE_CAPACITY:-0}" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture -e DOT_E5_BOUNDARY_STREAM="${DOT_E5_LIVE_CAPACITY:-0}" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; if [ "$DOT_E6_RESOURCE_BOUNDARIES" = 1 ]; then CGO_ENABLED=0 go test -c -o /e1/e63-workspace.test ./internal/workspace; fi; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
       - name: Record host filesystem support
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
@@ -101,7 +104,7 @@ jobs:
           set -euo pipefail
           name="dot-e0-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           e1_dir="$RUNNER_TEMP/dot-e1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller"; rmdir "$e1_dir" || true' EXIT
+          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller" "$e1_dir/e63-workspace.test"; rmdir "$e1_dir" || true' EXIT
           docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
           for i in $(seq 1 60); do
             if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
@@ -116,7 +119,7 @@ jobs:
           docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 python tests/oracle/e1_sql.py | docker exec -i "$name" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
           test -s "$e1_dir/store.test"
           docker cp "$e1_dir/store.test" "$name:/tmp/store.test"
-          docker exec -e DOT_E1_PG_FIXTURE=1 -e DOT_E5_LIVE_CAPACITY="${DOT_E5_LIVE_CAPACITY:-0}" "$name" /tmp/store.test -test.v
+          docker exec -e DOT_E1_PG_FIXTURE=1 -e DOT_E5_LIVE_CAPACITY="${DOT_E5_LIVE_CAPACITY:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" "$name" /tmp/store.test -test.v
           # The separate exact-history synthetic fixtures use constrained COPY
           # setup only, followed by real Authority checks. Explicit profile.
           if [ "${DOT_E5_HISTORY_CAPACITY:-0}" = 1 ]; then
@@ -134,9 +137,30 @@ jobs:
           # Use a separate disposable image with OpenSSH installed; no host ports,
           # secrets or production endpoint. Package retrieval occurs before test.
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller"; rmdir "$e1_dir" || true' EXIT
+          trap 'docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller" "$e1_dir/e63-workspace.test"; rmdir "$e1_dir" || true' EXIT
           docker build -t "$ssh_image" -f tests/ssh/Dockerfile tests/ssh
-          docker run -d --init --name "${name}-ssh" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" -v /client-fs "$ssh_image"
+          e63_root=
+          e63_mounts=()
+          cleanup_fixture() {
+            rc=$?
+            docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" >/dev/null 2>&1 || true
+            if [[ -n "$e63_root" && -d "$e63_root" ]]; then
+              bash tests/ssh/e6_enospc_mounts.sh cleanup "$e63_root" || rc=1
+            fi
+            docker image rm "$ssh_image" >/dev/null 2>&1 || true
+            rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller" "$e1_dir/e63-workspace.test"
+            rmdir "$e1_dir" || true
+            exit "$rc"
+          }
+          trap cleanup_fixture EXIT
+          if [[ ${DOT_E6_RESOURCE_BOUNDARIES:-0} == 1 ]]; then
+            e63_root=$(mktemp -d "$RUNNER_TEMP/dot-e6-enospc.XXXXXX")
+            bash tests/ssh/e6_enospc_mounts.sh prepare "$e63_root"
+            e63_mounts=(--cap-add SYS_PTRACE
+              --mount "type=bind,src=$e63_root/blocks,dst=/client-fs/work/e6-enospc-blocks"
+              --mount "type=bind,src=$e63_root/inodes,dst=/client-fs/work/e6-enospc-inodes")
+          fi
+          docker run -d --init --name "${name}-ssh" --network none "${e63_mounts[@]}" -e POSTGRES_HOST_AUTH_METHOD=trust -v "$PWD:/src:ro" -v /client-fs "$ssh_image"
           for i in $(seq 1 60); do
             if docker exec "${name}-ssh" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
             sleep 1
@@ -151,6 +175,17 @@ jobs:
           docker cp "$e1_dir/faultproxy" "${name}-ssh:/fixture/faultproxy"
           docker cp "$e1_dir/approvalcaller" "${name}-ssh:/fixture/approvalcaller"
           docker cp "$e1_dir/store.test" "${name}-ssh:/fixture/store.test"
+          if [[ ${DOT_E6_RESOURCE_BOUNDARIES:-0} == 1 ]]; then
+            docker cp "$e1_dir/e63-workspace.test" "${name}-ssh:/fixture/e63-workspace.test"
+            df -Pk "$RUNNER_TEMP"; df -Pi "$RUNNER_TEMP"
+            test "$(df -Pk "$RUNNER_TEMP" | tail -1 | awk '{print $4}')" -ge 4194304
+            docker run --rm --network none -v "$PWD:/src:ro" -v "$e1_dir:/e1" -w /src \
+              -e PYTHONDONTWRITEBYTECODE=1 \
+              python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016               python tests/oracle/e6_log_spool.py /e1/e63-log-oracle.json |
+              docker exec -i "${name}-ssh" psql -X -U postgres -v ON_ERROR_STOP=1
+            docker cp "$e1_dir/e63-log-oracle.json" "${name}-ssh:/fixture/e63-log-oracle.json"
+            rm "$e1_dir/e63-log-oracle.json"
+          fi
           docker exec "${name}-ssh" dpkg-query -W openssh-server openssh-client openssl libssl3 procps python3
           docker inspect --format '{{.Image}}' "${name}-ssh"
           for script in tests/ssh/fixture.sh tests/ssh/checkout_fixture.sh tests/ssh/agent_fixture.sh tests/ssh/succession_fixture.sh tests/ssh/lost_ack_fixture.sh tests/ssh/approval_fixture.sh; do bash -n "$script"; done
@@ -173,7 +208,7 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_HISTORY_CAPACITY="${DOT_E6_HISTORY_CAPACITY:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_HISTORY_CAPACITY="${DOT_E6_HISTORY_CAPACITY:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
             docker logs "${name}-ssh" 2>&1 || true
             exit 1
@@ -298,6 +333,8 @@ jobs:
           tar -czf dist/dot-third-party-licenses.tar.gz third_party
           printf 'commit=%s\nversion=%s\ncli_sha256=%s\n' "$GITHUB_SHA" "$DOT_VERSION" "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)" > dist/source.txt
       - name: Build and smoke-test Authority image
+        env:
+          DOT_E6_ARM_LIMITS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-resources') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-3-resource-boundaries')) && '1' || '0' }}
         shell: bash
         run: |
           set -euo pipefail
