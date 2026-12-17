@@ -449,6 +449,85 @@ SELECT outcome,reason,input_digest,accepted_seq
 		}
 		t.Log("E5C_T06 independent_same_repository_strands=true second_finished_while_first_locked=true exact_receipts_and_old_bytes=true exact_sql_delta=true")
 	}
+	// E6.2 inherits the explicit S1/R1 zero-history base requirement.
+	// Exercise the same contention only on a separate empty Genesis, then
+	// prove a stale no-op conflicts before the no-change classifier runs.
+	{
+		empty := create(fixtureID(1), "e6-empty-first-write")
+		peers := all()
+		noOp := func(pin Pin, m []byte, reason string) {
+			t.Helper()
+			before := state(empty.scope)
+			key, e := history.AllocateUUID()
+			if e != nil {
+				t.Fatal(e)
+			}
+			d, h := commitFixture(empty.scope, owner.Principal, key, pin, nil, nil, m)
+			o, e := a.Commit(ctx, empty.scope, d, m, h, nil)
+			if e != nil || o.Status != "NOT_ACCEPTED" || o.Reason != reason || o.Accepted != nil ||
+				o.Digest == nil || *o.Digest != h {
+				t.Fatalf("empty candidate terminal: got %+v %v, want %s", o, e, reason)
+			}
+			checkReceipt(empty.scope, proposal{key: key, digest: h}, 2, reason, nil)
+			after := state(empty.scope)
+			for n := range before[:5] {
+				if before[n] != after[n] {
+					t.Fatal("empty candidate changed history", n)
+				}
+			}
+			// Filter the one expected new terminal in independent SQL and
+			// compare every prior receipt byte-for-byte.
+			var oldOnly string
+			if e := observer.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(q) ORDER BY owner_principal_id,request_id),'[]')::text
+FROM dot.request_results q WHERE repository_id=$1 AND strand_id=$2 AND request_id<>$3`,
+				append(scopeArgs(empty.scope), sqlID(key))...).Scan(&oldOnly); e != nil || oldOnly != before[5] {
+				t.Fatal("empty candidate rewrote earlier receipts", oldOnly, e)
+			}
+		}
+		noOp(empty.base, nil, "NO_CHANGES")
+		noOp(empty.base, metadata, "METADATA_ONLY")
+		before := state(empty.scope)
+		bodyA, bodyB := []byte("first writer A"), []byte("first writer B")
+		pa, pb := add(empty, nil, "first-a.md", bodyA), add(empty, nil, "first-b.md", bodyB)
+		gate, e := observer.Begin(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer gate.Rollback(ctx)
+		if _, e := gate.Exec(ctx, "SELECT 1 FROM dot.strands WHERE repository_id=$1 AND strand_id=$2 FOR UPDATE", scopeArgs(empty.scope)...); e != nil {
+			t.Fatal(e)
+		}
+		ca, cb := make(chan raceResponse, 1), make(chan raceResponse, 1)
+		go func() { o, e := commit(a, empty.scope, pa); ca <- raceResponse{o, e} }()
+		go func() { o, e := commit(b, empty.scope, pb); cb <- raceResponse{o, e} }()
+		awaitSQLWait(t, ctx, lockObserver, int32(c1.PgConn().PID()), int32(c2.PgConn().PID()))
+		if e := gate.Commit(ctx); e != nil {
+			t.Fatal(e)
+		}
+		win, lose := receiveRace(t, ctx, ca), receiveRace(t, ctx, cb)
+		winner, loser, path, body := pa, pb, "first-a.md", bodyA
+		if lose.out.Status == "ACCEPTED" {
+			win, lose, winner, loser, path, body = lose, win, pb, pa, "first-b.md", bodyB
+		}
+		if win.err != nil || lose.err != nil || win.out.Status != "ACCEPTED" || win.out.Accepted == nil ||
+			win.out.Accepted.Sequence != 1 || lose.out.Status != "NOT_ACCEPTED" || lose.out.Reason != "CONFLICT" ||
+			lose.out.Accepted != nil {
+			t.Fatal("first write must have exactly one winner", win, lose)
+		}
+		checkDelta(empty, before, win.out, winner, path, body, &loser)
+		checkBytes(empty.scope, *win.out.Accepted, path, body)
+		old, e := reader.Snapshot(ctx, empty.scope, empty.base)
+		if e != nil || len(old) != 0 {
+			t.Fatal("original Genesis changed", old, e)
+		}
+		noOp(empty.base, nil, "CONFLICT")
+		noOp(empty.base, metadata, "CONFLICT")
+		checkCounts(empty.scope, counts{1, 2, 1, 1, 1, 6})
+		if all() != peers {
+			t.Fatal("empty-Strand cases changed unrelated scopes")
+		}
+		t.Log("E6_S1_EMPTY_FIRST_WRITE complete genesis_noop=true metadata_only=true one_winner=true stale_noop_conflict=true exact_sql_delta=true")
+	}
 	for _, s := range []history.Scope{left.scope, right.scope, other.scope} {
 		if e := reader.Verify(ctx, s); e != nil {
 			t.Fatal(e)

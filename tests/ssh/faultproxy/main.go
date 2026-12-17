@@ -17,7 +17,7 @@ import (
 
 const evidenceDir = "/client-fs/fault-evidence"
 
-var errDelivered = errors.New("fixture delivered actual accepted END")
+var errDelivered = errors.New("fixture delivered actual authority END")
 
 func frame(r io.Reader) ([]byte, error) {
 	var h [5]byte
@@ -118,6 +118,11 @@ func run(mode, principal string) error {
 	if os.Geteuid() == 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "/opt/dot/bin/dot serve" {
 		return errors.New("fixture forced identity required")
 	}
+	if mode == "a06-add-hold" || mode == "a06-log-idle" {
+		if _, err := os.Stat("/.dockerenv"); err != nil {
+			return errors.New("disposable fixture container required")
+		}
+	}
 	cmd := exec.Command("/opt/dot/bin/dot", "serve", "--principal", principal)
 	cmd.Stderr = io.Discard
 	in, err := cmd.StdinPipe()
@@ -141,13 +146,14 @@ func run(mode, principal string) error {
 		cmd.Wait()
 	}()
 	type ingress struct {
-		dropped bool
-		err     error
+		dropped  bool
+		snapshot bool
+		err      error
 	}
 	input := make(chan ingress, 1)
 	go func() {
 		defer in.Close()
-		if ingressFault(mode) || mode == "finalize-read" {
+		if ingressFault(mode) || mode == "finalize-read" || mode == "a06-add-hold" {
 			hello, err := frame(os.Stdin)
 			if err != nil || hello[4] != 1 {
 				input <- ingress{err: errors.New("fixture HELLO missing")}
@@ -178,6 +184,15 @@ func run(mode, principal string) error {
 					name += "-snapshot"
 				}
 				input <- ingress{dropped: true, err: evidence(name, control[5:])}
+				return
+			}
+			if mode == "a06-add-hold" && (request.Operation == "strand_add_v1" || request.Operation == "snapshot") {
+				if _, err := in.Write(control); err != nil {
+					input <- ingress{err: err}
+					return
+				}
+				_, err := io.Copy(in, os.Stdin)
+				input <- ingress{snapshot: request.Operation == "snapshot", err: err}
 				return
 			}
 			if request.Operation != "commit" {
@@ -214,6 +229,31 @@ func run(mode, principal string) error {
 		if terminal != nil {
 			return errors.New("frame after terminal")
 		}
+		if mode == "incompatible-hello" {
+			if raw[4] != 2 {
+				return errors.New("expected real HELLO_ACK")
+			}
+			var ack map[string]json.RawMessage
+			if err := json.Unmarshal(raw[5:], &ack); err != nil {
+				return err
+			}
+			if string(ack["protocol"]) != "1" {
+				return errors.New("unexpected original protocol")
+			}
+			ack["protocol"] = json.RawMessage("2")
+			payload, err := json.Marshal(ack)
+			if err != nil {
+				return err
+			}
+			if err := evidence(mode, payload); err != nil {
+				return err
+			}
+			var header [5]byte
+			binary.BigEndian.PutUint32(header[:4], uint32(len(payload)))
+			header[4] = 2
+			_, err = os.Stdout.Write(append(header[:], payload...))
+			return err
+		}
 		if raw[4] == 5 {
 			terminal = raw
 			continue
@@ -235,6 +275,49 @@ func run(mode, principal string) error {
 	}
 	if waitErr != nil || terminal == nil {
 		return errors.New("real authority did not complete")
+	}
+	if mode == "a06-add-hold" && ingressResult.snapshot {
+		if _, err := os.Stdout.Write(terminal); err != nil {
+			return err
+		}
+		return errDelivered
+	}
+	if mode == "a06-add-hold" {
+		var receipt struct {
+			Outcome string `json:"outcome"`
+			Genesis string `json:"genesis_revision_id"`
+		}
+		if err := json.Unmarshal(terminal[5:], &receipt); err != nil || receipt.Outcome != "CREATED" || receipt.Genesis == "" {
+			return errors.New("expected actual CREATED terminal")
+		}
+		if err := evidence(mode, terminal[5:]); err != nil {
+			return err
+		}
+		for i := 0; i < 200; i++ {
+			if _, err := os.Stat(filepath.Join(evidenceDir, mode+"-release")); err == nil {
+				if _, err := os.Stdout.Write(terminal); err != nil {
+					return err
+				}
+				return errDelivered
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return errors.New("fixture release timeout")
+	}
+	if mode == "a06-log-idle" {
+		var end struct {
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(terminal[5:], &end); err != nil || end.Status != "OK" {
+			return errors.New("expected actual successful read terminal")
+		}
+		if err := evidence(mode, terminal[5:]); err != nil {
+			return err
+		}
+		// Hold a real read-only END beyond the client's idle deadline.
+		// The real authority has already exited; no database lock is held.
+		time.Sleep(70 * time.Second)
+		return errors.New("fixture read terminal withheld")
 	}
 	if mode == "lost-add-end" || mode == "lost-add-rejected-end" {
 		var add struct {
@@ -300,7 +383,7 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end", "lost-add-rejected-end":
+	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end", "lost-add-rejected-end", "incompatible-hello", "a06-add-hold", "a06-log-idle":
 	default:
 		os.Exit(2)
 	}
