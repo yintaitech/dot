@@ -214,6 +214,31 @@ func run(mode, principal string) error {
 		if terminal != nil {
 			return errors.New("frame after terminal")
 		}
+		if mode == "incompatible-hello" {
+			if raw[4] != 2 {
+				return errors.New("expected real HELLO_ACK")
+			}
+			var ack map[string]json.RawMessage
+			if err := json.Unmarshal(raw[5:], &ack); err != nil {
+				return err
+			}
+			if string(ack["protocol"]) != "1" {
+				return errors.New("unexpected original protocol")
+			}
+			ack["protocol"] = json.RawMessage("2")
+			payload, err := json.Marshal(ack)
+			if err != nil {
+				return err
+			}
+			if err := evidence(mode, payload); err != nil {
+				return err
+			}
+			var header [5]byte
+			binary.BigEndian.PutUint32(header[:4], uint32(len(payload)))
+			header[4] = 2
+			_, err = os.Stdout.Write(append(header[:], payload...))
+			return err
+		}
 		if raw[4] == 5 {
 			terminal = raw
 			continue
@@ -300,7 +325,7 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end", "lost-add-rejected-end":
+	case "before-control", "after-control", "partial-input", "after-descriptor", "partial-metadata", "partial-content", "lost-end", "truncated-end", "kill-client", "finalize-read", "lost-add-end", "lost-add-rejected-end", "incompatible-hello":
 	default:
 		os.Exit(2)
 	}
