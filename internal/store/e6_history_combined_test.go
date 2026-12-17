@@ -60,6 +60,17 @@ func TestPostgresE6HistoryCombined(t *testing.T) {
 	}
 	defer observer.Close(context.Background())
 	a := Authority{Conn: writer, Actor: owner}
+	grantRows := func() string {
+		t.Helper()
+		var rows string
+		e := observer.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(g) ORDER BY principal_id),'[]'::jsonb)::text
+FROM dot.repository_grants g WHERE repository_id=$1`, sqlID(s.Repository)).Scan(&rows)
+		if e != nil {
+			t.Fatal("grant oracle", e)
+		}
+		return rows
+	}
+	grantsBefore := grantRows()
 	userID, err := history.AllocateUUID()
 	if err != nil {
 		t.Fatal(err)
@@ -70,6 +81,17 @@ func TestPostgresE6HistoryCombined(t *testing.T) {
 	u := Authority{Conn: reader, Actor: Actor{Principal: userID}}
 	if err = a.SetRepositoryGrant(ctx, s.Repository, userID, Operator); err != nil {
 		t.Fatal(err)
+	}
+	grantsWithReader := grantRows()
+	var role int16
+	if err = observer.QueryRow(ctx, "SELECT role FROM dot.repository_grants WHERE repository_id=$1 AND principal_id=$2", sqlID(s.Repository), sqlID(userID)).Scan(&role); err != nil || role != int16(Operator) || grantsBefore == grantsWithReader {
+		t.Fatal("reader grant setup", role, err)
+	}
+	// Exclude exactly the temporary grant and prove no other grant changed.
+	var otherGrants string
+	if err = observer.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(g) ORDER BY principal_id),'[]'::jsonb)::text
+FROM dot.repository_grants g WHERE repository_id=$1 AND principal_id<>$2`, sqlID(s.Repository), sqlID(userID)).Scan(&otherGrants); err != nil || otherGrants != grantsBefore {
+		t.Fatal("unrelated grant changed", err)
 	}
 	trusted := wire.Identity{PrincipalID: wireUUID(userID), AuthorityID: wireUUID(fixtureID(90)), ActivationID: wireUUID(fixtureID(91))}
 	q := wire.LogRequest{AuthorityID: trusted.AuthorityID, ActivationID: trusted.ActivationID, RepositoryID: seed.Repository, StrandID: seed.Strand}
@@ -201,6 +223,56 @@ WHERE r.repository_id=$1 AND r.strand_id=$2 AND r.seq=$3 AND rr.outcome=1 AND rr
 	verify(full.Bytes(), q, second, &newRow)
 	t.Logf("E6_H05_FULL revisions=%d rejected_excluded=true exact_rows=true", second.Sequence)
 
+	// R02: the large fixture is reused, but each phase has a separate
+	// independent SQL state oracle. Hash every actual scoped row, not just
+	// counts/head. Revision metadata is hashed from actual bytes before
+	// aggregation to avoid expanding 3.7 GB into a giant JSON value.
+	// Only seq=1 change_digest is masked, and is checked byte-for-byte
+	// separately in every phase, including while deliberately corrupted.
+	fingerprint := func() [6]string {
+		t.Helper()
+		var sums [6]string
+		for i, table := range []string{"strands", "revisions", "assets", "asset_versions", "contents", "request_results"} {
+			row := "to_jsonb(t)::text"
+			if table == "revisions" {
+				row = `jsonb_build_array(repository_id,strand_id,seq,revision_id,base_seq,transaction_id,owner_principal_id,request_id,
+octet_length(metadata),encode(sha256(metadata),'hex'),change_count,
+CASE WHEN seq=1 THEN NULL ELSE encode(change_digest,'hex') END)::text`
+			}
+			query := `SELECT encode(sha256(convert_to(COALESCE(string_agg(h,',' ORDER BY h),''),'UTF8')),'hex')
+FROM (SELECT encode(sha256(convert_to(` + row + `,'UTF8')),'hex') h FROM dot.` + table + ` t WHERE repository_id=$1 AND strand_id=$2) scoped`
+			if e := observer.QueryRow(ctx, query, scopeArgs(s)...).Scan(&sums[i]); e != nil {
+				t.Fatal("phase fingerprint", table, e)
+			}
+		}
+		return sums
+	}
+	readCommitment := func() []byte {
+		t.Helper()
+		var b []byte
+		if e := observer.QueryRow(ctx, "SELECT change_digest FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq=1", scopeArgs(s)...).Scan(&b); e != nil || len(b) != 32 {
+			t.Fatal("missing corruption target", e)
+		}
+		return b
+	}
+	original := readCommitment()
+	baseline := fingerprint()
+	checkPhase := func(label, grants string, commitment []byte, readerExists bool) {
+		t.Helper()
+		var count int
+		e := observer.QueryRow(ctx, "SELECT count(*) FROM dot.principals WHERE principal_id=$1 AND display_label='E6 combined history reader'", sqlID(userID)).Scan(&count)
+		wantCount := 0
+		if readerExists {
+			wantCount = 1
+		}
+		entries, spoolErr := os.ReadDir(spool)
+		if e != nil || count != wantCount || spoolErr != nil || len(entries) != 0 || grantRows() != grants || !bytes.Equal(readCommitment(), commitment) || fingerprint() != baseline {
+			t.Fatalf("phase %s contaminated: reader=%d want=%d db=%v spool=%v entries=%d", label, count, wantCount, e, spoolErr, len(entries))
+		}
+		t.Logf("E6_H05_ISOLATION phase=%s exact_authority_rows=true exact_grants=true exact_commitment=true spool_empty=true", label)
+	}
+	checkPhase("healthy", grantsWithReader, original, true)
+
 	// A real grant mutation occurs after one complete admitted BYTES frame.
 	// Compare the exact prefix, including the bytes already in flight.
 	cut := &logCutWriter{cut: 4, revoke: func() error {
@@ -221,20 +293,20 @@ WHERE r.repository_id=$1 AND r.strand_id=$2 AND r.seq=$3 AND rr.outcome=1 AND rr
 		t.Fatal("fresh revoked request leaked", err)
 	}
 	t.Logf("E6_H05_REVOKE revisions=%d admitted_wire_bytes=%d post_revoke_bytes=0 end=absent fresh_denied=true", second.Sequence, prefixLen)
+	checkPhase("revoked", grantsBefore, original, true)
 	if err = a.SetRepositoryGrant(ctx, s.Repository, userID, Operator); err != nil {
 		t.Fatal(err)
 	}
+	checkPhase("regranted", grantsWithReader, original, true)
 
 	// Disposable corruption of an early commitment outside --limit 1.
 	// Restore exactly the original bytes, even if an assertion fails.
-	var original []byte
-	if err = observer.QueryRow(ctx, "SELECT change_digest FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq=1", scopeArgs(s)...).Scan(&original); err != nil || len(original) != 32 {
-		t.Fatal("missing corruption target", err)
-	}
 	mutated := bytes.Clone(original)
 	mutated[0] ^= 1
 	setCommitment := func(b []byte) error {
-		tag, e := observer.Exec(context.Background(), "UPDATE dot.revisions SET change_digest=$3 WHERE repository_id=$1 AND strand_id=$2 AND seq=1", sqlID(s.Repository), sqlID(s.Strand), b)
+		cleanupCtx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		tag, e := observer.Exec(cleanupCtx, "UPDATE dot.revisions SET change_digest=$3 WHERE repository_id=$1 AND strand_id=$2 AND seq=1", sqlID(s.Repository), sqlID(s.Strand), b)
 		if e == nil && tag.RowsAffected() != 1 {
 			return errors.New("wrong corruption target count")
 		}
@@ -255,6 +327,7 @@ WHERE r.repository_id=$1 AND r.strand_id=$2 AND r.seq=$3 AND rr.outcome=1 AND rr
 		if e := serve(&corrupt, limited); !errors.Is(e, history.ErrIntegrity) || corrupt.Len() != 0 {
 			t.Fatal("old-prefix corruption escaped limited log", e, corrupt.Len())
 		}
+		checkPhase("corrupt", grantsWithReader, mutated, true)
 		t.Logf("E6_H05_CORRUPT revisions=%d corrupt_seq=1 output_limit=1 protected_bytes=0 end=absent", second.Sequence)
 	}()
 	if t.Failed() {
@@ -275,13 +348,18 @@ WHERE r.repository_id=$1 AND r.strand_id=$2 AND r.seq=$3 AND rr.outcome=1 AND rr
 	if err != nil || end.ItemCount != 1 || end.RevisionID != newRow.RevisionID || wire.ReadLogEnd(&restored, limited, end) != nil {
 		t.Fatal("restored limited log mismatch", end, err)
 	}
+	checkPhase("restored", grantsWithReader, original, true)
 	if err = a.SetRepositoryGrant(ctx, s.Repository, userID, NoRole); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(spool)
-	if err != nil || len(entries) != 0 {
-		t.Fatal("spool leak", entries, err)
+	// Test-only reader never owned a request or accepted asset. Delete it
+	// only after revoking and assert actual principal/grant cleanup.
+	tag, err := observer.Exec(ctx, "DELETE FROM dot.principals WHERE principal_id=$1", sqlID(userID))
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("temporary reader cleanup", err)
 	}
+	checkPhase("clean", grantsBefore, original, false)
+	t.Logf("E6_H05_ISOLATION complete revisions=%d phases=6 independent_sql=true", second.Sequence)
 	row, err := json.Marshal(newRow)
 	if err != nil {
 		t.Fatal(err)
