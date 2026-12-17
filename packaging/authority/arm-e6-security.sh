@@ -78,6 +78,45 @@ arm_e6_security() (
  cmp "$out/before" "$out/after"
  sudo sha256sum --check --status "$out/keys"
  echo 'DOT_ARM_E6_LANE_SCOPE complete authenticated_lanes=true wrong_identity_denied=true ungranted_acl_and_history_denied=true effective_sshd_policy=true exact_rows_and_keys=true'
+ # Prepare a genuine workspace while authorized, then revoke all Repository
+ # access. The same principal remains an enrolled Authority manager; this
+ # must not let its ordinary key submit the local edit.
+ local ordinary_cfg="$out/ordinary-client" client_repo=/client-fs/work/e6-revoked-writer
+ mkdir -p "$ordinary_cfg/profiles"
+ sudo jq '.default_profile="noaccess"' "$root/client/client.json" >"$out/ordinary-client.json"
+ sudo chown root:root "$ordinary_cfg" "$ordinary_cfg/profiles"
+ sudo chmod 0755 "$ordinary_cfg" "$ordinary_cfg/profiles"
+ sudo install -o root -g 10001 -m 0640 "$out/ordinary-client.json" "$ordinary_cfg/client.json"
+ sudo install -o root -g 10001 -m 0640 "$root/client/profiles/noaccess.json" "$ordinary_cfg/profiles/noaccess.json"
+ armclient admin grant --remote release --repository "$fixture_repo" --principal "$ungranted" --role operator --format json |
+   jq -e '.status=="OK"' >/dev/null
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /opt/dot/bin/dot \
+   -v "$ordinary_cfg:/etc/dot:ro" -v "$root/fs:/client-fs" "$image" \
+   clone dot@authority:fixture/synthetic.dot "$client_repo" --format json | jq -e '.status=="OK"' >/dev/null
+ armclient admin revoke --remote release --repository "$fixture_repo" --principal "$ungranted" --format json |
+   jq -e '.status=="OK"' >/dev/null
+ armclient admin repository list --remote noaccess-admin --namespace fixture --format json |
+   jq -e --arg repo "$fixture_repo" 'any(.data[]; .repository_id==$repo and .effective_role=="none")' >/dev/null
+ capture >"$out/write-before"
+ cmp "$out/before" "$out/write-before"
+ rc=0
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /bin/sh \
+   -v "$ordinary_cfg:/etc/dot:ro" -v "$root/fs:/client-fs" "$image" -ec '
+     cd "$1"
+     printf "unsubmitted fixture edit\n" > customer/facts.md
+     status=0
+     /opt/dot/bin/dot commit customer -m "must be denied after revocation" --format json >/tmp/denied.json || status=$?
+     printf "unsubmitted fixture edit\n" | cmp - customer/facts.md
+     cat /tmp/denied.json
+     exit "$status"
+   ' sh "$client_repo" >"$out/denied-write.json" || rc=$?
+ # Commit prepared Pending before the accepting operation. Corresponding
+ # authority denial cannot be mistaken for a verified bound terminal.
+ test "$rc" = 5
+ jq -e '.schema=="dot-cli/1" and .status=="UNKNOWN" and .authority_outcome=="UNKNOWN" and .local_state=="PENDING" and .accepted==null and .terminal==null' "$out/denied-write.json" >/dev/null
+ capture >"$out/write-after"
+ cmp "$out/write-before" "$out/write-after"
+ echo 'DOT_ARM_E6_UNGRANTED_WRITE complete enrolled_manager_role_none=true commit_unknown_no_terminal=true local_edit_preserved=true exact_sql_unchanged=true'
 
  # Same displayed name in two namespaces must resolve to distinct repositories,
  # with one correct initial grant each; a duplicate in one namespace never writes.
