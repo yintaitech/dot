@@ -201,5 +201,47 @@ func TestPostgresE6RequestIdentity(t *testing.T) {
 	ok(a.SetRepositoryGrant(ctx, s.Repository, other, Operator))
 	got, err = commit(b, second, meta)
 	same(got, err, y)
+	// An absent key is read-only until an authorized Resolve creates the
+	// permanent barrier. A delayed original candidate cannot resurrect it.
+	key = id()
+	delayed := build(other, *y.Accepted, nil, "delayed.txt", []byte("delayed candidate"), meta)
+	got, err = b.Result(ctx, s, other, key)
+	if err != nil || got.Status != "UNKNOWN" || state() != after {
+		t.Fatal("unknown result mutated state", got, err)
+	}
+	got, err = a.Resolve(ctx, s, other, key)
+	if err != nil || got.Status != "NOT_ACCEPTED" || got.Reason != "RESOLVED" {
+		t.Fatal("admin resolution failed", got, err)
+	}
+	barrier := got
+	resolved := state()
+	for i := 0; i < 5; i++ {
+		if resolved[i] != after[i] {
+			t.Fatal("resolve changed history", i)
+		}
+	}
+	var prior, current []json.RawMessage
+	ok(json.Unmarshal([]byte(after[5]), &prior))
+	ok(json.Unmarshal([]byte(resolved[5]), &current))
+	if len(current) != len(prior)+1 {
+		t.Fatal("resolve did not add exactly one receipt")
+	}
+	for _, row := range prior {
+		found := false
+		for _, actual := range current {
+			found = found || bytes.Equal(row, actual)
+		}
+		if !found {
+			t.Fatal("resolve rewrote prior receipt")
+		}
+	}
+	after = resolved
+	got, err = commit(b, delayed, meta)
+	same(got, err, barrier)
+	got, err = b.Result(ctx, s, other, key)
+	same(got, err, barrier)
+	got, err = b.Resolve(ctx, s, other, key)
+	same(got, err, barrier)
+	t.Log("E6_T08_RESOLVE unknown_read_only=true admin_barrier=true delayed_replay_blocked=true exact_prior_rows=true")
 	t.Log("E6_T07_T08_SAME_KEY distinct_principals=true exact_receipts=true immutable_rows=true replay_after_head=true admin_operator_revoke=true")
 }
