@@ -15,15 +15,16 @@ MESSAGE=PREFIX+'m'*(4096-len(PREFIX.encode()))
 CONTEXT=PREFIX+'c'*(32768-len(PREFIX.encode()))
 
 
-def emit_history(n, repo, owner, out, seed=SEED):
+def emit_history(n, repo, owner, out, seed=SEED, strand_name='e4-max-metadata-history'):
     assert 1<=n<=100000
+    assert strand_name in ('e4-max-metadata-history', 'e6-combined-history')
     strand=ident(seed,'strand',0);scope=repo.bytes+strand.bytes;own=owner.bytes
     base=ident(seed,'revision',0);aid=ident(seed,'asset',1);path=field(b'facts.bin')
     revtag=tag('DOT-REVISION-CHANGES-V2')+scope
     m=metadata(MESSAGE,CONTEXT); mb=meta_binding(m); md=h(tag('DOT-METADATA-BINDING-V1')+mb)
     prefix=f"'{repo}','{strand}'"
     hexsql=lambda v: "decode('"+v.hex()+"','hex')"
-    out.write(f"SET ROLE dot_runtime; BEGIN;\nINSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES ({prefix},'e4-max-metadata-history',0);\n")
+    out.write(f"SET ROLE dot_runtime; BEGIN;\nINSERT INTO dot.strands(repository_id,strand_id,name,head_seq) VALUES ({prefix},'{strand_name}',0);\n")
     out.write(f"INSERT INTO dot.revisions(repository_id,strand_id,seq,revision_id,change_count,change_digest) VALUES ({prefix},0,'{base}',0,{hexsql(h(revtag+base.bytes+u64(0)+u64(0)+bytes(1)))});\n")
     # All FK checks remain enabled; self-reference within bulk INSERT is
     # checked at statement end and accepted-result association at commit.
