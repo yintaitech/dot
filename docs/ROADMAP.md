@@ -89,3 +89,7 @@ Owner authorized PR #21 merge and start E5. Merged at `2427c21`; initial scale/p
 ### Independent Authority Remote Management (ARM-01)
 
 Owner requested an independently deployed management client via CLI/SSH (no host Shell/DB access or UI-side privileged helper). [ARM-01 V0.2](dd/ARM-01-authority-remote-management.md) is a separate joint design-re-review candidate: Authority Admin qualification, restricted management lane, namespace/repository/principal/key administration and public authorized catalog. ARM-01A design revision may proceed alongside E5.3D; B/C implementation and D actual joint verification require E5.3D completion and subsequent approval. E5.4 final engineering acceptance follows ARM; the 39 existing Must and G-DOT remain separately gated; no production change or new release commitment.
+
+## E6 — final G-DOT closure (2026-12-17)
+
+Owner approved [E6.0 V0.2](engineering/E6.0-closure-scope.md) and authorized E6.1. Software and deployment acceptance separated, R01–R04 retained, first release scope Core + ARM B/C (gated C3). Five closure batches E6.1–E6.5, feature freeze, existing 10k performance decision unchanged. G-DOT OPEN, Core 26 candidate PASS / 13 PARTIAL and ARM 11 scoped pass / 7 PARTIAL; no formal release or production approval.

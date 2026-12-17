@@ -118,3 +118,7 @@ Owner clarification: W01/H06/W04 and the whole-workspace ignore oracle cover aut
 39 Must, H07 Deferred, T04/T05 Retired. Historical independent grants/current-only rules are not initial acceptance conditions in V0.9; original approved V0.7 remains traceable. No new requirement ID or test execution.
 
 Owner approval of PR #3 freezes V0.9 scope and mappings, not implementation evidence. Prior V0.7 mappings and deferred consumer obligations remain traceable.
+
+## E6.0 approved acceptance amendment (2026-12-17)
+
+See [E6.0](../engineering/E6.0-closure-scope.md) for the approved AT-W04 / AT-I02 / AT-I03, N01 and G-DOT evidence-boundary delta. All 39 Must mappings retained; the separate ARM 18-row matrix is required for the approved Core + ARM release. Current dispositions remain those in [E5.4](../engineering/E5.4-final-evidence.md); no promotion.
