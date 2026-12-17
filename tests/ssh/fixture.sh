@@ -196,6 +196,11 @@ for marker in SCENARIO_S1_CALLER_REJECT SCENARIO_S2_CALLER_REJECT SCENARIO_S3_CA
   grep -E "^$marker reason=[A-Z_]+ cli_calls=0 rows_unchanged=true local_preserved=true$" /fixture/scenario-caller.log
 done
 grep -Fx 'SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true' /fixture/scenario-caller.log
+for scenario in S1 S2 S3; do
+  grep -Fx "E6_1_${scenario}_SCHEMA_REFACTOR old_pin_exact=true new_pin_exact=true offline_history_unchanged=true old_immutable_rows_preserved=true same_cli=true peer_rows_unchanged=true" /fixture/scenario-caller.log
+done
+grep -Fx 'E6_1_S2_EXACT_PRIOR correction=true provenance=true absent_context=true deleted_history_exact=true' /fixture/scenario-caller.log
+grep -Fx 'E6_1_S3_EXACT_DETAIL old_binary=true exact_diff=true content_diff_not_supported=true' /fixture/scenario-caller.log
 bash /src/tests/ssh/approval_fixture.sh
 bash /src/tests/ssh/lost_ack_fixture.sh
 bash /src/tests/ssh/agent_fixture.sh
