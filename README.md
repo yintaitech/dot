@@ -52,7 +52,10 @@ Current development target: Linux amd64, Go 1.26 (CI pins the exact toolchain), 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/dot ./cmd/dot
 ./bin/dot --version
+./bin/dot --help
 ```
+
+Run `dot`, `dot --help`, or `dot -h` for a command overview. Use `dot status --help` for detailed usage, including review, request recovery, and remote administration.
 
 After an administrator has configured an authorized repository and trusted SSH profile, manage one named Strand at a time:
 
