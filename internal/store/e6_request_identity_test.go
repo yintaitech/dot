@@ -204,7 +204,9 @@ func TestPostgresE6RequestIdentity(t *testing.T) {
 	// An absent key is read-only until an authorized Resolve creates the
 	// permanent barrier. A delayed original candidate cannot resurrect it.
 	key = id()
-	delayed := build(other, *y.Accepted, nil, "delayed.txt", []byte("delayed candidate"), meta)
+	currentBase, err := (Reader{Conn: a.Conn}).Snapshot(ctx, s, *y.Accepted)
+	ok(err)
+	delayed := build(other, *y.Accepted, currentBase, "delayed.txt", []byte("delayed candidate"), meta)
 	got, err = b.Result(ctx, s, other, key)
 	if err != nil || got.Status != "UNKNOWN" || state() != after {
 		t.Fatal("unknown result mutated state", got, err)
@@ -243,5 +245,40 @@ func TestPostgresE6RequestIdentity(t *testing.T) {
 	got, err = b.Resolve(ctx, s, other, key)
 	same(got, err, barrier)
 	t.Log("E6_T08_RESOLVE unknown_read_only=true admin_barrier=true delayed_replay_blocked=true exact_prior_rows=true")
+	// Actual management operations, not just permission predicates.
+	// Compare complete catalog/grant rows as well as scoped history.
+	catalog := func() [3]string {
+		t.Helper()
+		var v [3]string
+		ok(db.QueryRow(ctx, `SELECT
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY principal_id),'[]')::text FROM dot.repository_grants t WHERE repository_id=$1),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY strand_id),'[]')::text FROM dot.strands t WHERE repository_id=$1),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]')::text FROM dot.strand_creation_receipt t WHERE repository_id=$1)`, sqlID(s.Repository)).Scan(&v[0], &v[1], &v[2]))
+		return v
+	}
+	acl := catalog()
+	if e := b.SetRepositoryGrant(ctx, s.Repository, other, Admin); !errors.Is(e, ErrUnavailable) || catalog() != acl || state() != after {
+		t.Fatal("operator promoted itself", e)
+	}
+	if e := b.SetRepositoryGrant(ctx, s.Repository, owner, NoRole); !errors.Is(e, ErrUnavailable) || catalog() != acl || state() != after {
+		t.Fatal("operator removed administrator", e)
+	}
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, NoRole))
+	acl = catalog()
+	if _, _, e := b.CreateStrand(ctx, s.Repository, "e6-denied-create"); !errors.Is(e, ErrUnavailable) || catalog() != acl || state() != after {
+		t.Fatal("revoked actor created Strand", e)
+	}
+	if e := b.AdmitRead(ctx, s); !errors.Is(e, ErrUnavailable) || catalog() != acl || state() != after {
+		t.Fatal("revoked actor read admission", e)
+	}
+	if e := b.SetRepositoryGrant(ctx, s.Repository, other, Operator); !errors.Is(e, ErrUnavailable) || catalog() != acl || state() != after {
+		t.Fatal("revoked actor restored grant", e)
+	}
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, Operator))
+	ok(b.AdmitRead(ctx, s))
+	if state() != after {
+		t.Fatal("restored admission changed history")
+	}
+	t.Log("E6_A03_MANAGEMENT operator_escalation_denied=true revoked_create_denied=true exact_catalog_and_history=true fresh_read_admission=true")
 	t.Log("E6_T07_T08_SAME_KEY distinct_principals=true exact_receipts=true immutable_rows=true replay_after_head=true admin_operator_revoke=true")
 }
