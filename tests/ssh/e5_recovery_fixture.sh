@@ -199,6 +199,25 @@ q dot_e5_stale -c "UPDATE dot.strand_creation_receipt SET request_digest=decode(
 capture dot_e5_stale > "$out/stale-add-repaired.rows";cmp "$out/early.rows" "$out/stale-add-repaired.rows"
 echo 'E5_CORRUPT_ADD_RECEIPT rejected_without_repair'
 
+if [[ ${DOT_E6_DURABILITY_RECOVERY:-0} == 1 ]]; then
+  # Assemble a genuinely mixed image from two actual logical restores.
+  # Both digests are authentic bytes, but the newer one is not the digest
+  # of the older revision/transaction it would be paired with.
+  early_digest=$(q dot_e5_stale -c "SELECT encode(change_digest,'hex') FROM dot.revisions WHERE repository_id='$repo' AND strand_id='$strand' AND seq=1")
+  later_digest=$(q dot_e5_complete -c "SELECT encode(change_digest,'hex') FROM dot.revisions WHERE repository_id='$repo' AND strand_id='$strand' AND seq=2")
+  [[ "$early_digest" =~ ^[a-f0-9]{64}$ && "$later_digest" =~ ^[a-f0-9]{64}$ ]]
+  test "$early_digest" != "$later_digest"
+  q dot_e5_stale -c "UPDATE dot.revisions SET change_digest=decode('$later_digest','hex') WHERE repository_id='$repo' AND strand_id='$strand' AND seq=1"
+  capture dot_e5_stale > "$out/mixed-before.rows"
+  rc=0;/opt/dot/bin/dot verify --authority --format json > "$out/mixed.verify" || rc=$?
+  test "$rc" = 6;grep -F '"status":"INTEGRITY_ERROR"' "$out/mixed.verify"
+  capture dot_e5_stale > "$out/mixed-after.rows"
+  cmp "$out/mixed-before.rows" "$out/mixed-after.rows"
+  q dot_e5_stale -c "UPDATE dot.revisions SET change_digest=decode('$early_digest','hex') WHERE repository_id='$repo' AND strand_id='$strand' AND seq=1"
+  capture dot_e5_stale > "$out/unmixed.rows";cmp "$out/early.rows" "$out/unmixed.rows"
+  echo 'E6_I03_MIXED_BACKUP actual_two_restores=true authentic_misbound_digest=true rejected_without_mutation=true'
+fi
+
 verify stale
 config dot_e5_complete "$old_authority" "$old_activation" "$old_hash";verify complete
 printf 'E5_COMPLETE_RESTORE exact_tables=all accepted_X=present barrier_Y=present revoked_grant=absent\n'
@@ -230,6 +249,21 @@ chain=/etc/dot/succession-$old_authority.json
 printf '{"authority_id":"%s","records":[{"predecessor":"%s","successor":"%s","host":"127.0.0.1","port":"2222","user":"dotfixture","evidence":"fenced-source-complete-pg-dump-and-exact-row-comparison","approved":true,"fenced":true,"verified":true}]}' "$old_authority" "$original" "$active" > "$chain"
 chown root:"$gid" "$chain";chmod 0640 "$chain";sync -f "$chain"
 open_target dot_e5_complete complete
+if [[ ${DOT_E6_DURABILITY_RECOVERY:-0} == 1 ]]; then
+  cp -p "$chain" "$out/succession-approved.json"
+  for prerequisite in approved fenced verified; do
+    sed "s/\"$prerequisite\":true/\"$prerequisite\":false/" "$out/succession-approved.json" > "$chain"
+    grep -F "\"$prerequisite\":false" "$chain"
+    for command in result resolve; do
+      rc=0;recover "$command" "$original" "$later" > "$out/without-$prerequisite-$command.json" || rc=$?
+      test "$rc" = 5
+      grep -F '"reason":"AUTHORITY_UNVERIFIED"' "$out/without-$prerequisite-$command.json"
+    done
+  done
+  cp -p "$out/succession-approved.json" "$chain"
+  capture dot_e5_complete > "$out/preconditions-after.rows";cmp "$out/final.rows" "$out/preconditions-after.rows"
+  echo 'E6_I03_SUCCESSION_PREREQUISITES missing_approval_fence_or_verification_denied=true original_terminal_unchanged=true'
+fi
 recover result "$original" "$later" > "$out/complete-accepted.json";grep -F '"authority_outcome":"ACCEPTED"' "$out/complete-accepted.json"
 recover result "$original" "$barrier" > "$out/complete-barrier.json";grep -F '"reason":"RESOLVED"' "$out/complete-barrier.json"
 rc=0;recover result "$original" "$unknown" > "$out/complete-unknown.json" || rc=$?;test "$rc" = 5;grep -F '"authority_outcome":"UNKNOWN"' "$out/complete-unknown.json"
