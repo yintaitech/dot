@@ -222,6 +222,16 @@ python3 /src/tests/ssh/e4_history.py smoke | tee /fixture/e4-history-smoke.log
 grep -Fx 'E4_HISTORY_SMOKE complete revisions=20' /fixture/e4-history-smoke.log
 PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_history_10k.py | tee /fixture/e5-history-10k.log
 grep -Fx 'E5C_HISTORY_10K complete revisions=10000 exact_ranges=5000..4901,4900..4801 combined_equivalent=true' /fixture/e5-history-10k.log
+# E6.1 regular regression exercises the same assertions on a small prefix.
+# Maximum history is explicit and never inferred from the smoke.
+case "${DOT_E6_HISTORY_CAPACITY:-0}" in
+  0) e6_history_mode=smoke; e6_history_count=221 ;;
+  1) e6_history_mode=full; e6_history_count=100000 ;;
+  *) echo 'invalid E6 history acceptance mode' >&2; exit 2 ;;
+esac
+PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e6_history_combined.py "$e6_history_mode" | tee /fixture/e6-history-combined.log
+grep -F "E6_H05_WIRE complete revisions=$e6_history_count" /fixture/e6-history-combined.log
+grep -Fx "E6_H05_CLI complete revisions=$e6_history_count exact_full=true fixed_pin=true exact_metadata=true" /fixture/e6-history-combined.log
 if [ "${DOT_E5_PHYSICAL_LIMITS:-0}" = 1 ]; then
   bash /src/tests/ssh/e5_local_capacity.sh | tee /fixture/e5-local-capacity.log
   grep -Fx 'E5D_L09_REPO_LOCAL_CHECKOUT complete exact=100000 excess=100001 assets=8334 ready_unchanged=true authority_unchanged=true' /fixture/e5-local-capacity.log
