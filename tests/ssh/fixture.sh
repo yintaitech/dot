@@ -140,6 +140,7 @@ if [ "$1" = run ]; then
   grep -Fx 'E6_A06_REJECTED_FINALIZE exit=7 original_rejection_retained=true recovered=true exact_rows=true' /fixture/e5-cli-contract.log
   grep -Fx 'E6_A06_ADD_PUBLICATION exit=7 verified_created=true exact_genesis_replayed=true exact_rows=true' /fixture/e5-cli-contract.log
   grep -Fx 'E6_A06_READ_IDLE exit=8 no_partial_output=true exact_rows=true' /fixture/e5-cli-contract.log
+  grep -Fx 'E6_A06_BINDING_MISMATCH exit=9 pending_retained=true exact_original_receipt=true exact_rows=true' /fixture/e5-cli-contract.log
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_file_path_metadata_boundaries.py | tee /fixture/e5-file-path-metadata.log
   grep -Fx 'E5D_FILE_PATH_METADATA complete' /fixture/e5-file-path-metadata.log
 fi

@@ -444,4 +444,59 @@ with fault_profile("a06-log-idle") as mark:
     assert json.loads(mark.read_bytes())["status"] == "OK"
 assert machine(cli(*result_args), "result", "ACCEPTED") == accepted and authority_rows() == add_rows
 print("E6_A06_READ_IDLE exit=8 no_partial_output=true exact_rows=true")
+# Exercise exit 9 end-to-end without bypassing the local Pending guard.
+# This fixture has two independent legitimate callers for one original
+# frozen key; the first publishes exact approved bytes over real SSH.
+binding_name = "e6-a06-binding"
+binding_live = ROOT / binding_name
+binding_live.mkdir(mode=0o700)
+os.chown(binding_live, ACTOR.pw_uid, ACTOR.pw_gid)
+seed = machine(cli("add", binding_name, "--format", "json", cwd=ROOT), "add", "OK")
+binding_file = binding_live / "facts.md"
+binding_file.write_bytes(b"binding fixture bytes\n")
+os.chown(binding_file, ACTOR.pw_uid, ACTOR.pw_gid)
+frozen_output = cli("freeze", "--format", "json", cwd=binding_live)
+freeze = machine(frozen_output, "freeze", "OK")["data"]
+assert freeze["base_sequence"] == "0" and freeze["base_revision_id"] == seed["data"]["revision_id"]
+(FIXTURE / "e6-a06-binding-freeze.json").write_bytes(frozen_output.stdout)
+subprocess.run(["/fixture/ssh.test", "-test.v", "-test.run", "^TestOpenSSHE6CLIBindingFixture$"],
+               check=True, timeout=45)
+original_end = json.loads((FIXTURE / "e6-a06-binding-accepted.json").read_bytes())
+frozen_key = freeze["request_key"]
+assert original_end["status"] == "ACCEPTED" and original_end["sequence"] == "1"
+assert all(original_end[k] == v for k, v in frozen_key.items())
+
+
+def input_digest(asset, msg):
+    message_bytes = msg.encode()
+    metadata = b"DOT-COMMIT-METADATA-V1\0" + struct.pack(">Q", len(message_bytes)) + message_bytes + b"\0"
+    meta_binding = b"DOT-METADATA-BINDING-V1\0\x01" + struct.pack(">Q", len(metadata)) + hashlib.sha256(metadata).digest()
+    return hashlib.sha256(b"DOT-INPUT-BINDING-V2\0" + bytes.fromhex(asset) + hashlib.sha256(meta_binding).digest()).hexdigest()
+
+
+message = "different approved fixture input"
+wanted = input_digest(freeze["asset_digest"], message)
+assert original_end["input_digest"] == input_digest(freeze["asset_digest"], "first approved fixture input")
+assert original_end["input_digest"] != wanted
+before_mismatch = authority_rows()
+rejected_input = machine(cli("commit", "-m", message, "--expect", wanted, "--format", "jsonl",
+                             cwd=binding_live, code=9), "commit", "REQUEST_BINDING_MISMATCH")
+assert rejected_input["reason"] == "REQUEST_BINDING_MISMATCH" and rejected_input["authority_outcome"] == "UNKNOWN"
+assert rejected_input["local_state"] == "PENDING" and rejected_input["original_input_digest"] == wanted
+assert rejected_input.get("accepted") is None and rejected_input.get("terminal") is None
+expected = dict(frozen_key)
+expected["principal_id"] = expected.pop("owner_principal_id")
+assert rejected_input["request"] == expected and authority_rows() == before_mismatch
+original_result = machine(
+    cli("result", "--remote", "fixture", "--authority", freeze["authority_binding"],
+        "--repository", frozen_key["repository_id"], "--strand", frozen_key["strand_id"],
+        "--owner", frozen_key["owner_principal_id"], "--request", frozen_key["request_id"], "--format", "json"),
+    "result", "ACCEPTED",
+)
+assert original_result["request"] == expected and original_result["local_state"] is None
+assert original_result["accepted"] == {k: original_end[k] for k in (
+    "transaction_id", "revision_id", "base_revision_id", "sequence", "base_sequence", "input_digest",
+)}
+assert binding_file.read_bytes() == b"binding fixture bytes\n" and authority_rows() == before_mismatch
+print("E6_A06_BINDING_MISMATCH exit=9 pending_retained=true exact_original_receipt=true exact_rows=true")
 print("E5C_CLI_CONTRACT complete")
