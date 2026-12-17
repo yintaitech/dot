@@ -62,6 +62,28 @@ c3_fixture() (
  jq -e '.status=="DENIED_OR_UNAVAILABLE"' "$c3/nonexistent"
  expect_key 2 "$c3/private" add --principal "$principal" --key-file /client-fs/c3-key --remote release-admin --format json
  jq -e '.status=="INVALID_INPUT"' "$c3/private"
+ # Misconfigured audit files must not be used through links. The approved
+ # bind directory and management lane stay available, but no key mutation
+ # or audit bytes may be published through either alternate directory entry.
+ audit_file="$c3/audit/arm-key-audit.jsonl"
+ audit_original="$c3/audit/audit-link-control"
+ sudo mv "$audit_file" "$audit_original"
+ for kind in symlink hardlink; do
+  if [[ "$kind" == symlink ]]; then
+   sudo ln -s audit-link-control "$audit_file"
+  else
+   sudo ln "$audit_original" "$audit_file"
+  fi
+  sudo sha256sum "$root/authority/authorized_keys" "$root/authority/management_authorized_keys" >"$c3/$kind.keys"
+  expect_key 3 "$c3/$kind.denied" add --principal "$principal" --key-file /client-fs/c3-fault-key.pub --remote release-admin --format json
+  jq -e '.status=="DENIED_OR_UNAVAILABLE" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$c3/$kind.denied"
+  sudo sha256sum --check --status "$c3/$kind.keys"
+  sudo test ! -s "$audit_original"
+  sudo test ! -e "$c3/audit/.arm-key-audit-inflight"
+  sudo rm "$audit_file"
+ done
+ sudo mv "$audit_original" "$audit_file"
+ echo 'DOT_ARM_E6_AUDIT_LINKS complete symlink_denied=true hardlink_denied=true exact_keys=true audit_unchanged=true'
  expect_key 0 "$c3/before" list --principal "$principal" --remote release-admin --format json
  jq -e --arg fp "$key_fingerprint" 'all(.data[]; .fingerprint!=$fp)' "$c3/before"
  sudo sha256sum "$root/authority/authorized_keys" >"$c3/ordinary.before"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -50,13 +51,16 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	}
 	repo, _ := history.ParseUUID(q.Repository)
 	strand, _ := history.ParseUUID(q.Strand)
-	owner, _ := history.ParseUUID(q.Owner)
 	scope := history.Scope{Repository: repo, Strand: strand}
 	data := []byte{0, 255, 2, 10}
 	hash := binding.Hash(data)
 	mk := func(q wire.RecoveryRequest, base wire.SnapshotManifest, path, message string, include bool) CommitUpload {
 		t.Helper()
 		req, err := history.ParseUUID(q.Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		owner, err := history.ParseUUID(q.Owner)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -162,6 +166,51 @@ func TestOpenSSHCommitFixture(t *testing.T) {
 	if err != nil || blocked.Reason != "RESOLVED" || blocked.Input != nil || fetch("").Sequence != 2 {
 		t.Fatal(blocked, err)
 	}
+	// The fixture enrolls a second real SSH credential and grants it
+	// Operator on this repository. A reused UUID names a separate request.
+	otherProfile := p
+	otherProfile.PrincipalID = "00000000-0000-4000-8000-0000000000e2"
+	otherProfile.IdentityFile = "/client-fs/permission-writer-b"
+	otherQuery := first.Query
+	otherQuery.Owner = otherProfile.PrincipalID
+	probe := otherQuery
+	probe.Operation = "result"
+	absent, err := RunRecovery(ctx, otherProfile, probe, stage)
+	if err != nil || absent.Status != "UNKNOWN" {
+		t.Fatal("other principal inherited existing receipt", absent, err)
+	}
+	otherInput := mk(otherQuery, final, "other-owner.dat", "other authenticated writer", true)
+	otherEnd, err := RunCommit(ctx, otherProfile, original, stage, func(id wire.Identity, b string) (CommitUpload, error) {
+		if id.PrincipalID != otherProfile.PrincipalID || b != original {
+			return CommitUpload{}, ErrAuthority
+		}
+		return otherInput, nil
+	})
+	if err != nil || otherEnd.Status != "ACCEPTED" || otherEnd.Sequence == nil || *otherEnd.Sequence != "3" ||
+		otherEnd.Revision == nil || *otherEnd.Revision == *accepted.Revision ||
+		otherEnd.Transaction == nil || *otherEnd.Transaction == *accepted.Transaction {
+		t.Fatal("same request UUID did not accept independently", otherEnd, err)
+	}
+	latest := fetch("")
+	if latest.Sequence != 3 || len(latest.Entries) != 3 || latest.Entries["other-owner.dat"].Content.Digest != hash ||
+		latest.Entries["first.dat"] != final.Entries["first.dat"] || latest.Entries["second.dat"] != final.Entries["second.dat"] {
+		t.Fatal("accepted other-author state mismatch", latest)
+	}
+	old, err := RunCommit(ctx, p, original, stage, prepare(first))
+	if err != nil || !reflect.DeepEqual(old, accepted) {
+		t.Fatal("original exact receipt changed after other writer", old, accepted, err)
+	}
+	own, err := RunRecovery(ctx, otherProfile, probe, stage)
+	if own.RecoveryRequest != probe {
+		t.Fatal("second writer recovery request binding mismatch", own, probe)
+	}
+	// The operation describes this read, not the immutable receipt body.
+	own.Operation = otherEnd.Operation
+	if err != nil || !reflect.DeepEqual(own, otherEnd) {
+		t.Fatal("second writer exact receipt mismatch", own, otherEnd, err)
+	}
+	t.Log("E6_T07_AUTHENTICATED_ACCEPT complete same_request_two_owners=true exact_receipts=true old_replay_after_head=true")
+
 }
 
 func ownerString(p Profile) string { return p.PrincipalID }

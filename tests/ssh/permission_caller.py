@@ -225,6 +225,36 @@ assert sql(f"SELECT count(*) FROM dot.request_results WHERE repository_id='{repo
            "AND reason='RESOLVED' AND input_digest IS NULL") == "2"
 assert int(rows(repo, strand)) == int(before) + 1
 marker("P08")
+# Two independently authenticated writers may use the same Request ID in
+# the same scope, but each sees only their own exact terminal. The database
+# oracle checks all receipt fields (not merely a row count).
+def exact_receipts():
+    return json.loads(sql(
+        "SELECT jsonb_agg(to_jsonb(r) ORDER BY owner_principal_id,request_id) "
+        "FROM dot.request_results r "
+        f"WHERE repository_id='{repo}' AND strand_id='{strand}'"
+    ))
+
+same_key_before = exact_receipts()
+bound = [r for r in same_key_before if r["request_id"] == shared]
+assert {r["owner_principal_id"] for r in bound} == {A, B} and len(bound) == 2
+assert all(r["reason"] == "RESOLVED" and r["input_digest"] is None for r in bound)
+def denied_contract(out):
+    assert out["status"] == "DENIED_OR_UNAVAILABLE" and out["authority_outcome"] == "UNKNOWN", out
+    assert out["serving_authority_binding"] is None and out["local_state"] is None, out
+    no_terminal(out)
+    return out["status"], out["reason"], out["authority_outcome"], out["serving_authority_binding"]
+
+for name, actor, foreign in ((A_PROFILE, A, B), (B_PROFILE, B, A)):
+    own = recover(name, "result", repo, strand, actor, shared)
+    assert own["request"]["principal_id"] == actor and own["terminal"] == barrier["terminal"]
+    for op in ("result", "resolve"):
+        known = recover(name, op, repo, strand, foreign, shared, code=3)
+        absent = recover(name, op, repo, strand, foreign, str(uuid.uuid4()), code=3)
+        assert denied_contract(known) == denied_contract(absent), (known, absent)
+assert exact_receipts() == same_key_before
+print("E6_T07_T08_AUTHENTICATED_OWNERS complete same_id_distinct_owners=true known_absent_denials_match=true exact_rows=true", flush=True)
+
 
 put(root, b"three\n")
 three = commit(root, "permission R3")

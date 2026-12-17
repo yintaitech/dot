@@ -201,3 +201,5 @@ reenrolled=$(dot_auth admin authority grant --principal "$principal" --key-file 
 test "$first" != "$reenrolled"
 armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
 echo 'DOT_ARM_B_REAL_PG_TLS_SSH complete enabled_lanes=true disabled_refused=true enrollment_rotation=true retired_live_session_refused=true exact_rows=true atomic_rollback=true output_failure_unconfirmed=true role_closure_refused=true suppressed_writes_rejected=true ungranted_catalog_refused=true contract_vectors=true catalog=true'
+
+source packaging/authority/arm-e6-security.sh

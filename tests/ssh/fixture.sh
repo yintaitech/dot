@@ -164,17 +164,27 @@ python3 /src/tests/ssh/permission_caller.py | tee /fixture/permission-caller.log
 for case in P01 P02 P03 P04 P05 P06 P07_SNAPSHOT P08 P09 P10; do
   grep -Fx "PERMISSION_${case} complete" /fixture/permission-caller.log
 done
+grep -Fx 'E6_T07_T08_AUTHENTICATED_OWNERS complete same_id_distinct_owners=true known_absent_denials_match=true exact_rows=true' /fixture/permission-caller.log
 grep -Fx 'WIRE_READ_REQUEST_MATRIX complete cases=24 positive_controls=3' /fixture/permission-caller.log
 test "$(grep -c '^WIRE_READ_REQUEST_REJECTED ' /fixture/permission-caller.log)" = 24
 grep -Fx 'P07_SSH_READ_MATRIX complete boundaries=12 positive_controls=3' /fixture/permission-caller.log
 test "$(grep -c '^P07_SSH_READ_BOUNDARY ' /fixture/permission-caller.log)" = 12
 test "$(grep -c '^P07_SSH_READ_CONTROL ' /fixture/permission-caller.log)" = 3
+# A separately enrolled fixture Principal may commit on this repository
+# without sharing the original Principal's request namespace.
+wire_repo=00000000-0000-4000-8000-000000000001
+wire_other=00000000-0000-4000-8000-0000000000e2
+runuser -u dotfixture -- /opt/dot/bin/dot admin grant --remote fixture --repository "$wire_repo" --principal "$wire_other" --role operator --format json >/fixture/wire-other-grant.json
 /fixture/ssh.test -test.v -test.run '^TestOpenSSHCommitFixture$' | tee /fixture/commit-wire.log
 grep -F -- '--- PASS: TestOpenSSHCommitFixture' /fixture/commit-wire.log
-test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a3'")" = 2
+test "$(psql -X -U postgres -Atc "SELECT head_seq FROM dot.strands WHERE strand_id='00000000-0000-4000-8000-0000000000a3'")" = 3
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.contents WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND bytes=decode('00ff020a','hex')")" = 1
-test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND outcome=1")" = 2
+test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND outcome=1")" = 3
 test "$(psql -X -U postgres -Atc "SELECT count(*) FROM dot.request_results WHERE strand_id='00000000-0000-4000-8000-0000000000a3' AND outcome=2 AND reason='RESOLVED'")" = 1
+grep -F 'E6_T07_AUTHENTICATED_ACCEPT complete same_request_two_owners=true exact_receipts=true old_replay_after_head=true' /fixture/commit-wire.log
+test "$(psql -X -U postgres -Atc "SELECT string_agg(accepted_seq::text,',' ORDER BY accepted_seq) FROM dot.request_results WHERE repository_id='$wire_repo' AND strand_id='00000000-0000-4000-8000-0000000000a3' AND request_id='00000000-0000-4000-8000-0000000000c1' AND outcome=1")" = '1,3'
+test "$(psql -X -U postgres -Atc "SELECT owner_principal_id FROM dot.request_results WHERE repository_id='$wire_repo' AND strand_id='00000000-0000-4000-8000-0000000000a3' AND accepted_seq=3")" = "$wire_other"
+runuser -u dotfixture -- /opt/dot/bin/dot admin revoke --remote fixture --repository "$wire_repo" --principal "$wire_other" --format json >/fixture/wire-other-revoke.json
 echo 'COMMIT_WIRE_FIXTURE complete'
 # An arbitrary command must fail, even with the authorized client key.
 printf 'dot-fixture ssh-ed25519 %s\n' "$(awk '{print $2}' /fixture/host.pub)" > /fixture/known

@@ -344,5 +344,48 @@ func TestPostgresE6RequestIdentity(t *testing.T) {
 	checkBinding("old_rule_presence", withOldRule)
 	got, err = commit(a, update, meta)
 	same(got, err, accepted)
+	// A stale but internally valid proposal records a bound rejection.
+	// Replaying it must return that receipt; rebinding the same request must
+	// not change the receipt, even though no revision was accepted.
+	key = id()
+	stale := build(owner, genesis, nil, "stale.txt", []byte("stale input"), meta)
+	rejected, err := commit(a, stale, meta)
+	if err != nil || rejected.Status != "NOT_ACCEPTED" || rejected.Reason != "CONFLICT" ||
+		rejected.Digest == nil || *rejected.Digest != stale.hash || rejected.Accepted != nil {
+		t.Fatal("missing bound conflict", rejected, err)
+	}
+	rejectedRows := state()
+	for i := range after[:5] {
+		if rejectedRows[i] != after[i] {
+			t.Fatal("stale input changed history", i)
+		}
+	}
+	// Verify the rejected request added one row without rewriting an earlier row.
+	var past, now []json.RawMessage
+	ok(json.Unmarshal([]byte(after[5]), &past))
+	ok(json.Unmarshal([]byte(rejectedRows[5]), &now))
+	if len(now) != len(past)+1 {
+		t.Fatal("wrong bound rejection row count")
+	}
+	for _, expected := range past {
+		present := false
+		for _, actual := range now {
+			present = present || bytes.Equal(expected, actual)
+		}
+		if !present {
+			t.Fatal("bound rejection rewrote an earlier receipt")
+		}
+	}
+	after = rejectedRows
+	got, err = commit(a, stale, meta)
+	same(got, err, rejected)
+	got, err = a.Result(ctx, s, owner, key)
+	same(got, err, rejected)
+	changed := build(owner, genesis, nil, "different-stale.txt", []byte("stale input"), meta)
+	got, err = commit(a, changed, meta)
+	if !errors.Is(err, ErrBindingMismatch) || got.Status != "" || state() != after {
+		t.Fatal("modified rejected request did not fail binding", got, err)
+	}
+	t.Log("E6_T07_BOUND_REJECTION exact_replay=true changed_input_denied=true history_and_previous_receipts_unchanged=true")
 	t.Log("E6_T07_T08_SAME_KEY distinct_principals=true exact_receipts=true immutable_rows=true replay_after_head=true admin_operator_revoke=true")
 }
