@@ -4,9 +4,9 @@ arm_e6_security() (
  set -euo pipefail
  local out="$root/arm-e6-security" fixture_repo fixture_strand fixture_revision alias cfg
  mkdir "$out"
- fixture_repo=$(jq -er .request.repository_id "$root/fs/work/original-commit.json")
- fixture_strand=$(jq -er .request.strand_id "$root/fs/work/original-commit.json")
- fixture_revision=$(jq -er .accepted.revision_id "$root/fs/work/original-commit.json")
+ fixture_repo=$(sudo jq -er .request.repository_id "$root/fs/work/original-commit.json")
+ fixture_strand=$(sudo jq -er .request.strand_id "$root/fs/work/original-commit.json")
+ fixture_revision=$(sudo jq -er .accepted.revision_id "$root/fs/work/original-commit.json")
  arm_e6_expect() {
    local status=$1 wanted=$2 name=$3 actual=0
    shift 3
