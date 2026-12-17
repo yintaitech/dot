@@ -56,12 +56,16 @@ test "$rc" = 3
 armclient admin namespace list --remote release-admin --format json | jq -e '.status=="OK" and any(.data[]; .name=="fixture")'
 ns=$(armclient admin namespace create --remote release-admin --name smoke --format json | tee "$vectors/create-namespace.json" | jq -er 'select(.authority_outcome=="ACCEPTED")|.data.namespace_id')
 armclient admin repository list --remote release-admin --namespace smoke --format json | tee "$vectors/list-empty.json" | jq -e '.status=="OK" and .data==[]'
+armclient remote status --remote release-admin | grep -Fx 'Connected to release-admin (management; database AVAILABLE)'
+armclient admin repository list --remote release-admin --namespace smoke | grep -Fx 'No repositories.'
 rc=0; armclient admin repository list --remote release-admin --namespace nonexistent --format json >"$root/missing" || rc=$?
 test "$rc" = 3; jq -e '.data==null and .authority_outcome==null' "$root/missing"
 repo=$(armclient admin repository create --remote release-admin --name smoke/customers --admin "$principal" --format json | tee "$vectors/create-repository.json" | jq -er --arg ns "$ns" --arg p "$principal" 'select(.authority_outcome=="ACCEPTED" and .data.namespace_id==$ns and .data.admin==$p)|.data.repository_id')
 test "$(armq "SELECT count(*) FROM dot.repositories r JOIN dot.repository_grants g USING(repository_id) WHERE r.repository_id='$repo' AND g.principal_id='$principal' AND g.role=3")" = 1
 armclient admin repository list --remote release-admin --namespace smoke --format json | tee "$vectors/list-admin.json" | jq -e --arg r "$repo" '(.data|length)==1 and .data[0].repository_id==$r and .data[0].effective_role=="admin"'
 armclient repository catalog --remote release --repository "$repo" --format json | jq -e --arg r "$repo" '.data.repository.repository_id==$r and .data.strands==[]'
+armclient repository catalog --remote release --repository "$repo" | grep -Fx 'No Strands.'
+echo 'DOT_HUMAN_ARM complete management_status=true empty_inventory=true empty_catalog=true'
 armclient repository catalog --remote release --name smoke/customers --format jsonl | tee "$vectors/catalog-empty.jsonl" | jq -se --arg r "$repo" 'length==2 and .[0].data.repository_id==$r and .[1].type=="complete"'
 rc=0; armclient admin repository create --remote release-admin --name smoke/customers --admin "$principal" --format json >"$vectors/conflict.json" || rc=$?
 test "$rc" = 4; jq -e '.status=="CONFLICT" and .authority_outcome=="NOT_ACCEPTED" and .data==null' "$vectors/conflict.json"

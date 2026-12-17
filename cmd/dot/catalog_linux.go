@@ -155,6 +155,14 @@ func writeCatalogOutput(w io.Writer, o catalogOptions, original string, r wire.C
 		return enc.Encode(env)
 	case "human":
 		output := humanWriter{out: w}
+		switch r.Query.Operation {
+		case "admin_grant":
+			output.line("Granted %s to %s in repository %s", r.Query.Role, r.Query.PrincipalID, r.Query.RepositoryID)
+			return output.err
+		case "admin_revoke":
+			output.line("Revoked access for %s in repository %s", r.Query.PrincipalID, r.Query.RepositoryID)
+			return output.err
+		}
 		last := ""
 		if r.Repository != nil {
 			output.line("Repository: %s (%s, %s)", humanField(r.Repository.Name), r.Repository.RepositoryID, r.Repository.Role)
@@ -173,7 +181,7 @@ func writeCatalogOutput(w io.Writer, o catalogOptions, original string, r wire.C
 		if r.Pin != nil {
 			output.line("Revision: %s (sequence %s)", r.Pin.RevisionID, r.Pin.Sequence)
 		} else if len(r.Strands) == 0 && len(r.Grants) == 0 {
-			if o.Query.Operation == "strand_list" || o.Query.Operation == "repository_catalog" {
+			if r.Query.Operation == "strand_list" || r.Query.Operation == "repository_catalog" {
 				output.line("No Strands.")
 			} else {
 				output.line("No grants.")

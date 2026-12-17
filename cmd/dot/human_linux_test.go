@@ -38,7 +38,7 @@ func TestHumanLocalPresentationAndMachineStability(t *testing.T) {
 		}
 	}
 	var b bytes.Buffer
-	if got := localFormat(&b, "add", "human", "customer", nil, workspace.ErrNameConflict, false); got != 4 || strings.Count(b.String(), "CONFLICT") != 1 {
+	if got := localFormat(&b, "add", "human", "customer", nil, workspace.ErrNameConflict, false); got != 4 || b.String() != "CONFLICT: NAME_CONFLICT\n" {
 		t.Fatalf("%d %q", got, b.String())
 	}
 	if got := localFormat(humanShortSink{}, "add", "human", "customer", result, nil, false); got != 7 {
@@ -90,6 +90,12 @@ func TestHumanWriterWorkflowMatrix(t *testing.T) {
 		{"resolve", "UNKNOWN", func(w io.Writer) int { return writeRecovery(w, recoveryOptions{Format: "human"}, nil, "UNKNOWN") }, 5},
 		{"strand", "No Strands.", func(w io.Writer) int {
 			return fmtFailure(writeCatalogOutput(w, catalogOptions{Format: "human"}, "", wire.CatalogResult{Repository: &wire.CatalogRepository{Name: "owner/repo"}, Query: wire.CatalogRequest{Operation: "repository_catalog"}}))
+		}, 7},
+		{"grant", "Granted operator to principal in repository repo", func(w io.Writer) int {
+			return fmtFailure(writeCatalogOutput(w, catalogOptions{Format: "human"}, "", wire.CatalogResult{Query: wire.CatalogRequest{Operation: "admin_grant", Role: "operator", PrincipalID: "principal", RepositoryID: "repo"}}))
+		}, 7},
+		{"revoke", "Revoked access for principal in repository repo", func(w io.Writer) int {
+			return fmtFailure(writeCatalogOutput(w, catalogOptions{Format: "human"}, "", wire.CatalogResult{Query: wire.CatalogRequest{Operation: "admin_revoke", PrincipalID: "principal", RepositoryID: "repo"}}))
 		}, 7},
 		{"log/error", "INVALID_INPUT", func(w io.Writer) int { return logFailure(w, "human", store.ErrInvalidInput) }, 7},
 		{"show", "show at revision", func(w io.Writer) int {

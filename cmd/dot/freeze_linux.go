@@ -24,7 +24,7 @@ func writeFreeze(w io.Writer, format string, f workspace.FreezeResult, err error
 	}
 	if format == "human" {
 		w = checkedHumanWriter{w}
-		_, err := fmt.Fprintf(w, "Frozen %d changes for review.\nRequest: %s\nAsset digest: %s\n", len(f.Changes), f.RequestKey.Request, f.AssetDigest)
+		_, err := fmt.Fprintf(w, "Frozen %d changes for review.\nRequest: %s\nBase: %s (sequence %s)\nAsset digest: %s\n", len(f.Changes), f.RequestKey.Request, f.BaseRevision, f.BaseSequence, f.AssetDigest)
 		if err != nil {
 			return 7
 		}
@@ -38,7 +38,7 @@ func writeFreeze(w io.Writer, format string, f workspace.FreezeResult, err error
 				return 7
 			}
 		}
-		if _, err := fmt.Fprintln(w, "Use the reviewed input_digest with 'dot commit --expect' after binding the exact message and context. Plain commit rescans live files."); err != nil {
+		if _, err := fmt.Fprintln(w, "Use the reviewed input digest, not the asset digest, with 'dot commit --expect' after binding the exact message and context. Plain commit rescans live files."); err != nil {
 			return 7
 		}
 		return 0
