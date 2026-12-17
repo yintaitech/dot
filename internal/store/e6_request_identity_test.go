@@ -280,5 +280,69 @@ func TestPostgresE6RequestIdentity(t *testing.T) {
 		t.Fatal("restored admission changed history")
 	}
 	t.Log("E6_A03_MANAGEMENT operator_escalation_denied=true revoked_create_denied=true exact_catalog_and_history=true fresh_read_admission=true")
+	// Bind an actual update and rule addition. Rebind exactly one raw
+	// descriptor field per negative case using the canonical wire layout,
+	// not the production decoder's reconstructed values.
+	key = id()
+	old := currentBase["owner.txt"]
+	newBytes, ruleBytes := []byte("updated owner"), []byte("*.tmp\n")
+	newContent := history.Content{Digest: binding.Hash(newBytes), Length: uint64(len(newBytes))}
+	ruleContent := history.Content{Digest: binding.Hash(ruleBytes), Length: uint64(len(ruleBytes))}
+	d, h := commitFixture(s, owner, key, *y.Accepted, currentBase, []InputChange{
+		{Path: ".dotignore", Operation: 1, New: &ruleContent},
+		{Path: "owner.txt", Operation: 2, Old: &old, New: &newContent},
+	}, meta)
+	update := proposal{d, h, map[binding.Digest][]byte{newContent.Digest: newBytes, ruleContent.Digest: ruleBytes}}
+	accepted, err := commit(a, update, meta)
+	if err != nil || accepted.Status != "ACCEPTED" || accepted.Accepted == nil || accepted.Accepted.Sequence != 3 {
+		t.Fatal("update control", accepted, err)
+	}
+	after = state()
+	start := len(binding.Tag("DOT-INPUT-DESCRIPTOR-V2")) + 8
+	end := len(d) - len(binding.MetadataBinding(meta))
+	raw := d[start:end]
+	baselineOffset := len(binding.Tag("DOT-ASSET-INPUT-V1")) + 5*16 + 8
+	oldRuleOffset := baselineOffset + 32
+	newRuleOffset := oldRuleOffset + 1
+	changesOffset := newRuleOffset + 1 + 8 + 32 + 8
+	oldAssetOffset := changesOffset + 8 + len(".dotignore") + 1 + 32 + 8 + 8 + len("owner.txt") + 1
+	if raw[oldRuleOffset] != 0 || raw[newRuleOffset] != 1 ||
+		!bytes.Equal(raw[oldAssetOffset:oldAssetOffset+16], old.Asset[:]) ||
+		!bytes.Equal(raw[oldAssetOffset+16:oldAssetOffset+32], old.Version[:]) {
+		t.Fatal("independent descriptor layout disagrees with control")
+	}
+	checkBinding := func(name string, modified []byte) {
+		t.Helper()
+		p := proposal{binding.Descriptor(modified, meta), binding.InputDigest(binding.Hash(modified), meta), nil}
+		if p.hash == h {
+			t.Fatal("unchanged binding", name)
+		}
+		out, e := commit(a, p, meta)
+		if !errors.Is(e, ErrBindingMismatch) || out.Status != "" || state() != after {
+			t.Fatal("changed update binding", name, out, e)
+		}
+		t.Logf("E6_T07_BINDING dimension=%s immutable_rows=true", name)
+	}
+	for _, v := range []struct {
+		name   string
+		offset int
+	}{
+		{"baseline_digest", baselineOffset},
+		{"new_rule_digest", newRuleOffset + 1 + 8},
+		{"old_asset_id", oldAssetOffset},
+		{"old_version_id", oldAssetOffset + 16},
+		{"old_content_digest", oldAssetOffset + 32},
+		{"old_content_length", oldAssetOffset + 32 + 32 + 7},
+		{"new_content_digest", oldAssetOffset + 32 + 32 + 8},
+		{"new_content_length", oldAssetOffset + 32 + 32 + 8 + 32 + 7},
+	} {
+		modified := bytes.Clone(raw)
+		modified[v.offset] ^= 1
+		checkBinding(v.name, modified)
+	}
+	withOldRule := binding.Join(raw[:oldRuleOffset], raw[newRuleOffset:changesOffset-8], raw[newRuleOffset:])
+	checkBinding("old_rule_presence", withOldRule)
+	got, err = commit(a, update, meta)
+	same(got, err, accepted)
 	t.Log("E6_T07_T08_SAME_KEY distinct_principals=true exact_receipts=true immutable_rows=true replay_after_head=true admin_operator_revoke=true")
 }
