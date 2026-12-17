@@ -136,6 +136,10 @@ if [ "$1" = run ]; then
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_cli_contract.py | tee /fixture/e5-cli-contract.log
   grep -Fx 'E5C_CLI_CONTRACT complete' /fixture/e5-cli-contract.log
   grep -Fx 'E6_A06_INCOMPATIBLE_PEER actual_client=true protocol=2 exit=3 no_protected_output=true exact_rows=true' /fixture/e5-cli-contract.log
+  grep -Fx 'E6_A06_CORRUPT_PENDING exit=6 no_terminal=true state_retained=true exact_rows=true' /fixture/e5-cli-contract.log
+  grep -Fx 'E6_A06_REJECTED_FINALIZE exit=7 original_rejection_retained=true recovered=true exact_rows=true' /fixture/e5-cli-contract.log
+  grep -Fx 'E6_A06_ADD_PUBLICATION exit=7 verified_created=true exact_genesis_replayed=true exact_rows=true' /fixture/e5-cli-contract.log
+  grep -Fx 'E6_A06_READ_IDLE exit=8 no_partial_output=true exact_rows=true' /fixture/e5-cli-contract.log
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_file_path_metadata_boundaries.py | tee /fixture/e5-file-path-metadata.log
   grep -Fx 'E5D_FILE_PATH_METADATA complete' /fixture/e5-file-path-metadata.log
 fi

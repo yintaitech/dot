@@ -9,8 +9,11 @@ import json
 import os
 from pathlib import Path
 import pwd
+import sqlite3
 import struct
 import subprocess
+import time
+from contextlib import contextmanager
 
 
 assert os.environ.get("DOT_E3_SSH_FIXTURE") == "1" and os.geteuid() == 0
@@ -46,10 +49,10 @@ def authority_rows():
     }
 
 
-def cli(*args, code=0, cwd=WORK, sink=subprocess.PIPE):
+def cli(*args, code=0, cwd=WORK, sink=subprocess.PIPE, timeout=60):
     p = subprocess.run(
         ["runuser", "-u", ACTOR.pw_name, "--", DOT, *args],
-        cwd=cwd, stdout=sink, stderr=subprocess.PIPE, timeout=60,
+        cwd=cwd, stdout=sink, stderr=subprocess.PIPE, timeout=timeout,
     )
     assert p.returncode == code, (args, p.returncode, p.stdout, p.stderr)
     return p
@@ -286,4 +289,159 @@ assert cli(*raw_history).stdout == payload
 assert machine(cli(*result_args), "result", "ACCEPTED") == accepted
 assert authority_rows() == before_read
 print("E6_A06_INCOMPATIBLE_PEER actual_client=true protocol=2 exit=3 no_protected_output=true exact_rows=true")
+# Reuse the actual unaccepted-before-send Pending left by the preceding
+# Repository-local fault case. Never manufacture a server disposition.
+original = json.loads((FIXTURE / "restore-before-control-commit.json").read_bytes())
+key = original["request"]
+assert original["authority_outcome"] == "UNKNOWN" and original["local_state"] == "PENDING"
+pending_root = WORK / "local"
+pending_live = pending_root / "concurrent-add"
+pending_file = pending_live / "pending.md"
+live_bytes = pending_file.read_bytes()
+
+
+def registry(root, query, *params):
+    with sqlite3.connect(f"file:{root}/.dot/registry.sqlite?mode=ro", uri=True) as db:
+        return db.execute(query, params).fetchall()
+
+
+[(workspace_id,)] = registry(pending_root, "SELECT workspace_id FROM workspace WHERE name=?", pending_live.name)
+slot = pending_root / ".dot" / "workspaces" / workspace_id
+manifest = slot / "pending" / key["request_id"] / "manifest"
+state = slot / "state"
+good, state_before = manifest.read_bytes(), state.read_bytes()
+bad = bytes([good[0] ^ 1]) + good[1:]
+require_same_rows = authority_rows()
+try:
+    manifest.write_bytes(bad)
+    for op in ("result", "resolve"):
+        envelope = machine(cli(op, "--pending", "--format", "json", cwd=pending_live, code=6),
+                           op, "INTEGRITY_ERROR")
+        assert envelope["authority_outcome"] is None and envelope["local_state"] == "PENDING", envelope
+        assert envelope.get("request") is None and envelope.get("terminal") is None and envelope.get("accepted") is None
+    assert manifest.read_bytes() == bad and state.read_bytes() == state_before and pending_file.read_bytes() == live_bytes
+    assert authority_rows() == require_same_rows
+finally:
+    manifest.write_bytes(good)
+print("E6_A06_CORRUPT_PENDING exit=6 no_terminal=true state_retained=true exact_rows=true")
+
+detached = (
+    "resolve", "--remote", "fixture", "--authority", original["authority_binding"],
+    "--repository", key["repository_id"], "--strand", key["strand_id"],
+    "--owner", key["principal_id"], "--request", key["request_id"], "--format", "json",
+)
+terminal = machine(cli(*detached), "resolve", "NOT_ACCEPTED")
+assert terminal["authority_outcome"] == "NOT_ACCEPTED" and terminal["request"] == key and terminal["reason"] == "RESOLVED"
+assert terminal["terminal"]["input_digest"] is None
+rejected_rows = authority_rows()
+mode = slot.stat().st_mode & 0o777
+assert mode == 0o700
+try:
+    # Reads and the existing lock remain available, but creating a
+    # replacement state file is denied to the non-root client.
+    slot.chmod(0o500)
+    blocked = machine(cli("result", "--pending", "--format", "jsonl", cwd=pending_live, code=7),
+                      "result", "LOCAL_RECOVERY_REQUIRED")
+    assert blocked["authority_outcome"] == "NOT_ACCEPTED" and blocked["local_state"] == "FINALIZATION_REQUIRED", blocked
+    assert blocked["request"] == key and blocked["terminal"] == terminal["terminal"] and blocked.get("accepted") is None
+    assert manifest.read_bytes() == good and state.read_bytes() == state_before
+    assert pending_file.read_bytes() == live_bytes and authority_rows() == rejected_rows
+finally:
+    slot.chmod(mode)
+recovered = machine(cli("result", "--pending", "--format", "json", cwd=pending_live),
+                    "result", "NOT_ACCEPTED")
+assert recovered["local_state"] == "READY" and recovered["request"] == key and recovered["terminal"] == blocked["terminal"]
+assert pending_file.read_bytes() == live_bytes and not manifest.exists() and authority_rows() == rejected_rows
+print("E6_A06_REJECTED_FINALIZE exit=7 original_rejection_retained=true recovered=true exact_rows=true")
+
+
+@contextmanager
+def fault_profile(mode):
+    private = FIXTURE / f"{mode}-key"
+    local = Path(f"/client-fs/{mode}-key")
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(private)], check=True)
+    subprocess.run(["install", "-m", "0600", "-o", str(ACTOR.pw_uid), "-g", str(ACTOR.pw_gid),
+                    str(private), str(local)], check=True)
+    endpoint_key = private.with_suffix(".pub").read_bytes().strip()
+    try:
+        entry = f'restrict,command="/opt/dot/bin/faultproxy {mode} {owner}" '.encode() + endpoint_key + b"\n"
+        keys.write_bytes(original_keys + entry)
+        PROFILE.write_bytes(original_profile.replace(b'/client-fs/client"', str(local).encode() + b'"'))
+        yield Path("/client-fs/fault-evidence") / mode
+    finally:
+        PROFILE.write_bytes(original_profile)
+        keys.write_bytes(original_keys)
+        local.unlink()
+
+
+# Pause only on the actual PostgreSQL-backed Add CREATED terminal. Obstruct
+# the previously empty state name after observing that terminal and before
+# the client can publish. No edit to an existing workspace state or receipt.
+add_name = "e6-a06-add-publication"
+add_live = ROOT / add_name
+add_live.mkdir(mode=0o700)
+os.chown(add_live, ACTOR.pw_uid, ACTOR.pw_gid)
+imported = add_live / "draft.txt"
+imported.write_bytes(b"preserve original imported draft\n")
+os.chown(imported, ACTOR.pw_uid, ACTOR.pw_gid)
+with fault_profile("a06-add-hold") as mark:
+    release = mark.with_name(mark.name + "-release")
+    state_path = None
+    with subprocess.Popen(["runuser", "-u", ACTOR.pw_name, "--", DOT,
+                           "add", add_name, "--format", "jsonl"],
+                          cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            deadline = time.monotonic() + 15
+            while not mark.is_file() and child.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            observed = json.loads(mark.read_bytes())
+            akey = observed["query"]
+            assert observed["outcome"] == "CREATED" and akey["repository_id"] == repo and akey["name"] == add_name
+            [(workspace_id, recorded, add_strand)] = registry(
+                ROOT, "SELECT w.workspace_id,a.request_id,w.strand_id FROM workspace w"
+                      " JOIN add_intent a USING(workspace_id) WHERE w.name=? AND phase='ADD_INTENT'", add_name,
+            )
+            assert (recorded, add_strand) == (akey["request_id"], akey["strand_id"])
+            assert sql(f"""SELECT outcome||'|'||proposed_strand_id||'|'||genesis_revision_id
+                FROM dot.strand_creation_receipt WHERE repository_id='{repo}' AND request_id='{recorded}'""") == (
+                f'CREATED|{add_strand}|{observed["genesis_revision_id"]}'
+            )
+            add_rows = authority_rows()
+            state_path = ROOT / ".dot" / "workspaces" / workspace_id / "state"
+            state_path.mkdir(mode=0o700)
+            os.chown(state_path, ACTOR.pw_uid, ACTOR.pw_gid)
+            release.touch()
+            out, err = child.communicate(timeout=30)
+            assert child.returncode == 7, (child.returncode, out, err)
+            failed = machine(subprocess.CompletedProcess(child.args, child.returncode, out, err),
+                             "add", "LOCAL_RECOVERY_REQUIRED")
+            assert failed["type"] == "error" and failed.get("local_state") is None and failed.get("data") is None, failed
+            [(retained, body)] = registry(ROOT, "SELECT request_id,body FROM add_intent WHERE workspace_id=?", workspace_id)
+            assert retained == recorded and json.loads(body)["terminal"] == observed
+            assert imported.read_bytes() == b"preserve original imported draft\n" and authority_rows() == add_rows
+        finally:
+            release.touch(exist_ok=True)
+            if child.poll() is None:
+                child.terminate()
+            if state_path is not None and state_path.is_dir():
+                state_path.rmdir()
+replayed_add = machine(cli("add", add_name, "--format", "jsonl", cwd=ROOT), "add", "OK")
+assert replayed_add["local_state"] == "READY" and replayed_add["scope"] == {"repository_id": repo, "strand_id": add_strand}
+assert replayed_add["data"]["revision_id"] == observed["genesis_revision_id"] and replayed_add["data"]["sequence"] == "0"
+assert registry(ROOT, "SELECT request_id FROM add_intent WHERE workspace_id=?", workspace_id) == []
+assert imported.read_bytes() == b"preserve original imported draft\n" and authority_rows() == add_rows
+print("E6_A06_ADD_PUBLICATION exit=7 verified_created=true exact_genesis_replayed=true exact_rows=true")
+
+# An authenticated read-only command can time out without accepting
+# ambiguity. Real data is staged, but a missing END cannot produce any
+# item or complete record. The client itself must reach its idle deadline.
+with fault_profile("a06-log-idle") as mark:
+    start = time.monotonic()
+    timed = machine(cli("log", "--format", "jsonl", cwd=managed, code=8, timeout=80), "log", "RETRYABLE")
+    elapsed = time.monotonic() - start
+    assert 55 <= elapsed <= 75, elapsed
+    assert timed["type"] == "error" and timed.get("data") is None and timed.get("authority_outcome") is None, timed
+    assert json.loads(mark.read_bytes())["status"] == "OK"
+assert machine(cli(*result_args), "result", "ACCEPTED") == accepted and authority_rows() == add_rows
+print("E6_A06_READ_IDLE exit=8 no_partial_output=true exact_rows=true")
 print("E5C_CLI_CONTRACT complete")
