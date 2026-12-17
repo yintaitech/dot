@@ -487,6 +487,70 @@ assert rejected_input.get("accepted") is None and rejected_input.get("terminal")
 expected = dict(frozen_key)
 expected["principal_id"] = expected.pop("owner_principal_id")
 assert rejected_input["request"] == expected and authority_rows() == before_mismatch
+
+# The authorized remote reader can see A for this key, but a workspace
+# retaining B must not adopt or disclose A through either local recovery
+# path. Snapshot actual protected bytes as well as the public status.
+binding_workspace_id = seed["data"]["workspace_uuid"]
+workspace_row = registry(ROOT, "SELECT * FROM workspace WHERE workspace_id=?", binding_workspace_id)
+assert len(workspace_row) == 1
+binding_slot = ROOT / ".dot" / "workspaces" / binding_workspace_id
+binding_pending = binding_slot / "pending" / frozen_key["request_id"]
+binding_package = binding_slot / "packages" / frozen_key["request_id"]
+pending_manifest = json.loads((binding_pending / "manifest").read_bytes())
+assert pending_manifest["input_digest"] == wanted and pending_manifest["request"] == frozen_key["request_id"]
+assert pending_manifest["base"]["revision"] == freeze["base_revision_id"]
+
+
+def binding_local_snapshot():
+    snapshot = {}
+    for p in (binding_slot, *sorted(binding_slot.rglob("*"))):
+        st = p.lstat()
+        assert not p.is_symlink() and (p.is_dir() or p.is_file()), p
+        snapshot[p.relative_to(binding_slot)] = (
+            st.st_dev, st.st_ino, st.st_mode, p.read_bytes() if p.is_file() else None,
+        )
+    return snapshot
+
+
+before_local = binding_local_snapshot()
+assert all(p.relative_to(binding_slot) in before_local for p in (
+    binding_slot / "state", binding_pending / "manifest", binding_pending / "descriptor",
+    binding_pending / "metadata", binding_package / "candidate" / "facts.md",
+    binding_slot / "generations",
+))
+assert (binding_package / "candidate" / "facts.md").read_bytes() == b"binding fixture bytes\n"
+before_status = machine(cli("status", "--format", "json", cwd=binding_live), "status", "OK")
+assert before_status["local_state"] == "PENDING" and before_status["data"]["pending_input_digest"] == wanted
+assert before_status["data"]["base_revision_id"] == freeze["base_revision_id"]
+assert before_status["data"]["base_sequence"] == "0"
+assert before_status["data"].get("latest_disposition") is None
+assert all(before_status["data"]["pending_key"][k] == v for k, v in frozen_key.items())
+
+
+def assert_binding_state_unchanged():
+    assert authority_rows() == before_mismatch
+    assert registry(ROOT, "SELECT * FROM workspace WHERE workspace_id=?", binding_workspace_id) == workspace_row
+    assert binding_local_snapshot() == before_local
+    assert machine(cli("status", "--format", "json", cwd=binding_live), "status", "OK") == before_status
+    assert binding_file.read_bytes() == b"binding fixture bytes\n"
+
+
+for op in ("result", "resolve"):
+    attempt = cli(op, "--pending", "--format", "json", cwd=binding_live, code=9)
+    outcome = machine(attempt, op, "REQUEST_BINDING_MISMATCH")
+    assert outcome["reason"] == "REQUEST_BINDING_MISMATCH" and outcome["authority_outcome"] == "UNKNOWN"
+    assert outcome["local_state"] == "PENDING" and outcome["original_input_digest"] == wanted
+    assert outcome["request"] == expected and outcome["authority_binding"] == freeze["authority_binding"]
+    assert all(outcome.get(k) is None for k in ("terminal", "accepted", "latest_disposition", "serving_authority_binding"))
+    assert all(original_end[k].encode() not in attempt.stdout for k in ("input_digest", "transaction_id", "revision_id"))
+    assert_binding_state_unchanged()
+
+fresh = machine(cli("commit", "-m", "fresh request must remain blocked", "--format", "json",
+                    cwd=binding_live, code=7), "commit", "LOCAL_RECOVERY_REQUIRED")
+assert fresh["local_state"] == "PENDING"
+assert all(fresh.get(k) is None for k in ("request", "authority_outcome", "terminal", "accepted"))
+assert_binding_state_unchanged()
 original_result = machine(
     cli("result", "--remote", "fixture", "--authority", freeze["authority_binding"],
         "--repository", frozen_key["repository_id"], "--strand", frozen_key["strand_id"],
@@ -499,4 +563,5 @@ assert original_result["accepted"] == {k: original_end[k] for k in (
 )}
 assert binding_file.read_bytes() == b"binding fixture bytes\n" and authority_rows() == before_mismatch
 print("E6_A06_BINDING_MISMATCH exit=9 pending_retained=true exact_original_receipt=true exact_rows=true")
+print("E6_A06_BINDING_PENDING_RECOVERY result_exit=9 resolve_exit=9 no_terminal=true fresh_commit_blocked=true local_bytes_unchanged=true exact_original_receipt=true exact_rows=true")
 print("E5C_CLI_CONTRACT complete")
