@@ -256,4 +256,34 @@ for bad in (
     )
 assert authority_rows() == before_read
 print("E5C_CLI_WIRE_COMPAT version_reported=true v1_admitted=true incompatible_or_invalid_hello=6 no_protected_output=true")
+# E6.2 A06: exercise the actual client against an incompatible peer,
+# not only the existing server-side invalid-HELLO cases above.
+keys = Path("/etc/dot/authorized_keys")
+original_keys, original_profile = keys.read_bytes(), PROFILE.read_bytes()
+peer_key = FIXTURE / "e6-incompatible-key"
+client_key = Path("/client-fs/e6-incompatible-key")
+marker = Path("/client-fs/fault-evidence/incompatible-hello")
+assert not marker.exists()
+subprocess.run(["install", "-m", "0755", "/fixture/faultproxy", "/opt/dot/bin/faultproxy"], check=True)
+subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(peer_key)], check=True)
+subprocess.run(["install", "-m", "0600", "-o", str(ACTOR.pw_uid), "-g", str(ACTOR.pw_gid),
+                str(peer_key), str(client_key)], check=True)
+assert original_profile.count(b'/client-fs/client"') == 1
+try:
+    public_key = peer_key.with_suffix(".pub").read_bytes().strip()
+    keys.write_bytes(original_keys + f'restrict,command="/opt/dot/bin/faultproxy incompatible-hello {owner}" '.encode() + public_key + b"\n")
+    PROFILE.write_bytes(original_profile.replace(b'/client-fs/client"', str(client_key).encode() + b'"'))
+    incompatible = machine(cli("log", "--format", "jsonl", cwd=managed, code=3),
+                           "log", "DENIED_OR_UNAVAILABLE")
+    assert incompatible["type"] == "error" and incompatible.get("data") is None
+    assert json.loads(marker.read_bytes()) == dict(json.loads(ack), protocol=2)
+    assert authority_rows() == before_read
+finally:
+    PROFILE.write_bytes(original_profile)
+    keys.write_bytes(original_keys)
+    client_key.unlink()
+assert cli(*raw_history).stdout == payload
+assert machine(cli(*result_args), "result", "ACCEPTED") == accepted
+assert authority_rows() == before_read
+print("E6_A06_INCOMPATIBLE_PEER actual_client=true protocol=2 exit=3 no_protected_output=true exact_rows=true")
 print("E5C_CLI_CONTRACT complete")
