@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -50,5 +51,24 @@ func armKeyReviewHook(stage string) error {
 	if e != nil || closeErr != nil || n <= len(stage) {
 		return ErrConfig
 	}
-	return unix.Kill(os.Getpid(), unix.SIGSTOP)
+	if stage != "pre-admit" {
+		return unix.Kill(os.Getpid(), unix.SIGSTOP)
+	}
+	// Lock acquisition must not race asynchronous SIGSTOP delivery.
+	// Stay on this call stack until the fixture explicitly releases it.
+	until := time.Now().Add(15 * time.Second)
+	expected := fmt.Sprintf("%d\n", os.Getpid())
+	for time.Now().Before(until) {
+		release, err := openRootFile(dir, ".review-release", 0177)
+		if err == nil {
+			body, readErr := io.ReadAll(io.LimitReader(release, 64))
+			closeErr := release.Close()
+			if readErr == nil && closeErr == nil && string(body) == expected {
+				return nil
+			}
+			return ErrConfig
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return ErrConfig
 }
