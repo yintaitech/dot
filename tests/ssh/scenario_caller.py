@@ -411,6 +411,11 @@ refactor("S1", ar, a, opaque_pin, opaque, ("state.json",),
 # S2 subset: correction retains open item identity, stale rejection,
 # deletion and historical bytes. Freeze shows unchanged asset identity.
 m, mr = new("scenario-memory")
+research, research_root = new("scenario-memory-research")
+research_files = {"sources.json": b'{"source":"synthetic","checked":true}'}
+put(research_root, "sources.json", research_files["sources.json"])
+research_pin = approved(research_root, research, research_files, "research independent")
+research_before = scope_rows((research,))
 m1map = {"facts.md": b"capacity 80\n", "open-items.json": b'{"seller":"open"}'}
 for name, data in m1map.items():
     put(mr, name, data)
@@ -452,10 +457,7 @@ put(mr, "open-items.json", b'{"seller":"closed"}')
 refuse_candidate("S2", mr, m, memory_policy, "UNPROVEN_CLOSURE")
 put(mr, "open-items.json", m3map["open-items.json"])
 assert tree(mr) == m3map
-research, research_root = new("scenario-memory-research")
-research_files = {"sources.json": b'{"source":"synthetic","checked":true}'}
-put(research_root, "sources.json", research_files["sources.json"])
-research_pin = approved(research_root, research, research_files, "research independent")
+assert scope_rows((research,)) == research_before
 refactor("S2", mr, m, m3, m3map, ("open-items.json",),
          {"responsibilities/open-v2.json": b'{"schema":2,"items":[{"owner":"seller","status":"open"}]}'},
          peers=(research,))
@@ -464,6 +466,11 @@ verify_pin(research, research_pin, "e6-s2-research-pin", research_files)
 # S3 subset: exactly 200 deterministic text, JSON and binary assets;
 # independently compare full old/new pinned views and one-asset update.
 k, kr = new("scenario-knowledge")
+datasets, datasets_root = new("scenario-knowledge-datasets")
+dataset_peer = {"independent.json": b'{"dataset":"independent","version":1}'}
+put(datasets_root, "independent.json", dataset_peer["independent.json"])
+dataset_pin = approved(datasets_root, datasets, dataset_peer, "independent dataset")
+datasets_before = scope_rows((datasets,))
 k1map = {}
 for n in range(200):
     if n % 3 == 0:
@@ -495,8 +502,11 @@ put(kr, "dataset-001.json", b'{"item":999}')
 refuse_candidate("S3", kr, k, knowledge_policy, "CATALOG_KEY_MISMATCH")
 put(kr, "dataset-001.json", k2map["dataset-001.json"])
 assert tree(kr) == k2map
+assert scope_rows((datasets,)) == datasets_before
 refactor("S3", kr, k, k2, k2map, ("dataset-001.json",),
-         {"catalog/dataset-001-v2.json": b'{"schema":2,"record":{"item":1}}'})
+         {"catalog/dataset-001-v2.json": b'{"schema":2,"record":{"item":1}}'},
+         peers=(datasets,))
+verify_pin(datasets, dataset_pin, "e6-s3-datasets-pin", dataset_peer)
 
 # S4 short synthetic customer trajectory, not the required long variant.
 c, cr = new("scenario-customer")
