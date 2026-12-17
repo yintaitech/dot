@@ -386,14 +386,24 @@ for root in (ar, br):
         put(root, name, data)
 a1 = approved(ar, a, initial, "app A initial")
 b1 = approved(br, b, initial, "app B initial")
+b_before = scope_rows((b,))
 a2map = dict(initial, **{"state.json": b'{"id":"shared","step":2}', "attachment.bin": b"\0\xff\x01"})
 for name, data in a2map.items():
     put(ar, name, data)
 a2 = approved(ar, a, a2map, "app A change", '{"evidence":"S1"}', mismatch=True)
-assert head(b) == 1
+assert head(b) == 1 and scope_rows((b,)) == b_before
+assert historical(a, "show", "--revision", a2)["data"]["revision"]["context"] == '{"evidence":"S1"}'
 verify_pin(a, a1, "scenario-app-a-old", initial)
 verify_pin(a, a2, "scenario-app-a-new", a2map)
 verify_pin(b, b1, "scenario-app-b-old", initial)
+# S1.3 explicitly accepts B's independent same identifier after A's R2.
+a_before = scope_rows((a,))
+b2map = dict(initial, **{"shared-ref.json": b'{"id":"shared","independent":true}'})
+put(br, "shared-ref.json", b2map["shared-ref.json"])
+b2 = approved(br, b, b2map, "app B same ordinary identifier")
+assert head(b) == 2 and scope_rows((a,)) == a_before
+verify_pin(b, b2, "e6-s1-b-independent", b2map)
+print("E6_1_S1_SHARED_IDENTIFIER both_accepted=true exact_peer_rows=true exact_metadata=true", flush=True)
 print("SCENARIO_S1_SUBSET complete", flush=True)
 put(ar, "state.json", b'{"id":"shared","step":99}')
 refuse_candidate("S1", ar, a, app_policy, "INVALID_TRANSITION", peers=(b,))
@@ -401,7 +411,7 @@ refuse_candidate("S1", ar, a, app_policy, "INVALID_TRANSITION", peers=(b,))
 # in this disposable fixture without the application policy.
 opaque = tree(ar)
 opaque_pin = approved(ar, a, opaque, "explicit opaque-byte control")
-assert opaque_pin and head(a) == 3 and head(b) == 1
+assert opaque_pin and head(a) == 3 and head(b) == 2
 verify_pin(a, opaque_pin, "scenario-app-a-opaque-control", opaque)
 print("SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true", flush=True)
 refactor("S1", ar, a, opaque_pin, opaque, ("state.json",),
@@ -459,8 +469,10 @@ old_receipts = set(before_conflict["request_results"].splitlines())
 new_receipts = set(after_conflict["request_results"].splitlines())
 assert old_receipts <= new_receipts and len(new_receipts - old_receipts) == 1
 conflict_receipt = json.loads(next(iter(new_receipts - old_receipts)))
-assert conflict_receipt["reason"] == "CONFLICT" and conflict_receipt["base_seq"] == 1
-assert conflict_receipt["accepted_seq"] is None
+assert conflict_receipt["reason"] == "CONFLICT" and conflict_receipt["owner_principal_id"] == OWNER
+# A stale bound conflict deliberately stores no accepted/base sequence.
+assert conflict_receipt["base_seq"] is None and conflict_receipt["accepted_seq"] is None
+assert conflict_receipt["input_digest"] is not None
 assert head(m) == 3 and tree(mr) == corrected_map and tree(stale) == stale_map
 assert scope_rows((research,)) == research_before
 verify_pin(m, correction, "e6-memory-r3-after-conflict", corrected_map)
