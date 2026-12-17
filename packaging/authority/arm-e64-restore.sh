@@ -16,16 +16,29 @@ arm_e64_restore() (
   for f in authority.json management.json bootstrap.json database-binding.json authorized_keys management_authorized_keys; do
     sudo cp -p "$root/authority/$f" "$tmp/$f.original"
   done
-  for a in release release-admin; do sudo cp -p "$root/client/profiles/$a.json" "$tmp/$a.profile"; done
+  for a in release release-admin noaccess; do sudo cp -p "$root/client/profiles/$a.json" "$tmp/$a.profile"; done
   current_grant=$(armq "SELECT role FROM dot.repository_grants WHERE repository_id='00000000-0000-4000-8000-000000000001' AND principal_id='$principal'")
   test "$current_grant" = 3
+  # Positive control: before fencing, this account and key really work.
+  ordinary_denied_principal=$(sudo jq -er '.principal_id' "$tmp/noaccess.profile")
+  test "$ordinary_denied_principal" != "$principal"
+  armclient remote status --remote noaccess --format json |
+    jq -e --arg p "$ordinary_denied_principal" '.status=="OK" and .data.lane=="ordinary" and .data.principal_id==$p'
   # Current approval is limited to this exact ordinary key and Principal.
   # Preserve only the corresponding restricted entry, never replay a file
   # containing other credentials merely because one Grant was verified.
   read -r alg key _ < "$root/fs/client.pub"
   test "$alg" = ssh-ed25519
   printf 'restrict,command="/opt/dot/bin/dot serve --principal %s" %s %s\n' "$principal" "$alg" "$key" > "$tmp/ordinary-approved"
-  test "$(sudo grep -Fxc -f "$tmp/ordinary-approved" "$tmp/authorized_keys.original")" = 1
+  # Require the exact command, algorithm and key blob, ignoring only a
+  # trailing OpenSSH comment (not suffixes appended to the key blob).
+  test "$(sudo awk -v expected="$(cat "$tmp/ordinary-approved")" '
+    index($0, expected) == 1 {
+      rest = substr($0, length(expected) + 1)
+      if (rest == "" || rest ~ /^[[:blank:]]/) n++
+    }
+    END { print n+0 }
+  ' "$tmp/authorized_keys.original")" = 1
   test "$(sudo wc -l < "$tmp/authorized_keys.original")" -gt 1
   docker exec "$pg" pg_dump -U postgres -d postgres -Fc --schema=dot > "$tmp/stale.dump"
   cp "$root/manager.pub" "$tmp/manager.public"
@@ -73,7 +86,7 @@ arm_e64_restore() (
     esac
     sudo install -o root -g "$group" -m "$mode" "$tmp/$f.restored" "$root/authority/$f"
   done
-  for a in release release-admin; do
+  for a in release release-admin noaccess; do
     sudo jq --arg x "$restored_activation" '.activation_id=$x' "$tmp/$a.profile" > "$tmp/$a.candidate"
     sudo install -o root -g 10001 -m 0640 "$tmp/$a.candidate" "$root/client/profiles/$a.json"
   done
@@ -101,6 +114,13 @@ arm_e64_restore() (
   sudo install -o root -g root -m 0644 "$tmp/ordinary-approved" "$root/authority/authorized_keys"
   armclient repository catalog --remote release --name fixture/synthetic --format json |
     jq -e '.status=="OK" and (.data.strands|length)>0'
+  # Both ordinary profiles now pin the identical endpoint, host key,
+  # Authority and new Activation. The only distinct inputs are identities.
+  jq -e --slurpfile positive "$tmp/release.candidate" --arg active "$restored_activation" '
+    .activation_id==$active and .principal_id!=$positive[0].principal_id
+    and .identity_file!=$positive[0].identity_file
+    and (del(.principal_id,.identity_file)==($positive[0]|del(.principal_id,.identity_file)))
+  ' "$tmp/noaccess.candidate"
   deny_restore other-ordinary-key armclient remote status --remote noaccess --format json
   deny_restore before-new-enrollment armclient remote status --remote release-admin --format json
 
@@ -128,9 +148,9 @@ arm_e64_restore() (
   for f in authority.json management.json bootstrap.json database-binding.json authorized_keys management_authorized_keys; do
     sudo cp -p "$tmp/$f.original" "$root/authority/$f"
   done
-  for a in release release-admin; do sudo cp -p "$tmp/$a.profile" "$root/client/profiles/$a.json"; done
+  for a in release release-admin noaccess; do sudo cp -p "$tmp/$a.profile" "$root/client/profiles/$a.json"; done
   start_authority
   armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
-  echo 'DOT_ARM_E64_A11 logical_stale_restore=true source_fenced=true old_enrollment_disabled=true last_revoked=true fresh_enrollment=true ordinary_independent=true only_verified_key_restored=true other_ordinary_denied=true'
+  echo 'DOT_ARM_E64_A11 logical_stale_restore=true source_fenced=true old_enrollment_disabled=true last_revoked=true fresh_enrollment=true ordinary_independent=true only_verified_key_restored=true other_ordinary_denied=true same_activation_control=true'
 )
 arm_e64_restore
