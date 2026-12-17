@@ -194,7 +194,7 @@ func commandRoute(args []string) string {
 	return ""
 }
 
-const topLevelHelp = `Usage: dot <command> [options]
+const topLevelHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
 
 Start a workspace
   clone    Copy a Repository and its current Strand snapshots
@@ -213,9 +213,16 @@ Review and commit
   freeze   Freeze a candidate for review
   commit   Submit changes in one Strand
   result   Check the outcome of an original request
+  resolve  Resolve the original request; can permanently reject a missing request
   restore  Discard unsubmitted changes only if the expected base matches
 
-Run 'dot status --help' for detailed CLI usage, or 'dot --version' for the build version.
+Remote and administration
+  remote      Check an authenticated SSH profile
+  repository  Query the remote Repository catalog
+  strand      List Strands you can access
+  admin       Manage authorized repositories, principals, or keys
+
+Run 'dot status --help' for the full command reference, or 'dot --version' for the build version.
 `
 
 const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]

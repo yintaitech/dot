@@ -65,7 +65,7 @@ func TestCLIHelpInvocation(t *testing.T) {
 		if code != 0 || stderr != "" || stdout != topLevelHelp {
 			t.Fatalf("%v: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
-		for _, fragment := range []string{"Usage: dot", "Start a workspace", "Inspect and update", "Review and commit"} {
+		for _, fragment := range []string{"Usage: dot", "Start a workspace", "Inspect and update", "Review and commit", "Remote and administration", "  result   ", "  resolve  ", "  remote      ", "  repository  ", "  strand      ", "  admin       ", "[--format human|json|jsonl]", "full command reference"} {
 			if !strings.Contains(stdout, fragment) {
 				t.Errorf("missing help text %q", fragment)
 			}
