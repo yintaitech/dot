@@ -332,6 +332,45 @@ def refuse_candidate(scenario, root, strand, policy, expected_reason, peers=()):
     print(f"SCENARIO_{scenario}_CALLER_REJECT reason={expected_reason} cli_calls=0 rows_unchanged=true local_preserved=true", flush=True)
 
 
+# E6.1: a domain schema/layout migration is an ordinary whole-Strand
+# transaction. Compare immutable prior rows and historical bytes, without
+# creating a domain history table or alternate acceptance authority.
+def refactor(scenario, root, strand, previous_pin, previous, removed, added, peers=()):
+    assert tree(root) == previous
+    old_head = head(strand)
+    old_rows = scope_rows((strand,))
+    peer_rows = scope_rows(peers) if peers else None
+    expected = previous.copy()
+    for name in removed:
+        del expected[name]
+        (root / name).unlink()
+    for name, data in added.items():
+        assert name not in expected
+        expected[name] = data
+        put(root, name, data)
+    assert tree(root) == expected
+    # Intermediate offline edits must not become accepted history.
+    assert head(strand) == old_head and scope_rows((strand,)) == old_rows
+    message = f"{scenario} application schema/layout v2"
+    context = json.dumps({"schema": 2, "previous": previous_pin}, separators=(",", ":"))
+    pin = approved(root, strand, expected, message, context)
+    assert pin != previous_pin and head(strand) == old_head + 1
+    after = scope_rows((strand,))
+    for table in ("revisions", "asset_versions", "request_results"):
+        before_rows = set(old_rows[table].splitlines())
+        after_rows = set(after[table].splitlines())
+        assert before_rows <= after_rows, (scenario, table, "old immutable rows changed")
+    assert len(after["revisions"].splitlines()) == len(old_rows["revisions"].splitlines()) + 1
+    assert len(after["request_results"].splitlines()) == len(old_rows["request_results"].splitlines()) + 1
+    if peers:
+        assert scope_rows(peers) == peer_rows
+    verify_pin(strand, previous_pin, f"e6-{scenario.lower()}-schema-old", previous)
+    verify_pin(strand, pin, f"e6-{scenario.lower()}-schema-new", expected)
+    print(f"E6_1_{scenario}_SCHEMA_REFACTOR old_pin_exact=true new_pin_exact=true "
+          "offline_history_unchanged=true old_immutable_rows_preserved=true "
+          "same_cli=true peer_rows_unchanged=true", flush=True)
+
+
 # S1 subset: opaque shared domain identifier, independent Strands and
 # multi-asset acceptance. The caller explicitly chooses domain legitimacy.
 a, ar = new("scenario-app-a")
@@ -360,6 +399,9 @@ opaque_pin = approved(ar, a, opaque, "explicit opaque-byte control")
 assert opaque_pin and head(a) == 3 and head(b) == 1
 verify_pin(a, opaque_pin, "scenario-app-a-opaque-control", opaque)
 print("SCENARIO_S1_OPAQUE_CONTROL identical_rejected_bytes_accepted=true", flush=True)
+refactor("S1", ar, a, opaque_pin, opaque, ("state.json",),
+         {"model/state-v2.json": b'{"schema":2,"customer":{"id":"shared"},"progress":99}'},
+         peers=(b,))
 
 # S2 subset: correction retains open item identity, stale rejection,
 # deletion and historical bytes. Freeze shows unchanged asset identity.
@@ -389,6 +431,14 @@ put(mr, "open-items.json", b'{"seller":"closed"}')
 refuse_candidate("S2", mr, m, memory_policy, "UNPROVEN_CLOSURE")
 put(mr, "open-items.json", m3map["open-items.json"])
 assert tree(mr) == m3map
+research, research_root = new("scenario-memory-research")
+research_files = {"sources.json": b'{"source":"synthetic","checked":true}'}
+put(research_root, "sources.json", research_files["sources.json"])
+research_pin = approved(research_root, research, research_files, "research independent")
+refactor("S2", mr, m, m3, m3map, ("open-items.json",),
+         {"responsibilities/open-v2.json": b'{"schema":2,"items":[{"owner":"seller","status":"open"}]}'},
+         peers=(research,))
+verify_pin(research, research_pin, "e6-s2-research-pin", research_files)
 
 # S3 subset: exactly 200 deterministic text, JSON and binary assets;
 # independently compare full old/new pinned views and one-asset update.
@@ -417,6 +467,8 @@ put(kr, "dataset-001.json", b'{"item":999}')
 refuse_candidate("S3", kr, k, knowledge_policy, "CATALOG_KEY_MISMATCH")
 put(kr, "dataset-001.json", k2map["dataset-001.json"])
 assert tree(kr) == k2map
+refactor("S3", kr, k, k2, k2map, ("dataset-001.json",),
+         {"catalog/dataset-001-v2.json": b'{"schema":2,"record":{"item":1}}'})
 
 # S4 short synthetic customer trajectory, not the required long variant.
 c, cr = new("scenario-customer")
