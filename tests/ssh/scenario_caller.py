@@ -79,6 +79,11 @@ def checkout(strand, name, rev=None, seq=None):
     return root
 
 
+def historical(strand, command, *args, raw=False, code=0):
+    return cli(command, "--remote", "fixture", "--repository", REPO,
+               "--strand", strand, *args, raw=raw, code=code)
+
+
 def head(strand):
     return int(sql(f"SELECT head_seq FROM dot.strands WHERE repository_id='{REPO}' AND strand_id='{strand}'"))
 
@@ -420,9 +425,25 @@ m2 = approved(mr, m, m2map, "correct capacity", '{"prior":"'+m1+'"}')
 assert asset(mr, "open-items.json") == unchanged
 put(stale, "facts.md", b"stale proposal\n")
 approved(stale, m, dict(m1map, **{"facts.md": b"stale proposal\n"}), "stale", conflict=True)
+# The application reads exact earlier bytes and uses that evidence for a
+# new correction; an unmodified responsibility keeps its exact identity.
+old_fact = historical(m, "show", "--revision", m1, "--path", "facts.md", "--output", "-", raw=True)
+assert old_fact == m1map["facts.md"]
+corrected = old_fact.replace(b"80", b"70")
+corrected_map = dict(m2map, **{"facts.md": corrected})
+put(mr, "facts.md", corrected)
+correction_context = json.dumps({"prior": m1, "evidence_sha256": hash_bytes(old_fact).hex()}, separators=(",", ":"))
+correction = approved(mr, m, corrected_map, "correct from exact old reference", correction_context)
+assert asset(mr, "open-items.json") == unchanged
+verify_pin(m, correction, "e6-memory-correction-pin", corrected_map)
+revision = historical(m, "show", "--revision", correction)["data"]["revision"]
+assert revision["message"] == "correct from exact old reference" and revision["context"] == correction_context
 (mr / "facts.md").unlink()
 m3map = {"open-items.json": m1map["open-items.json"]}
 m3 = approved(mr, m, m3map, "delete obsolete fact")
+assert historical(m, "show", "--revision", m3)["data"]["revision"].get("context") is None
+assert historical(m, "show", "--revision", correction, "--path", "facts.md", "--output", "-", raw=True) == corrected
+print("E6_1_S2_EXACT_PRIOR correction=true provenance=true absent_context=true deleted_history_exact=true", flush=True)
 verify_pin(m, m1, "scenario-memory-r1", m1map)
 verify_pin(m, m2, "scenario-memory-r2", m2map)
 verify_pin(m, m3, "scenario-memory-r3", m3map)
@@ -462,6 +483,13 @@ cli("update", root=reader)
 assert tree(reader) == k2map
 verify_pin(k, k1, "scenario-knowledge-old", k1map)
 assert head(k) == 2 and k1 != k2
+old_binary = historical(k, "show", "--revision", k1, "--path", "binary-002.bin", "--output", "-", raw=True)
+assert old_binary == k1map["binary-002.bin"]
+diff = historical(k, "diff", "--from", k1, "--to", k2)
+assert diff["status"] == "OK" and diff["item_count"] == "1"
+assert [(row["path"], row["operation"]) for row in diff["data"]["changes"]] == [("manual-000.md", "MODIFIED")]
+assert diff["data"]["content_comparison"] == "not_supported"
+print("E6_1_S3_EXACT_DETAIL old_binary=true exact_diff=true content_diff_not_supported=true", flush=True)
 print("SCENARIO_S3_SUBSET complete count=200", flush=True)
 put(kr, "dataset-001.json", b'{"item":999}')
 refuse_candidate("S3", kr, k, knowledge_policy, "CATALOG_KEY_MISMATCH")
