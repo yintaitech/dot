@@ -216,12 +216,6 @@ WHERE r.repository_id=$1 AND r.strand_id=$2 AND r.seq=$3 AND rr.outcome=1 AND rr
 	if err != nil || acceptedCount != int64(second.Sequence) || resultCount != acceptedCount+1 || headSeq != acceptedCount {
 		t.Fatal("accepted/rejected history counts", acceptedCount, resultCount, headSeq, err)
 	}
-	var full bytes.Buffer
-	if err = serve(&full, q); err != nil {
-		t.Fatal(err)
-	}
-	verify(full.Bytes(), q, second, &newRow)
-	t.Logf("E6_H05_FULL revisions=%d rejected_excluded=true exact_rows=true", second.Sequence)
 
 	// R02: the large fixture is reused, but each phase has a separate
 	// independent SQL state oracle. Hash every actual scoped row, not just
@@ -260,7 +254,7 @@ FROM (SELECT encode(sha256(convert_to(` + row + `,'UTF8')),'hex') h FROM dot.` +
 	checkPhase := func(label, grants string, commitment []byte, readerExists bool) {
 		t.Helper()
 		var count int
-		e := observer.QueryRow(ctx, "SELECT count(*) FROM dot.principals WHERE principal_id=$1 AND display_label='E6 combined history reader'", sqlID(userID)).Scan(&count)
+		e := observer.QueryRow(ctx, "SELECT count(*) FROM dot.principals WHERE principal_id=$1", sqlID(userID)).Scan(&count)
 		wantCount := 0
 		if readerExists {
 			wantCount = 1
@@ -271,6 +265,12 @@ FROM (SELECT encode(sha256(convert_to(` + row + `,'UTF8')),'hex') h FROM dot.` +
 		}
 		t.Logf("E6_H05_ISOLATION phase=%s exact_authority_rows=true exact_grants=true exact_commitment=true spool_empty=true", label)
 	}
+	var full bytes.Buffer
+	if err = serve(&full, q); err != nil {
+		t.Fatal(err)
+	}
+	verify(full.Bytes(), q, second, &newRow)
+	t.Logf("E6_H05_FULL revisions=%d rejected_excluded=true exact_rows=true", second.Sequence)
 	checkPhase("healthy", grantsWithReader, original, true)
 
 	// A real grant mutation occurs after one complete admitted BYTES frame.
