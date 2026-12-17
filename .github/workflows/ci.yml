@@ -18,6 +18,7 @@ on:
           - live-boundaries
           - physical-boundaries
           - history-boundaries
+          - e6-history
           - longitudinal
 
 permissions:
@@ -37,6 +38,9 @@ jobs:
       DOT_E5_LIVE_CAPACITY: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'live-boundaries' && '1' || '0' }}
       DOT_E5_PHYSICAL_LIMITS: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'physical-boundaries' && '1' || '0' }}
       DOT_E5_HISTORY_CAPACITY: ${{ github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'history-boundaries' && '1' || '0' }}
+      # E6.1's specifically authorized acceptance PR also runs the maximum;
+      # all other routine PRs/main pushes keep only the small smoke.
+      DOT_E6_HISTORY_CAPACITY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-history') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-1-scenarios-history')) && '1' || '0' }}
     steps: &suite_steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node.js 24)
         id: checkout
@@ -48,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           printf 'E5_LIVE_CAPACITY=%s E5_PHYSICAL_LIMITS=%s E5_HISTORY_CAPACITY=%s\n' "${DOT_E5_LIVE_CAPACITY:-0}" "${DOT_E5_PHYSICAL_LIMITS:-0}" "${DOT_E5_HISTORY_CAPACITY:-0}"
+          printf 'E6_HISTORY_CAPACITY=%s\n' "${DOT_E6_HISTORY_CAPACITY:-0}"
           case "$DOT_E3_LONGITUDINAL" in
             regression|full) printf 'LONGITUDINAL_MODE=%s\n' "$DOT_E3_LONGITUDINAL" ;;
             *) exit 2 ;;
@@ -168,7 +173,7 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_HISTORY_CAPACITY="${DOT_E6_HISTORY_CAPACITY:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
             docker logs "${name}-ssh" 2>&1 || true
             exit 1
