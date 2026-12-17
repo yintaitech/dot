@@ -20,6 +20,7 @@ on:
           - history-boundaries
           - e6-history
           - e6-resources
+          - e6-recovery
           - longitudinal
 
 permissions:
@@ -43,7 +44,8 @@ jobs:
       # all other routine PRs/main pushes keep only the small smoke.
       DOT_E6_HISTORY_CAPACITY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-history') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-1-scenarios-history')) && '1' || '0' }}
       # The isolated ext4/spool fixtures do not run on main, tags or fork PRs.
-      DOT_E6_RESOURCE_BOUNDARIES: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-resources') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-3-resource-boundaries')) && '1' || '0' }}
+      DOT_E6_RESOURCE_BOUNDARIES: ${{ ((github.event_name == 'workflow_dispatch' && (inputs.acceptance_profile == 'e6-resources' || inputs.acceptance_profile == 'e6-recovery')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'e6-3-resource-boundaries' || github.event.pull_request.head.ref == 'e6-4-durability-recovery'))) && '1' || '0' }}
+      DOT_E6_DURABILITY_RECOVERY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-recovery') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-4-durability-recovery')) && '1' || '0' }}
     steps: &suite_steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node.js 24)
         id: checkout
@@ -56,6 +58,7 @@ jobs:
           set -euo pipefail
           printf 'E5_LIVE_CAPACITY=%s E5_PHYSICAL_LIMITS=%s E5_HISTORY_CAPACITY=%s\n' "${DOT_E5_LIVE_CAPACITY:-0}" "${DOT_E5_PHYSICAL_LIMITS:-0}" "${DOT_E5_HISTORY_CAPACITY:-0}"
           printf 'E6_HISTORY_CAPACITY=%s E6_RESOURCE_BOUNDARIES=%s\n' "${DOT_E6_HISTORY_CAPACITY:-0}" "${DOT_E6_RESOURCE_BOUNDARIES:-0}"
+          printf 'E6_DURABILITY_RECOVERY=%s\n' "${DOT_E6_DURABILITY_RECOVERY:-0}"
           case "$DOT_E3_LONGITUDINAL" in
             regression|full) printf 'LONGITUDINAL_MODE=%s\n' "$DOT_E3_LONGITUDINAL" ;;
             *) exit 2 ;;
@@ -81,7 +84,7 @@ jobs:
           # Only module retrieval needs network. Committed sources stay read-only.
           docker run --rm -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod" -w /src -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'go version; test "$(go env GOVERSION)" = go1.26.11; cp -a /src/. /tmp/source; cd /tmp/source; go mod tidy; cmp /src/go.mod go.mod; cmp /src/go.sum go.sum; go mod verify'
           # Actual compilation and test execution have no network or writable source.
-          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture -e DOT_E5_BOUNDARY_STREAM="${DOT_E5_LIVE_CAPACITY:-0}" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; if [ "$DOT_E6_RESOURCE_BOUNDARIES" = 1 ]; then CGO_ENABLED=0 go test -c -o /e1/e63-workspace.test ./internal/workspace; fi; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$cache:/go/pkg/mod:ro" -v "$fixture:/fixture" -v "$e1_dir:/e1" -w /src -e GOTOOLCHAIN=local -e GOFLAGS="-buildvcs=false -mod=readonly" -e GOPROXY=off -e GOSUMDB=off -e DOT_E0_FS_ROOT=/fixture -e DOT_E6_DURABILITY_RECOVERY="${DOT_E6_DURABILITY_RECOVERY:-0}" -e DOT_E5_BOUNDARY_STREAM="${DOT_E5_LIVE_CAPACITY:-0}" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 sh -ec 'unformatted=$(gofmt -l .); if [ -n "$unformatted" ]; then printf "Go formatting required:\\n%s\\n" "$unformatted"; gofmt -d .; exit 1; fi; echo "gofmt check passed"; go test -count=1 -v ./...; go vet ./...; go build -o /tmp/dot ./cmd/dot; /tmp/dot --version; CGO_ENABLED=0 go test -c -o /e1/store.test ./internal/store; CGO_ENABLED=0 go build -o /e1/dot ./cmd/dot; CGO_ENABLED=0 go test -c -o /e1/ssh.test ./internal/sshtransport; if [ "$DOT_E6_RESOURCE_BOUNDARIES" = 1 ]; then CGO_ENABLED=0 go test -c -o /e1/e63-workspace.test ./internal/workspace; fi; CGO_ENABLED=0 go build -o /e1/faultproxy ./tests/ssh/faultproxy; CGO_ENABLED=0 go build -o /e1/approvalcaller ./tests/ssh/approvalcaller'
       - name: Record host filesystem support
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         shell: bash
@@ -137,13 +140,13 @@ jobs:
           # Use a separate disposable image with OpenSSH installed; no host ports,
           # secrets or production endpoint. Package retrieval occurs before test.
           ssh_image="dot-e3-ssh:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          trap 'docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller" "$e1_dir/e63-workspace.test"; rmdir "$e1_dir" || true' EXIT
+          trap 'docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" "${name}-e64" >/dev/null 2>&1 || true; docker image rm "$ssh_image" >/dev/null 2>&1 || true; rm -f "$e1_dir/store.test" "$e1_dir/dot" "$e1_dir/ssh.test" "$e1_dir/faultproxy" "$e1_dir/approvalcaller" "$e1_dir/e63-workspace.test"; rmdir "$e1_dir" || true' EXIT
           docker build -t "$ssh_image" -f tests/ssh/Dockerfile tests/ssh
           e63_root=
           e63_mounts=()
           cleanup_fixture() {
             rc=$?
-            docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" >/dev/null 2>&1 || true
+            docker rm -fv "$name" "${name}-ssh" "${name}-e5" "${name}-restart" "${name}-e64" >/dev/null 2>&1 || true
             if [[ -n "$e63_root" && -d "$e63_root" ]]; then
               bash tests/ssh/e6_enospc_mounts.sh cleanup "$e63_root" || rc=1
             fi
@@ -208,7 +211,7 @@ jobs:
             exit 1
           fi
           rm -f "$e1_dir/ssh-crashes"
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_HISTORY_CAPACITY="${DOT_E6_HISTORY_CAPACITY:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E3_LONGITUDINAL="$DOT_E3_LONGITUDINAL" -e DOT_E5_PHYSICAL_LIMITS="${DOT_E5_PHYSICAL_LIMITS:-0}" -e DOT_E6_HISTORY_CAPACITY="${DOT_E6_HISTORY_CAPACITY:-0}" -e DOT_E6_DURABILITY_RECOVERY="${DOT_E6_DURABILITY_RECOVERY:-0}" -e DOT_E6_RESOURCE_BOUNDARIES="${DOT_E6_RESOURCE_BOUNDARIES:-0}" "${name}-ssh" bash /src/tests/ssh/fixture.sh run; then
             # Retain disposable PostgreSQL server diagnostics before teardown.
             docker logs "${name}-ssh" 2>&1 || true
             exit 1
@@ -234,7 +237,7 @@ jobs:
           docker exec -e DOT_E3_SSH_FIXTURE=1 "$e5" bash /src/tests/ssh/fixture.sh prepare
           docker restart --time 30 "$e5"
           wait_e5_pg
-          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E5_RECOVERY_FIXTURE=1 "$e5" bash /src/tests/ssh/fixture.sh e5-recovery; then
+          if ! docker exec -e DOT_E3_SSH_FIXTURE=1 -e DOT_E5_RECOVERY_FIXTURE=1 -e DOT_E6_DURABILITY_RECOVERY="${DOT_E6_DURABILITY_RECOVERY:-0}" "$e5" bash /src/tests/ssh/fixture.sh e5-recovery; then
             docker logs "$e5" 2>&1 | tail -80 || true
             exit 1
           fi
@@ -262,6 +265,14 @@ jobs:
           fi
           if docker logs "$e5" 2>&1 | grep -E 'server process .*exited with exit code [2-9][0-9]*|server process .*terminated by signal|all server processes terminated; reinitializing|automatic recovery in progress'; then exit 1; fi
           docker rm -fv "$e5"
+          if [[ ${DOT_E6_DURABILITY_RECOVERY:-0} == 1 ]]; then
+            e64="${name}-e64"
+            docker run -d --init --name "$e64" --network none -v "$PWD:/src:ro" \
+              --entrypoint /bin/sleep "$ssh_image" infinity
+            docker cp "$e1_dir/store.test" "$e64:/tmp/e64-store.test"
+            docker exec -e DOT_E6_DURABILITY_RECOVERY=1 "$e64" bash /src/tests/ssh/e64_pg_crash.sh
+            docker rm -fv "$e64"
+          fi
           docker inspect --format '{{.Image}}' "$name"
       - name: Record resolved image identities
         if: always()
@@ -334,7 +345,8 @@ jobs:
           printf 'commit=%s\nversion=%s\ncli_sha256=%s\n' "$GITHUB_SHA" "$DOT_VERSION" "$(cut -d' ' -f1 dist/dot-linux-amd64.sha256)" > dist/source.txt
       - name: Build and smoke-test Authority image
         env:
-          DOT_E6_ARM_LIMITS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-resources') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-3-resource-boundaries')) && '1' || '0' }}
+          DOT_E6_DURABILITY_RECOVERY: ${{ ((github.event_name == 'workflow_dispatch' && inputs.acceptance_profile == 'e6-recovery') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'e6-4-durability-recovery')) && '1' || '0' }}
+          DOT_E6_ARM_LIMITS: ${{ ((github.event_name == 'workflow_dispatch' && (inputs.acceptance_profile == 'e6-resources' || inputs.acceptance_profile == 'e6-recovery')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'e6-3-resource-boundaries' || github.event.pull_request.head.ref == 'e6-4-durability-recovery'))) && '1' || '0' }}
         shell: bash
         run: |
           set -euo pipefail

@@ -268,6 +268,10 @@ fi
 if [ "${DOT_E6_RESOURCE_BOUNDARIES:-0}" = 1 ]; then
   bash /src/tests/ssh/e6_resources.sh
 fi
+if [ "${DOT_E6_DURABILITY_RECOVERY:-0}" = 1 ]; then
+  PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e64_workspace_order.py | tee /fixture/e64-workspace-order.log
+  grep -Fx 'E6_W04_PRODUCTION_ORDER init=true add_wal=true freeze=true commit_pending_and_ready=true clone=true update_cursor=true real_strace=true omission_rejected=true' /fixture/e64-workspace-order.log
+fi
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an

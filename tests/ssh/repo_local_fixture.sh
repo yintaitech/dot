@@ -32,6 +32,9 @@ rc=0;"$dot" admin repository create --name alternate/local-repo-fixture --admin 
 rc=0;"$dot" admin namespace create --name alternate --format json || rc=$?;test "$rc" != 0
 rc=0;"$dot" admin repository create --name absent/local-repo-fixture --admin 00000000-0000-4000-8000-000000000003 --format json || rc=$?;test "$rc" != 0
 
+if [[ ${DOT_E6_DURABILITY_RECOVERY:-0} == 1 ]]; then
+  "$dot" admin repository create --name fixture/e64-order --admin 00000000-0000-4000-8000-000000000003 --format json
+fi
 rm /etc/dot/bootstrap.json
 run() { runuser -u dotfixture -- "$dot" "$@"; }
 root=/client-fs/work/local

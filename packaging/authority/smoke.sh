@@ -140,6 +140,10 @@ echo 'DOT_AUTHORITY_IMAGE_PG_SSH_SMOKE complete'
 
 source packaging/authority/arm-smoke.sh
 
+if [[ ${DOT_E6_DURABILITY_RECOVERY:-0} == 1 ]]; then
+  source packaging/authority/arm-e64-restore.sh
+fi
+
 if [[ ${DOT_E6_ARM_LIMITS:-0} == 1 ]]; then
   source packaging/authority/arm-e63-limits.sh
 fi
