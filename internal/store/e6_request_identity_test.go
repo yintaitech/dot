@@ -1,0 +1,169 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/history"
+)
+
+func TestPostgresE6RequestIdentity(t *testing.T) {
+	if os.Getenv("DOT_E1_PG_FIXTURE") != "1" {
+		t.Skip("disposable PG fixture only")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	db, err := pgx.Connect(ctx, fixtureDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(context.Background())
+	id := func() history.UUID {
+		t.Helper()
+		v, e := history.AllocateUUID()
+		if e != nil {
+			t.Fatal(e)
+		}
+		return v
+	}
+	owner, other := fixtureID(3), id()
+	if _, err = db.Exec(ctx, "INSERT INTO dot.principals(principal_id,display_label) VALUES($1,'E6 request identity')", sqlID(other)); err != nil {
+		t.Fatal(err)
+	}
+	a := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: owner}}
+	b := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: other}}
+	ok := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	s, genesis, err := a.CreateStrand(ctx, fixtureID(1), "e6-request-identity")
+	ok(err)
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, Operator))
+	state := func() [6]string {
+		t.Helper()
+		var v [6]string
+		ok(db.QueryRow(ctx, `SELECT
+(SELECT to_jsonb(t)::text FROM dot.strands t WHERE repository_id=$1 AND strand_id=$2),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY seq),'[]')::text FROM dot.revisions t WHERE repository_id=$1 AND strand_id=$2),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY asset_id),'[]')::text FROM dot.assets t WHERE repository_id=$1 AND strand_id=$2),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY seq,asset_id),'[]')::text FROM dot.asset_versions t WHERE repository_id=$1 AND strand_id=$2),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY digest),'[]')::text FROM dot.contents t WHERE repository_id=$1 AND strand_id=$2),
+(SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY owner_principal_id,request_id),'[]')::text FROM dot.request_results t WHERE repository_id=$1 AND strand_id=$2)`, scopeArgs(s)...).Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5]))
+		return v
+	}
+	key := id()
+	meta := binding.Metadata([]byte("E6 identity"), nil)
+	type proposal struct {
+		desc []byte
+		hash binding.Digest
+		body map[binding.Digest][]byte
+	}
+	build := func(actor history.UUID, pin Pin, base map[string]history.Entry, path string, body []byte, m []byte) proposal {
+		c := history.Content{Digest: binding.Hash(body), Length: uint64(len(body))}
+		d, h := commitFixture(s, actor, key, pin, base, []InputChange{{Path: path, Operation: 1, New: &c}}, m)
+		return proposal{d, h, map[binding.Digest][]byte{c.Digest: body}}
+	}
+	commit := func(x Authority, p proposal, m []byte) (Outcome, error) {
+		return x.Commit(ctx, s, p.desc, m, p.hash, p.body)
+	}
+	first := build(owner, genesis, nil, "owner.txt", []byte("first owner"), meta)
+	x, err := commit(a, first, meta)
+	if err != nil || x.Status != "ACCEPTED" || x.Accepted == nil || x.Accepted.Sequence != 1 {
+		t.Fatal(x, err)
+	}
+	before := state()
+	unknown, err := b.Result(ctx, s, other, key)
+	if err != nil || unknown.Status != "UNKNOWN" || state() != before {
+		t.Fatal("same UUID must not alias another owner", unknown, err)
+	}
+	base, err := (Reader{Conn: a.Conn}).Snapshot(ctx, s, *x.Accepted)
+	ok(err)
+	second := build(other, *x.Accepted, base, "other.txt", []byte("second owner"), meta)
+	y, err := commit(b, second, meta)
+	if err != nil || y.Status != "ACCEPTED" || y.Accepted == nil || y.Accepted.Sequence != 2 {
+		t.Fatal(y, err)
+	}
+	after := state()
+	for i := 1; i < len(after); i++ {
+		var old, current []json.RawMessage
+		ok(json.Unmarshal([]byte(before[i]), &old))
+		ok(json.Unmarshal([]byte(after[i]), &current))
+		if len(current) != len(old)+1 {
+			t.Fatal("unexpected row count delta", i)
+		}
+		for _, row := range old {
+			found := false
+			for _, actual := range current {
+				found = found || bytes.Equal(row, actual)
+			}
+			if !found {
+				t.Fatal("original row rewritten", i, string(row))
+			}
+		}
+	}
+	for _, v := range []struct {
+		actor history.UUID
+		p     proposal
+		out   Outcome
+	}{{owner, first, x}, {other, second, y}} {
+		var digest []byte
+		var seq int64
+		ok(db.QueryRow(ctx, "SELECT input_digest,accepted_seq FROM dot.request_results WHERE repository_id=$1 AND strand_id=$2 AND owner_principal_id=$3 AND request_id=$4", append(scopeArgs(s), sqlID(v.actor), sqlID(key))...).Scan(&digest, &seq))
+		if !bytes.Equal(digest, v.p.hash[:]) || seq != int64(v.out.Accepted.Sequence) {
+			t.Fatal("wrong scoped receipt")
+		}
+	}
+	same := func(got Outcome, err error, want Outcome) {
+		t.Helper()
+		if err != nil || !reflect.DeepEqual(got, want) || state() != after {
+			t.Fatal("original outcome changed", got, err, want)
+		}
+	}
+	got, err := commit(a, first, meta)
+	same(got, err, x)
+	got, err = a.Result(ctx, s, other, key)
+	same(got, err, y)
+	got, err = b.Result(ctx, s, other, key)
+	same(got, err, y)
+	got, err = a.Resolve(ctx, s, other, key)
+	same(got, err, y)
+	deny := func(got Outcome, e error) {
+		t.Helper()
+		if !errors.Is(e, ErrUnavailable) || got.Status != "" || state() != after {
+			t.Fatal("denied operation disclosed or mutated", got, e)
+		}
+	}
+	got, err = b.Result(ctx, s, owner, key)
+	deny(got, err)
+	got, err = b.Resolve(ctx, s, owner, key)
+	deny(got, err)
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, Admin))
+	got, err = b.Result(ctx, s, owner, key)
+	same(got, err, x)
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, Operator))
+	got, err = b.Result(ctx, s, owner, key)
+	deny(got, err)
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, NoRole))
+	got, err = b.Result(ctx, s, other, key)
+	deny(got, err)
+	got, err = b.Resolve(ctx, s, other, key)
+	deny(got, err)
+	got, err = commit(b, second, meta)
+	deny(got, err)
+	got, err = a.Result(ctx, s, other, key)
+	same(got, err, y)
+	ok(a.SetRepositoryGrant(ctx, s.Repository, other, Operator))
+	got, err = commit(b, second, meta)
+	same(got, err, y)
+	t.Log("E6_T07_T08_SAME_KEY distinct_principals=true exact_receipts=true immutable_rows=true replay_after_head=true admin_operator_revoke=true")
+}
