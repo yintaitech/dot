@@ -12,6 +12,7 @@ from pathlib import Path
 import pwd
 import re
 import shutil
+import stat
 import sqlite3
 import subprocess
 import sys
@@ -62,7 +63,10 @@ def fill(case):
     assert os.geteuid() == ACTOR.pw_uid and os.getegid() == ACTOR.pw_gid
     mount, _ = mount_identity(case)
     filler = mount / "filler"
-    filler.mkdir(mode=0o700)
+    st = filler.lstat()
+    assert stat.S_ISDIR(st.st_mode) and stat.S_IMODE(st.st_mode) == 0o700, st
+    assert (st.st_uid, st.st_gid, st.st_dev) == (ACTOR.pw_uid, ACTOR.pw_gid, mount.stat().st_dev), st
+    assert not any(filler.iterdir()), filler
     # Every write stays inside this freshly-created mount and directory.
     # Posix fallocate consumes real blocks, with a hard logical size cap.
     if case == "blocks":
@@ -230,7 +234,12 @@ def test_case(case):
     mount, ident = mount_identity(case)
     capacity = available(mount)
     assert capacity["blocks"] > 0 and capacity["inodes"] > 50
-    assert not (mount / "filler").exists()
+    # Provision just the dedicated directory after verifying the mounted
+    # device, using the actor identity inside this disposable container.
+    filler = mount / "filler"
+    filler.mkdir(mode=0o700)
+    os.chown(filler, ACTOR.pw_uid, ACTOR.pw_gid, follow_symlinks=False)
+    assert filler.lstat().st_dev == ident[1] and mount_identity(case)[1] == ident
     parent = mount / "workspace"
     parent.mkdir(mode=0o700)
     os.chown(parent, ACTOR.pw_uid, ACTOR.pw_gid)

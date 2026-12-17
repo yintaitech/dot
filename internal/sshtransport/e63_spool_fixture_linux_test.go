@@ -67,6 +67,13 @@ func TestOpenSSHE63PhysicalSpoolAndStage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 	spool := "/var/lib/dot/spool"
+	noStageLeftovers := func() {
+		t.Helper()
+		got, e := os.ReadDir(stage)
+		if e != nil || len(got) != 0 {
+			t.Fatal("RunLog left client scratch", got, e)
+		}
+	}
 	noLeftovers := func() {
 		t.Helper()
 		got, e := os.ReadDir(spool)
@@ -124,6 +131,7 @@ func TestOpenSSHE63PhysicalSpoolAndStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	noLeftovers()
+	noStageLeftovers()
 	q.RevisionID = val("over_pin")
 	rejected, terminal, err := RunLog(ctx, p, original, q, stage)
 	if rejected != nil {
@@ -133,5 +141,7 @@ func TestOpenSSHE63PhysicalSpoolAndStage(t *testing.T) {
 		t.Fatal("one-byte oversize exposed a staged result or completion", rejected, terminal, err)
 	}
 	noLeftovers()
+	noStageLeftovers()
+	t.Log("E6_L19_AUTHORITY_LIMIT plus_one=true client_scratch_empty=true")
 	t.Log("E6_L17_L19_PHYSICAL_SPOOL complete exact=536870912 excess=536870913 authority_allocated=true client_allocated=true oracle_hash=true no_partial=true spool_reclaimed=true")
 }
