@@ -122,13 +122,18 @@ def sql(query):
     ).strip()
 
 
-def authority_rows():
+def authority_rows(repository):
+    repository = str(uuid.UUID(repository))
     tables = sql("SELECT tablename FROM pg_tables WHERE schemaname='dot' ORDER BY tablename COLLATE \"C\"")
     assert tuple(tables.splitlines()) == TABLES, tables
-    return {
-        table: sql(f'SELECT to_jsonb(t)::text FROM dot.{table} t ORDER BY to_jsonb(t)::text COLLATE "C"')
-        for table in TABLES
-    }
+    # Full row bytes for the dedicated Repository (all Strands and receipts),
+    # plus the shared identity tables. Do not pull the unrelated 512 MiB
+    # history fixture into the client being tested for ENOSPC.
+    rows = {}
+    for table in TABLES:
+        where = "" if table in {"namespaces", "principals"} else f"WHERE repository_id='{repository}'"
+        rows[table] = sql(f'SELECT to_jsonb(t)::text FROM dot.{table} t {where} ORDER BY to_jsonb(t)::text COLLATE "C"')
+    return rows
 
 
 def cli(cwd, *args, code=0):
@@ -244,9 +249,17 @@ def test_case(case):
     parent.mkdir(mode=0o700)
     os.chown(parent, ACTOR.pw_uid, ACTOR.pw_gid)
     project = parent / "checkout"
-    locator = "dotfixture@127.0.0.1:fixture/operator-bootstrap-fixture.dot"
-    clone = cli(parent, "clone", locator, str(project))
-    assert clone["status"] == "OK", clone
+    repository = sql(f"SELECT repository_id FROM dot.repositories WHERE name='{prefix}'")
+    repository = str(uuid.UUID(repository))
+    assert sql(f"SELECT count(*) FROM dot.strands WHERE repository_id='{repository}'") == "0"
+    locator = f"dotfixture@127.0.0.1:fixture/{prefix}.dot"
+    try:
+        clone = cli(parent, "clone", locator, str(project))
+    except AssertionError as exc:
+        raise AssertionError(f"{case} empty-clone pre-fault capacity={capacity}, current={available(mount)}") from exc
+    assert clone["status"] == "OK" and clone["data"]["repository_id"] == repository, clone
+    assert clone["data"]["member_count"] == clone["data"]["batch_sessions"] == 0, clone
+    print(f"E6_ENOSPC_PREFLIGHT case={case} empty_clone=true mount_id={ident[0]} capacity={available(mount)}", flush=True)
     live = project / prefix
     live.mkdir(mode=0o700)
     os.chown(live, ACTOR.pw_uid, ACTOR.pw_gid)
@@ -263,6 +276,7 @@ def test_case(case):
     owner = added["data"]["principal_id"]
     original = added["data"]["authority_binding"]
     scope = added["scope"]
+    assert scope["repository_id"] == repository, added
     with fixture_keys(prefix, owner) as activate:
         seed_marker = activate("seed")
         first = cli(live, "commit", "-m", f"{case} original", code=5)
@@ -284,7 +298,7 @@ def test_case(case):
         assert json.loads((pending / "manifest").read_bytes())["input_digest"] == seed["input_digest"]
         snap = protected_snapshot(slot)
         row = local_row(project, workspace_id)
-        before = authority_rows()
+        before = authority_rows(repository)
         repository, strand, request, principal = (str(uuid.UUID(key[k])) for k in (
             "repository_id", "strand_id", "request_id", "principal_id",
         ))
@@ -337,7 +351,7 @@ def test_case(case):
                 assert Path(temp) not in snap
                 assert protected_snapshot(slot, (Path(temp),)) == snap
                 assert draft.read_bytes() == later_bytes
-                assert authority_rows() == before
+                assert authority_rows(repository) == before
             finally:
                 release.touch(exist_ok=True)
                 if child.poll() is None:
@@ -363,7 +377,7 @@ def test_case(case):
     assert status["status"] == "OK" and status["local_state"] == "READY" and status["data"]["dirty"], status
     assert status["data"]["base_revision_id"] == seed["revision_id"] and status["data"]["base_sequence"] == "1"
     assert status["data"].get("pending_key") is None and draft.read_bytes() == later_bytes
-    assert not pending.exists() and authority_rows() == before
+    assert not pending.exists() and authority_rows(repository) == before
     print(f"E6_ENOSPC_{case.upper()} complete real_ext4=true no_false_ready=true original_key=true exact_rows=true local_bytes_preserved=true")
 
 
