@@ -146,11 +146,11 @@ func TestUpdateCoordinatorPinAndDirtyRejection(t *testing.T) {
 		t.Fatal("expected interrupted update", err, calls)
 	}
 	got, err := checkoutSelected(ctx, h, q, fetch, -1, true, true)
-	if err != nil || got.Revision != uuidText(pin) || calls != 2 {
+	if err != nil || got.Revision != uuidText(pin) || got.AlreadyUpToDate || calls != 2 {
 		t.Fatal("update repinned after interruption", got, err, calls)
 	}
 	got, err = checkoutSelected(ctx, h, q, fetch, -1, true, true)
-	if err != nil || got.Revision != uuidText(pin) || calls != 3 {
+	if err != nil || got.Revision != uuidText(pin) || !got.AlreadyUpToDate || calls != 3 {
 		t.Fatal("clean same-head update failed", got, err, calls)
 	}
 }

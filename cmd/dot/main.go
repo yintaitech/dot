@@ -29,8 +29,8 @@ func main() {
 		fmt.Print(topLevelHelp)
 		return
 	}
-	if len(os.Args) == 3 && os.Args[2] == "--help" && commandRoute(os.Args[1:2]) != "" {
-		fmt.Print(cliHelp)
+	if help, ok := commandHelpText(os.Args[1:]); ok {
+		fmt.Print(help)
 		return
 	}
 	if len(os.Args) >= 3 && os.Args[1] == "verify" && os.Args[2] == "--authority" {
@@ -222,63 +222,6 @@ Remote and administration
   strand      List Strands you can access
   admin       Manage authorized repositories, principals, or keys
 
-Run 'dot status --help' for the full command reference, or 'dot --version' for the build version.
-`
-
-const cliHelp = `Usage: dot [--format human|json|jsonl] <command> [options]
-
-Working directory
-  init USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Bind existing files to an empty Repository.
-  add DIRECTORY                            Create and enroll one Strand.
-  checkout DIRECTORY                       Retrieve an existing Strand by unique name.
-  checkout --revision ID                  Switch a clean workspace to an exact revision.
-  clone USER@HOST:NAMESPACE/REPOSITORY.dot [DIR]             Download all current Strand snapshots.
-  restore [DIRECTORY] --expect-base ID      Discard unsubmitted business changes locally; never resolves Pending.
-  update [DIRECTORY]                       Advance one clean, registered Strand.
-  status [DIRECTORY]                       At a Repo root: local registered member overview.
-                                          At a Strand: show base, pending and changed paths.
-  At a collection root, --format summary gives counts, --format jsonl lists members.
-  diff                                    Compare local sizes and SHA-256 digests with the base.
-
-History
-  log [--revision ID] [--limit N]          Read accepted history from remote HEAD or an exact revision.
-  show --revision ID [--path PATH]         Inspect a revision or file. Use --output FILE for bytes.
-  show --asset ID | --asset-version ID | --transaction ID
-  diff --from ID --to ID                   Compare two revisions.
-  diff --from-version ID --to-version ID   Compare two asset versions.
-  Use the current workspace or --workspace DIR. Outside a workspace, supply both
-  --repository ID and --strand ID. Select a trusted profile with --remote PROFILE.
-
-Commit and review
-  commit -m MESSAGE [--context TEXT]       Rescan and submit all additions, edits and deletions
-                                          directly to the authority, replacing any prior freeze.
-  freeze --format json                    Freeze assets for independent review without submitting.
-  commit -m MESSAGE [--context TEXT] --expect INPUT_DIGEST
-      Submit only the reviewed bytes. The reviewer computes input_digest from
-      the frozen asset_digest and exact message/context (DD-02 §6). Passing
-      asset_digest itself fails. Changing the message requires new approval.
-  result --pending                        Check the original request and reconcile a verified result.
-  resolve --pending                       Permanently reject a missing request. Check result first.
-
-Git imports
-  Only the root .dotignore controls exclusions. Translate .gitignore rules and
-  exclude **/.git/ and **/.git before import. Review 'dot status' before committing.
-  Use **/*.tmp to exclude .tmp files at any depth. Tracked files remain tracked.
-
-Authenticated SSH queries (no local workspace)
-  remote status --remote PROFILE
-  repository catalog --remote PROFILE (--name NAMESPACE/NAME | --repository UUID)
-  admin namespace create/list --remote ADMIN_PROFILE
-  admin repository create/list --remote ADMIN_PROFILE
-  admin principal create --name LABEL --remote ADMIN_PROFILE
-  admin principal list [--limit N] [--after UUID] --remote ADMIN_PROFILE
-      Requires explicitly enabled nonroot Principal management.
-  admin principal key add --principal UUID --key-file FILE --remote ADMIN_PROFILE
-  admin principal key list --principal UUID --remote ADMIN_PROFILE
-  admin principal key revoke --principal UUID --fingerprint SHA256:... --remote ADMIN_PROFILE
-      Requires separately enabled ordinary-key management; never manages management enrollment.
-Authority host management enrollment: admin authority grant/list/revoke.
-Authority host only: admin namespace create --name NAME; admin repository create --name NAMESPACE/NAME --admin UUID; admin principal create/list/key add/key list/key revoke.
-Configured trusted client only: admin registry verify.
-Other commands: strand, verify, admin. Use --version to print the build version.
+Run 'dot <command> -h' or 'dot <command> --help' for command-specific help.
+Run 'dot --version' for the build version.
 `

@@ -36,18 +36,19 @@ type CheckoutSelection struct {
 }
 
 type CheckoutResult struct {
-	GitRules   bool
-	Workspace  string
-	Repository string
-	Strand     string
-	Revision   string
-	Sequence   uint64
-	Manifest   string
-	Authority  string
-	Principal  string
-	Count      uint64
-	Dirty      *bool
-	Expansion  []string
+	AlreadyUpToDate bool `json:"-"` // fresh HEAD verification; no update transaction selected
+	GitRules        bool
+	Workspace       string
+	Repository      string
+	Strand          string
+	Revision        string
+	Sequence        uint64
+	Manifest        string
+	Authority       string
+	Principal       string
+	Count           uint64
+	Dirty           *bool
+	Expansion       []string
 }
 
 type incrementalFetch func(context.Context, sshtransport.Profile, string, wire.SnapshotRequest, string, map[binding.Digest][]byte) (wire.SnapshotData, error)

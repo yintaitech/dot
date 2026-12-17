@@ -65,16 +65,32 @@ func TestCLIHelpInvocation(t *testing.T) {
 		if code != 0 || stderr != "" || stdout != topLevelHelp {
 			t.Fatalf("%v: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
-		for _, fragment := range []string{"Usage: dot", "Start a workspace", "Inspect and update", "Review and commit", "Remote and administration", "  result   ", "  resolve  ", "  remote      ", "  repository  ", "  strand      ", "  admin       ", "[--format human|json|jsonl]", "full command reference"} {
+		for _, fragment := range []string{"Usage: dot", "Start a workspace", "Inspect and update", "Review and commit", "Remote and administration", "  result   ", "  resolve  ", "  remote      ", "  repository  ", "  strand      ", "  admin       ", "[--format human|json|jsonl]", "command-specific help"} {
 			if !strings.Contains(stdout, fragment) {
 				t.Errorf("missing help text %q", fragment)
 			}
 		}
 	}
-	stdout, stderr, code := invoke("status", "--help")
-	if code != 0 || stderr != "" || stdout != cliHelp {
-		t.Fatalf("detailed help changed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	for name := range commandHelp {
+		t.Run(name, func(t *testing.T) {
+			args := strings.Fields(name)
+			want, ok := commandHelpText(append(append([]string{}, args...), "-h"))
+			if !ok || !strings.HasPrefix(want, "Usage: dot "+name) || !strings.Contains(want, "-h, --help") {
+				t.Fatal("missing command help", name, want)
+			}
+			for _, flag := range []string{"-h", "--help"} {
+				stdout, stderr, code := invoke(append(append([]string{}, args...), flag)...)
+				if code != 0 || stderr != "" || stdout != want {
+					t.Fatalf("%s %s: code=%d stdout=%q stderr=%q", name, flag, code, stdout, stderr)
+				}
+			}
+		})
 	}
+	if got, ok := commandHelpText([]string{"commit", "-m", "--help"}); ok || got != "" {
+		t.Fatal("message value misinterpreted as help")
+	}
+	var stdout, stderr string
+	var code int
 	for _, args := range [][]string{{"not-a-dot-command", "--format", "json"}, {"--help", "--format", "json"}} {
 		stdout, stderr, code = invoke(args...)
 		if code != 2 || stdout != "" || stderr != "UNSUPPORTED: operation not enabled\n" {
