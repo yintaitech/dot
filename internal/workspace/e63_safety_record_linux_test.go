@@ -35,6 +35,9 @@ func e63EscapePath(prefix string, extra int) string {
 }
 
 func TestE63FreezeSafetyRecordEncodedBoundary(t *testing.T) {
+	if os.Getenv("DOT_E6_RESOURCE_BOUNDARIES") != "1" {
+		t.Skip("explicit E6 resource acceptance")
+	}
 	const limit = 16 * 1024 * 1024
 	if history.MaxAssetBytes != limit {
 		t.Fatal("L10 frozen safety record cap changed")

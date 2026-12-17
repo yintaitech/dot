@@ -265,6 +265,9 @@ if [ "${DOT_E5_PHYSICAL_LIMITS:-0}" = 1 ]; then
   bash /src/tests/ssh/e5_local_capacity.sh | tee /fixture/e5-local-capacity.log
   grep -Fx 'E5D_L09_REPO_LOCAL_CHECKOUT complete exact=100000 excess=100001 assets=8334 ready_unchanged=true authority_unchanged=true' /fixture/e5-local-capacity.log
 fi
+if [ "${DOT_E6_RESOURCE_BOUNDARIES:-0}" = 1 ]; then
+  bash /src/tests/ssh/e6_resources.sh
+fi
 bash /src/tests/ssh/succession_fixture.sh prepare
 
 # Offline verification is a separate local operator operation. Prepare an
