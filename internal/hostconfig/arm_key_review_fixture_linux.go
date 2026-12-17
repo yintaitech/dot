@@ -64,6 +64,16 @@ func armKeyReviewHook(stage string) error {
 			body, readErr := io.ReadAll(io.LimitReader(release, 64))
 			closeErr := release.Close()
 			if readErr == nil && closeErr == nil && string(body) == expected {
+				fd, err := unix.Openat(dir, ".review-released", unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+				if err != nil {
+					return ErrConfig
+				}
+				proof := os.NewFile(uintptr(fd), "review-released")
+				n, writeErr := io.WriteString(proof, expected)
+				closeErr := proof.Close()
+				if n != len(expected) || writeErr != nil || closeErr != nil {
+					return ErrConfig
+				}
 				return nil
 			}
 			return ErrConfig
