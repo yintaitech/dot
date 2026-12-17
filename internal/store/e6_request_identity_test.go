@@ -129,6 +129,42 @@ func TestPostgresE6RequestIdentity(t *testing.T) {
 			t.Fatal("original outcome changed", got, err, want)
 		}
 	}
+	// Re-encode each changed proposal with a valid new binding. This must
+	// reach terminal lookup, rather than merely fail malformed-input checks.
+	contextBytes := []byte("different evidence")
+	messageMeta := binding.Metadata([]byte("different message"), nil)
+	contextMeta := binding.Metadata([]byte("E6 identity"), &contextBytes)
+	for _, v := range []struct {
+		name string
+		p    proposal
+		m    []byte
+	}{
+		{"path", build(owner, genesis, nil, "changed.txt", []byte("first owner"), meta), meta},
+		{"content", build(owner, genesis, nil, "owner.txt", []byte("other bytes"), meta), meta},
+		{"base", build(owner, *x.Accepted, base, "owner.txt", []byte("first owner"), meta), meta},
+		{"message", build(owner, genesis, nil, "owner.txt", []byte("first owner"), messageMeta), messageMeta},
+		{"context", build(owner, genesis, nil, "owner.txt", []byte("first owner"), contextMeta), contextMeta},
+	} {
+		if v.p.hash == first.hash {
+			t.Fatal("changed dimension did not change binding", v.name)
+		}
+		out, e := commit(a, v.p, v.m)
+		if !errors.Is(e, ErrBindingMismatch) || out.Status != "" || state() != after {
+			t.Fatal("changed bound dimension", v.name, out, e)
+		}
+		t.Logf("E6_T07_BINDING dimension=%s immutable_rows=true", v.name)
+	}
+	// Exact descriptor from a different authenticated principal is not
+	// a new valid proposal for that principal.
+	out, e := commit(b, first, meta)
+	if !errors.Is(e, ErrUnavailable) || out.Status != "" || state() != after {
+		t.Fatal("spoofed owner accepted", out, e)
+	}
+	out, e = commit(a, first, contextMeta)
+	if !errors.Is(e, ErrInvalidInput) || out.Status != "" || state() != after {
+		t.Fatal("metadata changed without rebinding", out, e)
+	}
+	t.Log("E6_T07_BINDING spoofed_owner_denied=true unbound_metadata_denied=true")
 	got, err := commit(a, first, meta)
 	same(got, err, x)
 	got, err = a.Result(ctx, s, other, key)
