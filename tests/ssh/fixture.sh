@@ -135,6 +135,7 @@ if [ "$1" = run ]; then
   grep -Fx 'E5C_IDENTITY_FIXTURE complete M01=pass M02=pass M03=pass' /fixture/e5-identity.log
   PYTHONDONTWRITEBYTECODE=1 python3 /src/tests/ssh/e5_cli_contract.py | tee /fixture/e5-cli-contract.log
   grep -Fx 'E5C_CLI_CONTRACT complete' /fixture/e5-cli-contract.log
+  grep -Fx 'E6_Q01_SINGLE_STRAND complete same_repository_rejected=true cross_repository_rejected=true exact_rows=true no_pending=true single_strand_two_assets=true' /fixture/e5-cli-contract.log
   grep -Fx 'E6_A06_INCOMPATIBLE_PEER actual_client=true protocol=2 exit=3 no_protected_output=true exact_rows=true' /fixture/e5-cli-contract.log
   grep -Fx 'E6_A06_CORRUPT_PENDING exit=6 no_terminal=true state_retained=true exact_rows=true' /fixture/e5-cli-contract.log
   grep -Fx 'E6_A06_REJECTED_FINALIZE exit=7 original_rejection_retained=true recovered=true exact_rows=true' /fixture/e5-cli-contract.log

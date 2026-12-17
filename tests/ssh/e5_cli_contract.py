@@ -564,4 +564,97 @@ assert original_result["accepted"] == {k: original_end[k] for k in (
 assert binding_file.read_bytes() == b"binding fixture bytes\n" and authority_rows() == before_mismatch
 print("E6_A06_BINDING_MISMATCH exit=9 pending_retained=true exact_original_receipt=true exact_rows=true")
 print("E6_A06_BINDING_PENDING_RECOVERY result_exit=9 resolve_exit=9 no_terminal=true fresh_commit_blocked=true local_bytes_unchanged=true exact_original_receipt=true exact_rows=true")
+
+# Q01-A: three real, dirty, independently addressable Strand targets.
+# Test multiple targets in one command, not two sequential commits. Both
+# rejected forms must leave every table and local observation unchanged.
+other_root = WORK / "alternate"
+assert other_root.is_dir()
+scopes = []
+for root, target, draft in (
+    (ROOT, "e6-q01-primary", b"primary draft\n"),
+    (ROOT, "e6-q01-sibling", b"same repository draft\n"),
+    (other_root, "e6-q01-other", b"other repository draft\n"),
+):
+    live = root / target
+    live.mkdir(mode=0o700)
+    os.chown(live, ACTOR.pw_uid, ACTOR.pw_gid)
+    added = machine(cli("add", target, "--format", "json", cwd=root), "add", "OK")
+    f = live / "facts.md"
+    f.write_bytes(draft)
+    os.chown(f, ACTOR.pw_uid, ACTOR.pw_gid)
+    scopes.append((live, added["scope"], draft))
+(primary, primary_scope, _), (peer, peer_scope, _), (other, other_scope, _) = scopes
+assert primary_scope["repository_id"] == peer_scope["repository_id"] == repo
+assert other_scope["repository_id"] != repo
+assert len({scope["strand_id"] for _, scope, _ in scopes}) == 3
+extra = primary / "notes.md"
+extra_bytes = b"second asset in the same accepted Strand\n"
+extra.write_bytes(extra_bytes)
+os.chown(extra, ACTOR.pw_uid, ACTOR.pw_gid)
+
+
+def observe_targets():
+    observed = []
+    for live, scope, draft in scopes:
+        d = machine(cli("status", "--format", "json", cwd=live), "status", "OK")
+        assert d["scope"] == scope and d["local_state"] == "READY" and d["data"]["dirty"], d
+        assert d["data"].get("pending_key") is None and (live / "facts.md").read_bytes() == draft
+        observed.append(d)
+    return observed
+
+
+observations = observe_targets()
+original_rows = authority_rows()
+for second in (peer, other):
+    for destinations in ((str(primary), str(second)), (str(primary), "--workspace", str(second))):
+        denied = machine(
+            cli("commit", *destinations, "-m", "unsupported two-scope submission",
+                "--format", "jsonl", cwd=ROOT, code=2),
+            "commit", "INVALID_INPUT",
+        )
+        assert denied["type"] == "error" and all(
+            denied.get(k) is None for k in ("request", "authority_outcome", "accepted", "terminal")
+        ), denied
+        assert authority_rows() == original_rows
+        assert observe_targets() == observations and extra.read_bytes() == extra_bytes
+
+# One Strand with two assets is a supported atomic control. Keep both peers
+# at their original Workspace observation and compare all non-target SQL
+# rows, not only the three HEAD counters.
+single = machine(
+    cli("commit", primary.name, "-m", "single Strand two assets", "--format", "json", cwd=ROOT),
+    "commit", "ACCEPTED",
+)
+assert single["authority_outcome"] == "ACCEPTED" and single["local_state"] == "READY", single
+assert (single["request"]["repository_id"], single["request"]["strand_id"]) == (
+    primary_scope["repository_id"], primary_scope["strand_id"],
+)
+assert single["accepted"]["sequence"] == "1" and single["accepted"]["base_sequence"] == "0"
+target_id = primary_scope["strand_id"]
+assert sql(f"""SELECT path||'|'||encode(c.bytes,'hex') FROM dot.assets a
+    JOIN dot.asset_versions v USING(repository_id,strand_id,asset_id)
+    JOIN dot.contents c USING(repository_id,strand_id,digest)
+    WHERE a.repository_id='{repo}' AND a.strand_id='{target_id}' AND v.seq=1
+    ORDER BY path COLLATE "C" """).splitlines() == [
+    f"facts.md|{scopes[0][2].hex()}", f"notes.md|{extra_bytes.hex()}",
+]
+assert sql(f"""SELECT count(*) FROM dot.request_results
+    WHERE repository_id='{repo}' AND strand_id='{target_id}' AND outcome=1 AND accepted_seq=1""") == "1"
+
+
+def outside_target(rows):
+    return {
+        table: [line for line in values.splitlines()
+                if not all(json.loads(line).get(k) == v for k, v in primary_scope.items())]
+        for table, values in rows.items()
+    }
+
+
+assert outside_target(authority_rows()) == outside_target(original_rows)
+for (live, _, draft), observed in zip(scopes[1:], observations[1:], strict=True):
+    assert machine(cli("status", "--format", "json", cwd=live), "status", "OK") == observed
+    assert (live / "facts.md").read_bytes() == draft
+print("E6_Q01_SINGLE_STRAND complete same_repository_rejected=true cross_repository_rejected=true exact_rows=true no_pending=true single_strand_two_assets=true")
+
 print("E5C_CLI_CONTRACT complete")
