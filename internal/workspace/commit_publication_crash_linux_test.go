@@ -236,6 +236,57 @@ func TestCommitPublicationCrashSequence(t *testing.T) {
 				if err != nil || string(base["nested/fact"].Bytes) != "frozen" {
 					t.Fatal("accepted base changed", err)
 				}
+				if phase == "ready" && os.Getenv("DOT_E6_DURABILITY_RECOVERY") == "1" {
+					raw, err := d.ReadRecord()
+					if err != nil {
+						t.Fatal(err)
+					}
+					files := map[string][]byte{}
+					for _, name := range []string{
+						filepath.Join("pending", request, "manifest"),
+						filepath.Join("packages", original.Package.ID, "manifest"),
+						filepath.Join("generations", original.Base.Generation.ID, "manifest"),
+					} {
+						b, err := os.ReadFile(filepath.Join(d.root.path, name))
+						if err != nil {
+							t.Fatal(err)
+						}
+						files[name] = b
+					}
+					for _, failed := range []string{"file-sync", "dir-sync"} {
+						// Reopen under a real lock for each recovery attempt, as
+						// the production caller must after an uncertain publish.
+						if failed == "dir-sync" {
+							d.Close()
+							d, err = openInitialCheckout(h.RegistryPath, h.RegistryID, live)
+							if err != nil {
+								t.Fatal(err)
+							}
+							defer d.Close()
+						}
+						err := d.syncSelectedRecordSteps(raw, func(name string, step func() error) error {
+							if name == failed {
+								return unix.EIO
+							}
+							return step()
+						})
+						if !errors.Is(err, unix.EIO) || !errors.Is(finishCommitCleanup(ctx, d, s), ErrUnsafe) ||
+							!errors.Is(d.ReplaceRecord(raw), ErrUnsafe) {
+							t.Fatal("failed recovery resync left publication or cleanup admissible", failed, err)
+						}
+						after, err := d.ReadRecord()
+						if err != nil || string(after) != string(raw) {
+							t.Fatal("selected bytes changed after failure", err)
+						}
+						for name, want := range files {
+							b, err := os.ReadFile(filepath.Join(d.root.path, name))
+							if err != nil || string(b) != string(want) {
+								t.Fatal("recovery removed required protected bytes", name, err)
+							}
+						}
+					}
+					t.Log("E6_W04_RESYNC_FAILURE file_and_directory_eio=true publish_blocked=true cleanup_blocked=true exact_objects_retained=true")
+				}
 			}
 			b, err := os.ReadFile(path)
 			if err != nil || string(b) != "later" {

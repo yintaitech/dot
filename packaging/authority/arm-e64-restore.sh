@@ -19,6 +19,14 @@ arm_e64_restore() (
   for a in release release-admin; do sudo cp -p "$root/client/profiles/$a.json" "$tmp/$a.profile"; done
   current_grant=$(armq "SELECT role FROM dot.repository_grants WHERE repository_id='00000000-0000-4000-8000-000000000001' AND principal_id='$principal'")
   test "$current_grant" = 3
+  # Current approval is limited to this exact ordinary key and Principal.
+  # Preserve only the corresponding restricted entry, never replay a file
+  # containing other credentials merely because one Grant was verified.
+  read -r alg key _ < "$root/fs/client.pub"
+  test "$alg" = ssh-ed25519
+  printf 'restrict,command="/opt/dot/bin/dot serve --principal %s" %s %s\n' "$principal" "$alg" "$key" > "$tmp/ordinary-approved"
+  test "$(sudo grep -Fxc -f "$tmp/ordinary-approved" "$tmp/authorized_keys.original")" = 1
+  test "$(sudo wc -l < "$tmp/authorized_keys.original")" -gt 1
   docker exec "$pg" pg_dump -U postgres -d postgres -Fc --schema=dot > "$tmp/stale.dump"
   cp "$root/manager.pub" "$tmp/manager.public"
   dot_auth admin authority revoke --principal "$principal" --fingerprint "$fp" --format json | jq -e '.status=="OK"'
@@ -90,9 +98,10 @@ arm_e64_restore() (
   # Explicit current approval of test ordinary identity (already checked
   # against the source and isolated target grant); no stale file reused by
   # default. This part does not claim continuity of stale business content.
-  sudo install -o root -g root -m 0644 "$tmp/authorized_keys.original" "$root/authority/authorized_keys"
+  sudo install -o root -g root -m 0644 "$tmp/ordinary-approved" "$root/authority/authorized_keys"
   armclient repository catalog --remote release --name fixture/synthetic --format json |
     jq -e '.status=="OK" and (.data.strands|length)>0'
+  deny_restore other-ordinary-key armclient remote status --remote noaccess --format json
   deny_restore before-new-enrollment armclient remote status --remote release-admin --format json
 
   docker rm -f "$authority" >/dev/null
@@ -108,7 +117,7 @@ arm_e64_restore() (
   dot_auth admin authority list --format json |
     jq -e --arg old "$old" --arg fresh "$fresh" '(.data|length)==1 and .data[0].enrollment_id==$fresh and all(.data[]; .enrollment_id!=$old)'
   test "$(q_recovery template1 "SELECT datallowconn FROM pg_database WHERE datname='postgres'")" = f
-  sudo cmp "$tmp/authorized_keys.original" "$root/authority/authorized_keys"
+  sudo cmp "$tmp/ordinary-approved" "$root/authority/authorized_keys"
 
   # Tear down the candidate before resuming the independent smoke suite.
   # This final reset is test-fixture housekeeping, not a restore procedure.
@@ -122,6 +131,6 @@ arm_e64_restore() (
   for a in release release-admin; do sudo cp -p "$tmp/$a.profile" "$root/client/profiles/$a.json"; done
   start_authority
   armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
-  echo 'DOT_ARM_E64_A11 logical_stale_restore=true source_fenced=true old_enrollment_disabled=true last_revoked=true fresh_enrollment=true ordinary_independent=true'
+  echo 'DOT_ARM_E64_A11 logical_stale_restore=true source_fenced=true old_enrollment_disabled=true last_revoked=true fresh_enrollment=true ordinary_independent=true only_verified_key_restored=true other_ordinary_denied=true'
 )
 arm_e64_restore

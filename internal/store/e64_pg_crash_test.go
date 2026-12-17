@@ -264,6 +264,29 @@ FROM pg_database WHERE datname=current_database()`).Scan(&sid, &afterOID, &resta
 				if got.Status != "ACCEPTED" || got.Accepted == nil || got.Accepted.Sequence != 1 || got.Digest == nil || *got.Digest != digest || got.Transaction == nil {
 					t.Fatal("original accepting receipt", got)
 				}
+				// Result exposes the Base sequence; resolve it independently
+				// to the stored Base UUID and require the original pinned one.
+				var txID, revisionID, baseID string
+				var baseSeq, acceptedSeq uint64
+				var sqlDigest []byte
+				if err := after.QueryRow(ctx, `
+SELECT v.transaction_id::text,v.revision_id::text,b.revision_id::text,
+       q.base_seq,q.accepted_seq,q.input_digest
+FROM dot.request_results q
+JOIN dot.revisions v ON (v.repository_id,v.strand_id,v.seq)=(q.repository_id,q.strand_id,q.accepted_seq)
+JOIN dot.revisions b ON (b.repository_id,b.strand_id,b.seq)=(q.repository_id,q.strand_id,q.base_seq)
+WHERE q.repository_id=$1 AND q.strand_id=$2 AND q.owner_principal_id=$3
+  AND q.request_id=$4 AND q.outcome=1 AND q.reason='ACCEPTED'
+  AND v.owner_principal_id=q.owner_principal_id AND v.request_id=q.request_id
+  AND v.base_seq=q.base_seq`, append(scopeArgs(s), sqlID(owner.Principal), sqlID(key))...).
+					Scan(&txID, &revisionID, &baseID, &baseSeq, &acceptedSeq, &sqlDigest); err != nil ||
+					got.Owner != owner.Principal || got.Request != key || got.BaseSequence == nil ||
+					*got.BaseSequence != baseSeq || baseSeq != g.Sequence || baseID != wireUUID(g.ID) ||
+					wireUUID(*got.Transaction) != txID || wireUUID(got.Accepted.ID) != revisionID ||
+					got.Accepted.Sequence != acceptedSeq || !bytes.Equal(sqlDigest, got.Digest[:]) {
+					t.Fatal("Result differs from independently joined original SQL receipt", got, txID, revisionID, baseID, baseSeq, acceptedSeq, err)
+				}
+				t.Logf("E6_I02_ORIGINAL_RECEIPT case=%s exact_sql_ids=true exact_base_pin=true", c.name)
 				var actual []byte
 				if err := after.QueryRow(ctx, "SELECT bytes FROM dot.contents WHERE repository_id=$1 AND strand_id=$2", scopeArgs(s)...).Scan(&actual); err != nil || !bytes.Equal(actual, data) {
 					t.Fatal("accepted bytes differ", err)
