@@ -1,7 +1,7 @@
 # Sourced inside the disposable C3 network, after all unchanged-state
 # assertions, with the uninstrumented Authority/Helper selected.
 armclient remote status --remote release-admin --features principal_retirement --format json |
- jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))!=null and (.data.capabilities|index("ordinary_key_management"))!=null'
+ tee "$c3/retirement-capability.json" | jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))!=null and (.data.capabilities|index("ordinary_key_management"))!=null'
 
 retire_c3(){
  armclient admin principal retire --remote release-admin --principal "$1" --confirm "$1" --format json

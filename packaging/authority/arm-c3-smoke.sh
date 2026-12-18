@@ -177,6 +177,7 @@ c3_fixture() (
  source packaging/authority/arm-c3-review-smoke.sh
  # Close the review-only fault image. Exercise normal commands with the
  # uninstrumented packaged C3 Helper, over the real management SSH lane.
+ keys_image="$prod_image"
  c3_config true
  restart_c3
  source packaging/authority/arm-retirement-c3-smoke.sh
