@@ -63,6 +63,35 @@ printf '{"version":"1","authority_id":"%s","activation_id":"%s","principal_manag
 sudo install -o root -g root -m 0644 "$c1files/enabled-config" "$root/authority/arm-01c.json"
 start_authority
 
+# Use the official immutable release binary as both old client and old
+# Authority. No old server runs after any account has been retired.
+v100="$c1files/dot-v1.0.0"
+curl -fLsS --retry 3 --max-time 90 -o "$v100" https://github.com/yintaitech/dot/releases/download/v1.0.0/dot-linux-amd64
+printf '%s  %s\n' 2c3444872c4e82a3191b665035fffd80f6238aef16d35e4a36ed8f21d8006793 "$v100" | sha256sum -c
+chmod 0755 "$v100"
+v100_armclient(){
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /opt/dot/bin/dot \
+   -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" \
+   -v "$v100:/opt/dot/bin/dot:ro" "$image" "$@"
+}
+v100_armclient remote status --remote release-admin --format json |
+ jq -e '.status=="OK" and .data.capabilities==["namespace_management","principal_management","repository_inventory"]'
+v100_armclient admin principal list --remote release-admin --limit 1 --format json | jq -e '.status=="OK"'
+disable_c1_auth
+arm_fixture_b_authority=$v100
+start_authority
+v100_armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
+armclient remote status --remote release-admin --features principal_retirement --format json |
+ jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))==null'
+c1_expect 2 "$c1files/v100-retire-refused" armclient admin principal retire --remote release-admin --principal "$ungranted" --confirm "$ungranted" --format json
+jq -e '.status=="UNSUPPORTED" and .reason=="PRINCIPAL_RETIREMENT_NOT_ADVERTISED" and .authority_outcome==null' "$c1files/v100-retire-refused"
+c1_expect 2 "$c1files/v100-retired-list-refused" armclient admin principal list-retired --remote release-admin --format json
+jq -e '.status=="UNSUPPORTED" and .reason=="PRINCIPAL_RETIREMENT_NOT_ADVERTISED" and .data==null' "$c1files/v100-retired-list-refused"
+disable_c1_auth
+unset arm_fixture_b_authority
+start_authority
+echo 'DOT_ARM_RETIREMENT_RELEASE_COMPAT complete v100_on_v101=true v101_on_v100=true legacy_fail_closed=true'
+
 docker exec --user 10002:10002 "$authority" sh -ec 'test "$(id -u)" = 10002; test ! -x /usr/bin/sudo; test ! -e /opt/dot/libexec/dot-key-helper'
 armclient remote status --remote release-admin --format jsonl | jq -se 'length==3 and .[1].data.capabilities==["namespace_management","principal_management","repository_inventory"]'
 armclient remote status --remote release --format json | jq -e '.status=="OK" and .data.capabilities==["asset_history","repository_access","repository_catalog"]'
@@ -147,6 +176,11 @@ test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-unconf
 c1_wire dropped-ssh-reply
 test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-wire-dropped-ssh-reply'")" = 1
 
+# Opt-in uses the same authenticated ARM connection; legacy status is unchanged.
+armclient remote status --remote release-admin --features principal_retirement --format json |
+ jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))!=null'
+armclient remote status --remote release --features principal_retirement --format json |
+ jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))==null'
 # Retirement never deletes identity or silently removes a grant.
 retired=$(armclient admin principal create --remote release-admin --name 'C1 retire target' --format json | jq -er '.data.principal_id')
 ssh-keygen -q -t ed25519 -N '' -f "$c1files/retire-old-key"
@@ -172,7 +206,7 @@ test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' 
 armclient admin principal list --remote release-admin --format json |
  jq -e --arg id "$retired" 'all(.data.principals[]; .principal_id!=$id)'
 armclient admin principal list-retired --remote release-admin --format json |
- jq -e --arg id "$retired" '.status=="OK" and .data.principals==[{"principal_id":$id,"display_label":"C1 retire target"}]'
+ jq -e --arg id "$retired" --arg by "$principal" '.status=="OK" and (.data.principals|length)==1 and any(.data.principals[]; .principal_id==$id and .display_label=="C1 retire target" and .retired_by==$by and (.retired_at|endswith("Z")))'
 # The old public key is still enrolled; the current Dot Authority must
 # reject it at admission rather than treating it as a new identity.
 sudo grep -F "$(awk '{print $2}' "$c1files/retire-old-key.pub")" "$root/authority/authorized_keys" >/dev/null

@@ -24,13 +24,15 @@ type ARMRequest struct {
 	TargetPrincipal string `json:"target_principal_id,omitempty"`
 	PublicKey       string `json:"public_key,omitempty"`
 	Fingerprint     string `json:"fingerprint,omitempty"`
+	FeatureSet      string `json:"feature_set,omitempty"`
 }
 
 func (q ARMRequest) Mutation() bool {
 	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create" || q.Operation == "arm_principal_create" || q.Operation == "arm_principal_retire" || q.Operation == "arm_key_add" || q.Operation == "arm_key_revoke"
 }
 func (q ARMRequest) Valid() bool {
-	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) {
+	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) ||
+		(q.FeatureSet != "" && (q.Operation != "arm_status" || q.FeatureSet != ARMRetirementCapability)) {
 		return false
 	}
 	if q.Key() {
@@ -144,7 +146,7 @@ func (r ARMResult) valid(q ARMRequest, id Identity) bool {
 		s := r.Remote
 		return s != nil && len(r.Items) == 0 && s.AuthorityID == id.AuthorityID && s.ActivationID == id.ActivationID &&
 			s.PrincipalID == id.PrincipalID && (s.Lane == "ordinary" || s.Lane == "management") && s.Protocol == "1" &&
-			s.Database == "AVAILABLE" && validARMCapabilities(s.Lane, s.Capabilities)
+			s.Database == "AVAILABLE" && validARMCapabilities(s.Lane, s.Capabilities, q.FeatureSet == ARMRetirementCapability)
 	}
 	if r.Remote != nil || (q.Mutation() && len(r.Items) != 1) {
 		return false

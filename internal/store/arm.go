@@ -199,13 +199,17 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 	}
 	keysAvailable := func() bool { return lane == "management" && len(keys) == 1 && keys[0].Enabled() }
 	result := wire.ARMResult{Query: q.ResultQuery(), Status: "OK", Items: []wire.ARMItem{}}
-	var advertised, keyAdvertised bool
+	var advertised, keyAdvertised, retirementAdvertised bool
+	retirementAvailable := func(ctx context.Context) bool {
+		return lane == "management" && len(keys) == 1 && keys[0].CanRetire != nil && armRetirementAvailable(ctx, c)
+	}
 	e = admit(ctx, func() error {
 		if q.Operation == "arm_status" {
 			e4metrics.Count("arm_status_sessions", 1)
 			advertised, keyAdvertised = available(ctx), keysAvailable()
+			retirementAdvertised = advertised && q.FeatureSet == wire.ARMRetirementCapability && retirementAvailable(ctx)
 			result.Remote = &wire.ARMStatus{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, PrincipalID: id.PrincipalID,
-				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMFeatureCapabilities(lane, advertised, keyAdvertised)}
+				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMRetirementCapabilities(lane, advertised, keyAdvertised, retirementAdvertised)}
 		} else if q.Key() {
 			keyAdvertised = keysAvailable()
 			if !keyAdvertised {
@@ -216,6 +220,9 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 				e4metrics.Count("arm_principal_page_sessions", 1)
 			}
 			if !available(ctx) {
+				return ErrUnavailable
+			}
+			if (q.Operation == "arm_principal_retire" || q.Operation == "arm_principal_list_retired") && !retirementAvailable(ctx) {
 				return ErrUnavailable
 			}
 			var page wire.ARMPrincipalPage
@@ -268,6 +275,7 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 			return admit(ctx, func() error {
 				if (result.Remote != nil && available(ctx) != advertised) ||
 					(result.PrincipalPage != nil && !available(ctx)) ||
+					(result.Remote != nil && advertised && q.FeatureSet == wire.ARMRetirementCapability && retirementAvailable(ctx) != retirementAdvertised) ||
 					(result.Remote != nil || q.Key()) && keysAvailable() != keyAdvertised {
 					return ErrUnavailable
 				}

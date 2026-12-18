@@ -85,7 +85,7 @@ DIRECTORY                  Destination (defaults to current directory)
 --authority                Authority host only; requires offline fence`, true},
 	"verify --authority": {"", "Verify a properly fenced Authority offline; requires the dedicated verifier configuration.", "", true},
 	"remote":             {"status --remote PROFILE", "Query an authenticated SSH profile.", "status                     Check identity and advertised capabilities", false},
-	"remote status":      {"--remote PROFILE", "Check authenticated remote identity, database availability and capabilities.", "--remote PROFILE           Trusted SSH profile", true},
+	"remote status":      {"--remote PROFILE [--features principal_retirement]", "Check authenticated remote identity, database availability and capabilities.", "--remote PROFILE           Trusted SSH profile\n--features principal_retirement  Opt in to retirement capability discovery", true},
 	"repository":         {"catalog --remote PROFILE (--name NAME | --repository UUID)", "Read a remote Repository catalog.", "catalog                    List authorized Strands and their pins", false},
 	"repository catalog": {"--remote PROFILE (--name NAMESPACE/NAME | --repository UUID)", "Read one complete authorized Repository catalog.", `--remote PROFILE           Trusted ordinary SSH profile
 --name NAMESPACE/NAME       Repository name

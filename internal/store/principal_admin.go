@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
@@ -85,7 +87,7 @@ func listPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *histo
 	// The creation contract bounds new labels by 1024 bytes. A legacy
 	// operator-inserted oversized label must not block discovery of its ID
 	// or later entries. Indicate omission explicitly, never truncate silently.
-	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label) FROM dot.principals WHERE ((retired_at IS NOT NULL) = $2) `
+	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label),retired_at,retired_by FROM dot.principals WHERE ((retired_at IS NOT NULL) = $2) `
 	var rows pgx.Rows
 	var err error
 	if after == nil {
@@ -102,10 +104,15 @@ func listPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *histo
 		var id pgtype.UUID
 		var label pgtype.Text
 		var n int32
-		if err = rows.Scan(&id, &label, &n); err != nil {
+		var at pgtype.Timestamptz
+		var by pgtype.UUID
+		if err = rows.Scan(&id, &label, &n, &at, &by); err != nil {
 			return zero, err
 		}
 		if !id.Valid || n < 0 || label.Valid && (n > 0 && !validLabel(label.String) || len(label.String) != int(n) || n > PrincipalNameMaxBytes) || !label.Valid && n <= PrincipalNameMaxBytes {
+			return zero, history.ErrIntegrity
+		}
+		if retired != at.Valid || retired != by.Valid || (retired && (at.InfinityModifier != pgtype.Finite || uuid(by) == uuid(id))) {
 			return zero, history.ErrIntegrity
 		}
 		if len(out.Principals) == limit {
@@ -113,6 +120,9 @@ func listPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *histo
 			continue
 		}
 		r := PrincipalRecord{PrincipalID: wireUUID(uuid(id))}
+		if retired {
+			r.RetiredAt, r.RetiredBy = at.Time.UTC().Format(time.RFC3339Nano), wireUUID(uuid(by))
+		}
 		if label.Valid {
 			r.Name = label.String
 		} else {

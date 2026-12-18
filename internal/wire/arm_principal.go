@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -12,6 +13,7 @@ const (
 	ARMPrincipalDefaultPage = 1000
 	ARMPrincipalMaxPage     = 4096
 	ARMPrincipalCapability  = "principal_management"
+	ARMRetirementCapability = "principal_retirement"
 	ARMKeyCapability        = "ordinary_key_management"
 )
 
@@ -20,6 +22,8 @@ type ARMPrincipal struct {
 	Name         string `json:"display_label"`
 	LabelOmitted bool   `json:"display_label_omitted,omitempty"`
 	LabelBytes   int32  `json:"display_label_bytes,omitempty"`
+	RetiredAt    string `json:"retired_at,omitempty"`
+	RetiredBy    string `json:"retired_by,omitempty"`
 }
 type ARMPrincipalPage struct {
 	Principals []ARMPrincipal `json:"principals"`
@@ -89,6 +93,14 @@ func (p ARMPrincipalPage) valid(q ARMRequest) bool {
 		} else if !validARMReadLabel(x.Name) || x.LabelBytes != 0 || (q.Mutation() && (!ValidARMPrincipalName(x.Name) || x.Name != q.Name)) {
 			return false
 		}
+		if q.Operation == "arm_principal_list_retired" {
+			when, err := time.Parse(time.RFC3339Nano, x.RetiredAt)
+			if err != nil || when.IsZero() || when.UTC().Format(time.RFC3339Nano) != x.RetiredAt || !uuid(x.RetiredBy) || x.RetiredBy == x.PrincipalID {
+				return false
+			}
+		} else if x.RetiredAt != "" || x.RetiredBy != "" {
+			return false
+		}
 		last = x.PrincipalID
 	}
 	return p.NextAfter == "" || (len(p.Principals) == q.PrincipalLimit() && p.NextAfter == last)
@@ -110,13 +122,23 @@ func ARMFeatureCapabilities(lane string, principals, keys bool) []string {
 	slices.Sort(out)
 	return out
 }
-func validARMCapabilities(lane string, c []string) bool {
+func ARMRetirementCapabilities(lane string, principals, keys, retirement bool) []string {
+	out := ARMFeatureCapabilities(lane, principals, keys)
+	if lane == "management" && principals && retirement {
+		out = append(out, ARMRetirementCapability)
+		slices.Sort(out)
+	}
+	return out
+}
+
+func validARMCapabilities(lane string, c []string, extended ...bool) bool {
 	if lane != "management" {
 		return slices.Equal(c, ARMCapabilities(lane))
 	}
 	for _, p := range []bool{false, true} {
 		for _, k := range []bool{false, true} {
-			if slices.Equal(c, ARMFeatureCapabilities(lane, p, k)) {
+			if slices.Equal(c, ARMFeatureCapabilities(lane, p, k)) ||
+				len(extended) == 1 && extended[0] && p && slices.Equal(c, ARMRetirementCapabilities(lane, p, k, true)) {
 				return true
 			}
 		}

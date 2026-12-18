@@ -204,7 +204,7 @@ func editAuthorizedKeys(raw []byte, op, principal string, key PrincipalKey, fp s
 // Require it to be provisioned; don't touch user home authorized_keys,
 // SSH daemon policy or private credentials. Stable lock serializes admin
 // commands; the trusted operator must not edit concurrently outside it.
-func ManagePrincipalKeys(op, principal string, key PrincipalKey, fp string) ([]PrincipalKey, error) {
+func ManagePrincipalKeys(op, principal string, key PrincipalKey, fp string, active func() error) ([]PrincipalKey, error) {
 	if os.Geteuid() != 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "" {
 		return nil, ErrConfig
 	}
@@ -232,6 +232,9 @@ func ManagePrincipalKeys(op, principal string, key PrincipalKey, fp string) ([]P
 				}
 			}
 		}
+	}
+	if op == "add" && (active == nil || active() != nil) {
+		return nil, ErrConfig
 	}
 	return managePrincipalKeysAt(dir, op, principal, key, fp)
 }

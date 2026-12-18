@@ -20,6 +20,13 @@ func armPrincipalAvailable(ctx context.Context, conn *pgx.Conn) bool {
 			AND atttypid='pg_catalog.text'::regtype AND NOT attisdropped)`).Scan(&ok)
 	return e == nil && ok
 }
+func armRetirementAvailable(ctx context.Context, conn *pgx.Conn) bool {
+	var ok bool
+	e := conn.QueryRow(ctx, `SELECT COALESCE(pg_catalog.has_function_privilege(current_user,
+		pg_catalog.to_regprocedure('dot.retire_principal(uuid,uuid)'), 'EXECUTE'), false)`).Scan(&ok)
+	return e == nil && ok
+}
+
 func armPrincipal(ctx context.Context, conn *pgx.Conn, q wire.ARMRequest) (wire.ARMPrincipalPage, error) {
 	if q.Operation == "arm_principal_create" {
 		r, e := bootstrapPrincipal(ctx, conn, q.Name, beginARMTransaction)

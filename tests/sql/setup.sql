@@ -60,11 +60,13 @@ DO $$
 DECLARE subject uuid := '00000000-0000-4000-8000-0000000a0006';
         operator_id uuid := '00000000-0000-4000-8000-000000000003';
         repo uuid := '00000000-0000-4000-8000-000000000001';
+        auditor uuid := '00000000-0000-4000-8000-0000000a0007';
 BEGIN
  IF dot.retire_principal(operator_id,operator_id)<>'UNAVAILABLE' THEN
   RAISE EXCEPTION 'principal self-retirement admitted';
  END IF;
- IF dot.retire_principal(operator_id,NULL)<>'HAS_REPOSITORY_GRANTS' THEN
+ INSERT INTO dot.principals(principal_id,display_label) VALUES(auditor,'retirement auditor');
+ IF dot.retire_principal(operator_id,auditor)<>'HAS_REPOSITORY_GRANTS' THEN
   RAISE EXCEPTION 'principal with a live grant retired';
  END IF;
  INSERT INTO dot.principals(principal_id,display_label) VALUES(subject,'retirement fixture');

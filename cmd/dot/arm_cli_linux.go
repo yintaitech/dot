@@ -22,7 +22,7 @@ import (
 
 type armOptions struct {
 	command, format, remote, name, repository, admin, principal, key, fingerprint string
-	limit, after, confirm                                                         string
+	limit, after, confirm, features                                               string
 }
 
 func armRoute(args []string) int {
@@ -85,6 +85,8 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 			o.limit = args[i+1]
 		case "--after":
 			o.after = args[i+1]
+		case "--features":
+			o.features = args[i+1]
 		case "--confirm":
 			o.confirm = args[i+1]
 		default:
@@ -92,7 +94,7 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 		}
 	}
 	allowed := map[string][]string{
-		"remote status":                {"--remote"},
+		"remote status":                {"--remote", "--features"},
 		"repository catalog":           {"--remote", "--repository", "--name"},
 		"admin namespace create":       {"--remote", "--name"},
 		"admin namespace list":         {"--remote"},
@@ -133,6 +135,10 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 		return o, store.ErrInvalidInput
 	}
 	switch o.command {
+	case "remote status":
+		if o.features != "" && o.features != wire.ARMRetirementCapability {
+			return o, store.ErrInvalidInput
+		}
 	case "repository catalog":
 		if (o.name == "") == (o.repository == "") || (o.name != "" && !wire.ValidRepositoryLocator(o.name)) ||
 			(o.repository != "" && !exactARMUUID(o.repository)) {
@@ -338,9 +344,25 @@ func runARM(args []string, n int) int {
 			q.PublicKey = k.PublicBlob()
 		}
 	}
+	retirement := op == "arm_principal_retire" || op == "arm_principal_list_retired"
+	status := func(ctx context.Context, probe wire.ARMRequest, features bool) (wire.ARMResult, bool, error) {
+		if features {
+			probe.FeatureSet = wire.ARMRetirementCapability
+			probeCtx, done := context.WithTimeout(ctx, 5*time.Second)
+			r, sent, err := sshtransport.RunARM(probeCtx, p, probe, stage, management)
+			done()
+			if err == nil {
+				return r, sent, nil
+			}
+			// v1.0.0 rejects the opt-in field. Only a complete, pinned legacy
+			// status can establish basic availability; it cannot enable retirement.
+			probe.FeatureSet = ""
+		}
+		return sshtransport.RunARM(ctx, p, probe, stage, management)
+	}
 	if q.Principal() || q.Key() {
 		probe := wire.ARMRequest{Operation: "arm_status", AuthorityID: p.AuthorityID, ActivationID: p.ActivationID}
-		r, _, err := sshtransport.RunARM(ctx, p, probe, stage, true)
+		r, _, err := status(ctx, probe, retirement)
 		if err != nil {
 			return finish(nil, nil)
 		}
@@ -350,7 +372,9 @@ func runARM(args []string, n int) int {
 			return finish(nil, nil)
 		}
 		capability, reason := wire.ARMPrincipalCapability, "PRINCIPAL_MANAGEMENT_NOT_ADVERTISED"
-		if q.Key() {
+		if retirement {
+			capability, reason = wire.ARMRetirementCapability, "PRINCIPAL_RETIREMENT_NOT_ADVERTISED"
+		} else if q.Key() {
 			capability, reason = wire.ARMKeyCapability, "ORDINARY_KEY_MANAGEMENT_NOT_ADVERTISED"
 		}
 		if r.Remote == nil || !slices.Contains(r.Remote.Capabilities, capability) {
@@ -358,7 +382,14 @@ func runARM(args []string, n int) int {
 			return finish(nil, nil)
 		}
 	}
-	r, sent, x := sshtransport.RunARM(ctx, p, q, stage, management)
+	var r wire.ARMResult
+	var sent bool
+	var x error
+	if op == "arm_status" {
+		r, sent, x = status(ctx, q, management && o.features != "")
+	} else {
+		r, sent, x = sshtransport.RunARM(ctx, p, q, stage, management)
+	}
 	if x != nil {
 		if sent {
 			e.Reason, e.Serving = "INCOMPLETE", binding
@@ -422,6 +453,7 @@ func runLocalARM(o armOptions) int {
 	op := strings.TrimPrefix(o.command, "admin authority ")
 	var key hostconfig.PrincipalKey
 	var err error
+	var active func() error
 	if op == "grant" {
 		key, err = hostconfig.ReadPrincipalPublicKey(o.key)
 		if err != nil {
@@ -436,11 +468,9 @@ func runLocalARM(o armOptions) int {
 		}
 		defer c.Close(context.Background())
 		id, _ := history.ParseUUID(o.principal)
-		if store.BootstrapPrincipalExists(ctx, c, id) != nil {
-			return armOutput(o, e, nil, nil)
-		}
+		active = func() error { return store.RequireActivePrincipal(ctx, c, id) }
 	}
-	keys, err := hostconfig.ManageAuthorityKeys(op, o.principal, key, o.fingerprint)
+	keys, err := hostconfig.ManageAuthorityKeys(op, o.principal, key, o.fingerprint, active)
 	switch {
 	case err == nil:
 		e.Status, e.Data = "OK", keys

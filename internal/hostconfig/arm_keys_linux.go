@@ -194,7 +194,7 @@ func EnsureNoManagementEnrollment(target string) error {
 	}
 	return nil
 }
-func ManageAuthorityKeys(op, principal string, key PrincipalKey, fingerprint string) ([]ManagementKey, error) {
+func ManageAuthorityKeys(op, principal string, key PrincipalKey, fingerprint string, active func() error) ([]ManagementKey, error) {
 	if os.Geteuid() != 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "" {
 		return nil, ErrConfig
 	}
@@ -227,6 +227,11 @@ func ManageAuthorityKeys(op, principal string, key PrincipalKey, fingerprint str
 	case "list":
 		return entries, nil
 	case "grant":
+		// Retirement holds the shared management lock through its database commit.
+		// Check eligibility under the exclusive lock, not before acquiring it.
+		if active == nil || active() != nil {
+			return nil, ErrConfig
+		}
 		k, e := parsePublicKey([]byte(key.Algorithm + " " + key.blob))
 		if e != nil || k.Fingerprint != key.Fingerprint {
 			return nil, ErrKeyInput

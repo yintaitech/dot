@@ -244,7 +244,7 @@ func runPrincipalAdmin(args []string) int {
 		if o.Operation == "key_revoke" {
 			op = "revoke"
 		}
-		v, e := hostconfig.ManagePrincipalKeys(op, o.Principal, hostconfig.PrincipalKey{}, o.Fingerprint)
+		v, e := hostconfig.ManagePrincipalKeys(op, o.Principal, hostconfig.PrincipalKey{}, o.Fingerprint, nil)
 		return principalOutput(o, v, e)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
@@ -269,10 +269,9 @@ func runPrincipalAdmin(args []string) int {
 		v, e := store.BootstrapListPrincipals(ctx, conn, o.Limit, o.After)
 		return principalOutput(o, v, e)
 	case "key_add":
-		if err = store.BootstrapPrincipalExists(ctx, conn, o.ID); err != nil {
-			return principalOutput(o, nil, err)
-		}
-		v, e := hostconfig.ManagePrincipalKeys("add", o.Principal, key, "")
+		v, e := hostconfig.ManagePrincipalKeys("add", o.Principal, key, "", func() error {
+			return store.RequireActivePrincipal(ctx, conn, o.ID)
+		})
 		return principalOutput(o, v, e)
 	}
 	return principalOutput(o, nil, store.ErrInvalidInput)

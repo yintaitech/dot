@@ -45,3 +45,27 @@ public keys may remain in configuration; the retired UUID is refused by Dot
 before protocol admission, and cannot be added back to repository ACLs.
 A manager enrolled in the Authority management key file cannot be remotely
 retired. Host maintenance should remove obsolete public keys separately.
+
+## Discovering optional retirement support
+
+Use `dot remote status --remote ADMIN_PROFILE --features principal_retirement --format json`
+and require a complete authenticated `OK` with the exact `principal_retirement`
+capability in its management response. Unchanged legacy status requests get
+the unchanged capability set, including from a v1.0.1 Authority. On an
+unsupported opt-in probe the new CLI attempts the legacy read-only status;
+a validated legacy response confirms basic availability but never enables
+retirement. An incomplete legacy status does not prove lack of support.
+The retirement commands themselves require the advertised capability before
+sending a mutation or requesting the retired directory, and the Authority
+independently checks the gate. Old clients may still invoke their existing
+commands against the new Authority. Do not expose a retire control when the
+capability is absent or unknown.
+
+The separate retired list includes canonical UTC `retired_at` and the
+original administrator UUID `retired_by`, as recorded by PostgreSQL. These
+fields do not appear in legacy active directory results. Repository grants
+serialize through the Principal row; ordinary key publication and management
+enrollment use the existing lock shared with retirement admission. Old
+sessions cannot use a pre-retirement authentication step to begin a fresh
+operation after retirement. Existing history continues to use the original
+principal identity, not the active-account filter.
