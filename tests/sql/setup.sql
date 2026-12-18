@@ -55,6 +55,7 @@ RESET ROLE;
 
 -- Check retirement on a disposable identity, including original UUID retention.
 SET ROLE dot_bootstrap;
+BEGIN;
 DO $$
 DECLARE subject uuid := '00000000-0000-4000-8000-0000000a0006';
         operator_id uuid := '00000000-0000-4000-8000-000000000003';
@@ -78,4 +79,5 @@ BEGIN
  EXCEPTION WHEN check_violation THEN NULL;
  END;
 END $$;
+ROLLBACK;
 RESET ROLE;
