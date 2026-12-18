@@ -120,14 +120,22 @@ list                       List repositories`, false},
 --remote ADMIN_PROFILE     Optional management profile (otherwise host root)`, true},
 	"admin repository list": {"--remote ADMIN_PROFILE [--namespace NAME]", "List repositories through the management channel.", `--remote ADMIN_PROFILE     Trusted management profile
 --namespace NAME           Optional namespace filter`, true},
-	"admin principal": {"<create|list|key>", "Manage Principals and ordinary SSH keys.", `create                     Create identity without Repository grants
-list                       Page Principal directory
+	"admin principal": {"<create|list|list-retired|retire|key>", "Manage Principals and ordinary SSH keys.", `create                     Create identity without Repository grants
+list                       Page active Principals
+list-retired               Page retired Principals
+retire                     Disable a Principal without deleting history
 key                        Manage ordinary SSH keys`, false},
 	"admin principal create": {"--name LABEL [--remote ADMIN_PROFILE]", "Create a stable Principal identity without automatic Repository grants.", `--name LABEL               Display label
 --remote ADMIN_PROFILE     Optional enabled management profile (otherwise host root)`, true},
 	"admin principal list": {"[--limit N] [--after UUID] [--remote ADMIN_PROFILE]", "Page the Principal directory.", `--limit N                  Page size (1–4096)
 --after UUID               Continue after the UUID cursor
 --remote ADMIN_PROFILE     Optional enabled management profile (otherwise host root)`, true},
+	"admin principal list-retired": {"--remote ADMIN_PROFILE [--limit N] [--after UUID]", "Page the retired Principal directory.", `--remote ADMIN_PROFILE     Trusted management profile
+--limit N                  Page size (1–4096)
+--after UUID               Continue after the UUID cursor`, true},
+	"admin principal retire": {"--remote ADMIN_PROFILE --principal UUID --confirm UUID", "Disable an eligible Principal; retain its identity and history.", `--remote ADMIN_PROFILE     Trusted management profile
+--principal UUID           Exact target
+--confirm UUID             Repeat the same target UUID`, true},
 	"admin principal key": {"<add|list|revoke>", "Manage ordinary SSH public keys, not Authority management enrollment.", `add                        Register a public key
 list                       List public keys
 revoke                     Revoke an ordinary key`, false},

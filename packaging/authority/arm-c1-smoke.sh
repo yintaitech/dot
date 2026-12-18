@@ -147,6 +147,23 @@ test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-unconf
 c1_wire dropped-ssh-reply
 test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-wire-dropped-ssh-reply'")" = 1
 
+# Retirement never deletes identity or silently removes a grant.
+retired=$(armclient admin principal create --remote release-admin --name 'C1 retire target' --format json | jq -er '.data.principal_id')
+c1_expect 2 "$c1files/mismatched-retire" armclient admin principal retire --remote release-admin --principal "$retired" --confirm "$one" --format json
+c1_expect 3 "$c1files/actor-retire" armclient admin principal retire --remote release-admin --principal "$principal" --confirm "$principal" --format json
+c1_expect 2 "$c1files/ordinary-retire" armclient admin principal retire --remote release --principal "$retired" --confirm "$retired" --format json
+test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' AND retired_at IS NULL")" = 1
+for attempt in 1 2; do
+ armclient admin principal retire --remote release-admin --principal "$retired" --confirm "$retired" --format json |
+   jq -e --arg id "$retired" '.status=="OK" and .authority_outcome=="ACCEPTED" and .data.principal_id==$id'
+done
+test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' AND retired_at IS NOT NULL AND retired_by='$principal' AND display_label='C1 retire target'")" = 1
+armclient admin principal list --remote release-admin --format json |
+ jq -e --arg id "$retired" 'all(.data.principals[]; .principal_id!=$id)'
+armclient admin principal list-retired --remote release-admin --format json |
+ jq -e --arg id "$retired" '.status=="OK" and .data.principals==[{"principal_id":$id,"display_label":"C1 retire target"}]'
+echo 'DOT_ARM_PRINCIPAL_RETIRE complete real_ssh=true exact_uuid=true retained_identity=true idempotent=true separate_retired_page=true'
+
 # Operator deactivation is a stop/verify/restart, not a live toggle.
 disable_c1_auth
 sudo rm "$root/authority/arm-01c.json"

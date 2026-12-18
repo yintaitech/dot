@@ -29,3 +29,19 @@ work here does not authorize changing a real Principal or deploying it.
   service identity protected, reconcile uncertain results using the supported
   Dot command, and work without a retire control against v1.0.0.
 
+
+## Deployment and rollback boundary
+
+Before starting the v1.0.1 Authority, drain all old sessions, take a verified
+backup, and apply `migrations/0006_principal_retirement.sql` as the existing
+schema owner. Runtime/bootstrap must not be table owners. Startup does not
+migrate. Do not start any v1.0.0 Authority against a database containing retired
+Principals: the old binary does not enforce the new admission predicate.
+If an upgrade is interrupted, keep admission closed; preserve the newer
+database and use a fixed binary rather than discard retirement decisions.
+
+The ordinary authorized-key file is not rewritten by retirement. Old SSH
+public keys may remain in configuration; the retired UUID is refused by Dot
+before protocol admission, and cannot be added back to repository ACLs.
+A manager enrolled in the Authority management key file cannot be remotely
+retired. Host maintenance should remove obsolete public keys separately.
