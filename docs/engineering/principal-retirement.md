@@ -69,3 +69,19 @@ enrollment use the existing lock shared with retirement admission. Old
 sessions cannot use a pre-retirement authentication step to begin a fresh
 operation after retirement. Existing history continues to use the original
 principal identity, not the active-account filter.
+
+## Review evidence
+
+[Strict CI 50213434307](https://github.com/yintaitech/dot/actions/runs/50213434307)
+on `b578561245fc829fa5107317d09ae56d47206aa1` passed Foundation and Artifacts.
+
+| Review | Evidence on that revision |
+| --- | --- |
+| R01 | Real PostgreSQL observed blocking in both grant/retirement orders. Authority image exercised concurrent local ordinary Key Add and management enrollment, and refused a new request on an already-authenticated ordinary SSH session after retirement. Retained old authorized key was refused. The subsequent C3 test separately exercises remote Key Add using the packaged Helper. |
+| R02 | Verified public v1.0.0 CLI against candidate Authority and candidate CLI against the v1.0.0 Authority. Legacy response shape stays unchanged; explicit discovery refused both new operations against old Authority. DotWorks-side capability checks remain for the consumer PR. |
+| R03 | Retired inventory returned UTC `retired_at` and actual actor `retired_by`; fixture independently checked the PostgreSQL subject and actor, and confirmed exclusion from active inventory. |
+| R04 | Real PostgreSQL commit by the eventual retiree, exact pinned bytes, unchanged Revision and original acceptance, and authorized scoped Admin Result and Resolve; original UUID, label and stored context remain intact. |
+
+Foundation: [154863287838](https://github.com/yintaitech/dot/actions/runs/50213434307/job/154863287838).
+Artifacts: [154868082286](https://github.com/yintaitech/dot/actions/runs/50213434307/job/154868082286).
+This is evidence, not release approval or a production deployment.
