@@ -68,11 +68,16 @@ BEGIN
   RAISE EXCEPTION 'principal with a live grant retired';
  END IF;
  INSERT INTO dot.principals(principal_id,display_label) VALUES(subject,'retirement fixture');
- IF dot.retire_principal(subject,operator_id)<>'RETIRED'
-  OR dot.retire_principal(subject,operator_id)<>'ALREADY_RETIRED' OR NOT EXISTS (
+ IF dot.retire_principal(subject,operator_id)<>'RETIRED' THEN
+  RAISE EXCEPTION 'principal retirement was not accepted';
+ END IF;
+ IF dot.retire_principal(subject,operator_id)<>'ALREADY_RETIRED' THEN
+  RAISE EXCEPTION 'principal retirement was not idempotent';
+ END IF;
+ IF NOT EXISTS (
   SELECT 1 FROM dot.principals WHERE principal_id=subject AND retired_at IS NOT NULL
   AND retired_by=operator_id AND display_label='retirement fixture'
- ) THEN RAISE EXCEPTION 'principal history or retirement idempotence not retained'; END IF;
+ ) THEN RAISE EXCEPTION 'principal identity and retirement provenance not retained'; END IF;
  BEGIN
   INSERT INTO dot.repository_grants VALUES(repo,subject,2);
   RAISE EXCEPTION 'grant admitted for retired Principal';
