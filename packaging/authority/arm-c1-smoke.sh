@@ -63,6 +63,35 @@ printf '{"version":"1","authority_id":"%s","activation_id":"%s","principal_manag
 sudo install -o root -g root -m 0644 "$c1files/enabled-config" "$root/authority/arm-01c.json"
 start_authority
 
+# Use the official immutable release binary as both old client and old
+# Authority. No old server runs after any account has been retired.
+v100="$c1files/dot-v1.0.0"
+curl -fLsS --retry 3 --max-time 90 -o "$v100" https://github.com/yintaitech/dot/releases/download/v1.0.0/dot-linux-amd64
+printf '%s  %s\n' 2c3444872c4e82a3191b665035fffd80f6238aef16d35e4a36ed8f21d8006793 "$v100" | sha256sum -c
+chmod 0755 "$v100"
+v100_armclient(){
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /opt/dot/bin/dot \
+   -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" \
+   -v "$v100:/opt/dot/bin/dot:ro" "$image" "$@"
+}
+v100_armclient remote status --remote release-admin --format json |
+ jq -e '.status=="OK" and .data.capabilities==["namespace_management","principal_management","repository_inventory"]'
+v100_armclient admin principal list --remote release-admin --limit 1 --format json | jq -e '.status=="OK"'
+disable_c1_auth
+arm_fixture_b_authority=$v100
+start_authority
+v100_armclient remote status --remote release-admin --format json | jq -e '.status=="OK"'
+armclient remote status --remote release-admin --features principal_retirement --format json |
+ jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))==null'
+c1_expect 2 "$c1files/v100-retire-refused" armclient admin principal retire --remote release-admin --principal "$ungranted" --confirm "$ungranted" --format json
+jq -e '.status=="UNSUPPORTED" and .reason=="PRINCIPAL_RETIREMENT_NOT_ADVERTISED" and .authority_outcome==null' "$c1files/v100-retire-refused"
+c1_expect 2 "$c1files/v100-retired-list-refused" armclient admin principal list-retired --remote release-admin --format json
+jq -e '.status=="UNSUPPORTED" and .reason=="PRINCIPAL_RETIREMENT_NOT_ADVERTISED" and .data==null' "$c1files/v100-retired-list-refused"
+disable_c1_auth
+unset arm_fixture_b_authority
+start_authority
+echo 'DOT_ARM_RETIREMENT_RELEASE_COMPAT complete v100_on_v101=true v101_on_v100=true legacy_fail_closed=true'
+
 docker exec --user 10002:10002 "$authority" sh -ec 'test "$(id -u)" = 10002; test ! -x /usr/bin/sudo; test ! -e /opt/dot/libexec/dot-key-helper'
 armclient remote status --remote release-admin --format jsonl | jq -se 'length==3 and .[1].data.capabilities==["namespace_management","principal_management","repository_inventory"]'
 armclient remote status --remote release --format json | jq -e '.status=="OK" and .data.capabilities==["asset_history","repository_access","repository_catalog"]'
@@ -146,6 +175,84 @@ test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-unconf
 # consumed and the independent SQL oracle, not the caller, proves one row.
 c1_wire dropped-ssh-reply
 test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-wire-dropped-ssh-reply'")" = 1
+
+# Opt-in uses the same authenticated ARM connection; legacy status is unchanged.
+armclient remote status --remote release-admin --features principal_retirement --format json |
+ jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))!=null'
+armclient remote status --remote release --features principal_retirement --format json |
+ jq -e '.status=="OK" and (.data.capabilities|index("principal_retirement"))==null'
+# Retirement never deletes identity or silently removes a grant.
+retired=$(armclient admin principal create --remote release-admin --name 'C1 retire target' --format json | jq -er '.data.principal_id')
+ssh-keygen -q -t ed25519 -N '' -f "$c1files/retire-old-key"
+sudo install -o 10001 -g 10001 -m 0600 "$c1files/retire-old-key" "$root/fs/retire-old-key"
+sudo install -o root -g root -m 0644 "$c1files/retire-old-key.pub" "$root/authority/retire-old-key.pub"
+jq --arg p "$retired" '.principal_id=$p|.user="dot"|.identity_file="/client-fs/retire-old-key"' "$root/manager-profile" >"$c1files/retire-old-profile"
+sudo install -o root -g 10001 -m 0640 "$c1files/retire-old-profile" "$root/client/profiles/retire-old.json"
+dot_auth admin principal key add --principal "$retired" --key-file /etc/dot/retire-old-key.pub --format json | jq -e '.status=="OK"'
+armclient remote status --remote retire-old --format json | jq -e --arg id "$retired" '.status=="OK" and .data.principal_id==$id'
+c1_expect 2 "$c1files/mismatched-retire" armclient admin principal retire --remote release-admin --principal "$retired" --confirm "$one" --format json
+c1_expect 3 "$c1files/actor-retire" armclient admin principal retire --remote release-admin --principal "$principal" --confirm "$principal" --format json
+# This is a distinct Principal with a management SSH enrollment; it must
+# not be retired through the web-style management lane.
+c1_expect 3 "$c1files/manager-retire" armclient admin principal retire --remote release-admin --principal "$ungranted" --confirm "$ungranted" --format json
+armclient remote status --remote noaccess-admin --format json | jq -e '.status=="OK" and .data.lane=="management"'
+c1_expect 2 "$c1files/ordinary-retire" armclient admin principal retire --remote release --principal "$retired" --confirm "$retired" --format json
+test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' AND retired_at IS NULL")" = 1
+# Keep a real ordinary SSH operation authenticated but not yet admitted.
+# It must receive no successful result for a new action after retirement.
+python3 packaging/authority/arm-c1-drop.py "$network" "$image" "$root" "$retired" "$authority_id" "$activation_id" retire-session
+for attempt in 1 2; do
+ armclient admin principal retire --remote release-admin --principal "$retired" --confirm "$retired" --format json |
+   jq -e --arg id "$retired" '.status=="OK" and .authority_outcome=="ACCEPTED" and .data.principal_id==$id'
+done
+test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' AND retired_at IS NOT NULL AND retired_by='$principal' AND display_label='C1 retire target'")" = 1
+armclient admin principal list --remote release-admin --format json |
+ jq -e --arg id "$retired" 'all(.data.principals[]; .principal_id!=$id)'
+armclient admin principal list-retired --remote release-admin --format json |
+ jq -e --arg id "$retired" --arg by "$principal" '.status=="OK" and (.data.principals|length)==1 and any(.data.principals[]; .principal_id==$id and .display_label=="C1 retire target" and .retired_by==$by and (.retired_at|endswith("Z")))'
+# The old public key is still enrolled; the current Dot Authority must
+# reject it at admission rather than treating it as a new identity.
+sudo grep -F "$(awk '{print $2}' "$c1files/retire-old-key.pub")" "$root/authority/authorized_keys" >/dev/null
+c1_expect 5 "$c1files/retired-old-key" armclient remote status --remote retire-old --format json
+jq -e '.status=="UNKNOWN" and .data==null' "$c1files/retired-old-key"
+echo 'DOT_ARM_PRINCIPAL_RETIRE complete real_ssh=true exact_uuid=true retained_identity=true idempotent=true separate_retired_page=true old_ordinary_denied=true other_manager_preserved=true'
+
+
+# Credential writers and retirement execute concurrently on disposable
+# identities. Assert the durable result independently of shell exit order.
+for lane in ordinary management; do
+ subject=$(armclient admin principal create --remote release-admin --name "retirement race $lane" --format json | jq -er '.data.principal_id')
+ ssh-keygen -q -t ed25519 -N '' -f "$c1files/race-$lane"
+ sudo install -o root -g root -m 0644 "$c1files/race-$lane.pub" "$root/authority/race-$lane.pub"
+ key_blob=$(awk '{print $2}' "$c1files/race-$lane.pub")
+ if [[ "$lane" == ordinary ]]; then
+   (dot_auth admin principal key add --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json >"$c1files/add-$lane" || :) &
+ else
+   (dot_auth admin authority grant --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json >"$c1files/add-$lane" || :) &
+ fi
+ writer=$!
+ armclient admin principal retire --remote release-admin --principal "$subject" --confirm "$subject" --format json >"$c1files/retire-$lane" || :
+ wait "$writer"
+ if [[ "$lane" == management ]] && sudo grep -F "$key_blob" "$root/authority/management_authorized_keys" >/dev/null; then
+   jq -e '.status=="OK"' "$c1files/add-$lane"
+   test "$(armq "SELECT retired_at IS NULL FROM dot.principals WHERE principal_id='$subject'")" = t
+   dot_auth admin authority revoke --principal "$subject" --format json | jq -e '.status=="OK"'
+ fi
+ armclient admin principal retire --remote release-admin --principal "$subject" --confirm "$subject" --format json | jq -e '.status=="OK" and .authority_outcome=="ACCEPTED"'
+ test "$(armq "SELECT retired_at IS NOT NULL FROM dot.principals WHERE principal_id='$subject'")" = t
+ if [[ "$lane" == management ]]; then
+   c1_expect 3 "$c1files/final-$lane" dot_auth admin authority grant --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json
+   if sudo grep -F "$key_blob" "$root/authority/management_authorized_keys" >/dev/null; then exit 1; fi
+ else
+   c1_expect 3 "$c1files/final-$lane" dot_auth admin principal key add --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json
+   sudo install -o 10001 -g 10001 -m 0600 "$c1files/race-$lane" "$root/fs/race-$lane"
+   jq --arg p "$subject" '.principal_id=$p|.user="dot"|.identity_file="/client-fs/race-ordinary"' "$root/manager-profile" >"$c1files/race-ordinary-profile"
+   sudo install -o root -g 10001 -m 0640 "$c1files/race-ordinary-profile" "$root/client/profiles/race-ordinary.json"
+   c1_expect 5 "$c1files/race-ordinary-refused" armclient remote status --remote race-ordinary --format json
+   jq -e '.status=="UNKNOWN" and .data==null' "$c1files/race-ordinary-refused"
+ fi
+done
+echo 'DOT_ARM_RETIREMENT_CREDENTIAL_ORDER complete ordinary_key_no_access=true no_management_reenrollment=true authenticated_session_denied=true'
 
 # Operator deactivation is a stop/verify/restart, not a live toggle.
 disable_c1_auth

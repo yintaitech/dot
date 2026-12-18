@@ -33,7 +33,7 @@ func VerifyARMRole(ctx context.Context, c *pgx.Conn, role string, actor history.
 			pg_catalog.has_table_privilege(current_user,'dot.namespaces','INSERT') AND
 			pg_catalog.has_table_privilege(current_user,'dot.repositories','INSERT') AND
 			pg_catalog.has_table_privilege(current_user,'dot.repository_grants','INSERT'))) AND
-		EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$2)`, role, sqlID(actor)).Scan(&ok)
+		EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$2 AND retired_at IS NULL)`, role, sqlID(actor)).Scan(&ok)
 	if e != nil {
 		return e
 	}
@@ -141,9 +141,14 @@ func armCreate(ctx context.Context, c *pgx.Conn, q wire.ARMRequest) (wire.ARMIte
 	item.NamespaceName, _, _ = history.SplitRepositoryName(item.Name)
 	return item, nil
 }
+
+var errARMPrincipalInUse = errors.New("principal has active repository grants")
+
 func armKnownStatus(e error) string {
 	var pg *pgconn.PgError
 	switch {
+	case errors.Is(e, errARMPrincipalInUse):
+		return "CONFLICT"
 	case errors.Is(e, ErrARMContention):
 		return "RETRYABLE"
 	case errors.Is(e, ErrUnavailable):
@@ -162,8 +167,10 @@ func armKnownStatus(e error) string {
 // ServeManagementSession never reaches the ordinary runtime dispatcher.
 // Authenticated actor comes exclusively from the fixed forced command.
 type ARMKeyService struct {
-	Enabled func() bool
-	Run     func(context.Context, wire.ARMRequest) (string, []wire.ARMKey, error)
+	// CanRetire must run inside the active management admission guard.
+	CanRetire func(string) error
+	Enabled   func() bool
+	Run       func(context.Context, wire.ARMRequest) (string, []wire.ARMKey, error)
 }
 
 func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, admit ARMAdmission, principalGate func() bool, keys ...ARMKeyService) error {
@@ -192,13 +199,17 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 	}
 	keysAvailable := func() bool { return lane == "management" && len(keys) == 1 && keys[0].Enabled() }
 	result := wire.ARMResult{Query: q.ResultQuery(), Status: "OK", Items: []wire.ARMItem{}}
-	var advertised, keyAdvertised bool
+	var advertised, keyAdvertised, retirementAdvertised bool
+	retirementAvailable := func(ctx context.Context) bool {
+		return lane == "management" && len(keys) == 1 && keys[0].CanRetire != nil && armRetirementAvailable(ctx, c)
+	}
 	e = admit(ctx, func() error {
 		if q.Operation == "arm_status" {
 			e4metrics.Count("arm_status_sessions", 1)
 			advertised, keyAdvertised = available(ctx), keysAvailable()
+			retirementAdvertised = advertised && q.FeatureSet == wire.ARMRetirementCapability && retirementAvailable(ctx)
 			result.Remote = &wire.ARMStatus{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, PrincipalID: id.PrincipalID,
-				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMFeatureCapabilities(lane, advertised, keyAdvertised)}
+				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMRetirementCapabilities(lane, advertised, keyAdvertised, retirementAdvertised)}
 		} else if q.Key() {
 			keyAdvertised = keysAvailable()
 			if !keyAdvertised {
@@ -211,7 +222,19 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 			if !available(ctx) {
 				return ErrUnavailable
 			}
-			page, err := armPrincipal(ctx, c, q)
+			if (q.Operation == "arm_principal_retire" || q.Operation == "arm_principal_list_retired") && !retirementAvailable(ctx) {
+				return ErrUnavailable
+			}
+			var page wire.ARMPrincipalPage
+			var err error
+			if q.Operation == "arm_principal_retire" {
+				if len(keys) != 1 || keys[0].CanRetire == nil || keys[0].CanRetire(q.TargetPrincipal) != nil {
+					return ErrUnavailable
+				}
+				page, err = retireARMPrincipal(ctx, c, actor, q)
+			} else {
+				page, err = armPrincipal(ctx, c, q)
+			}
 			if err != nil {
 				return err
 			}
@@ -252,6 +275,7 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 			return admit(ctx, func() error {
 				if (result.Remote != nil && available(ctx) != advertised) ||
 					(result.PrincipalPage != nil && !available(ctx)) ||
+					(result.Remote != nil && advertised && q.FeatureSet == wire.ARMRetirementCapability && retirementAvailable(ctx) != retirementAdvertised) ||
 					(result.Remote != nil || q.Key()) && keysAvailable() != keyAdvertised {
 					return ErrUnavailable
 				}

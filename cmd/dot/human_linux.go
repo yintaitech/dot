@@ -126,6 +126,8 @@ func writeARMHuman(out, diag io.Writer, o armOptions, e armEnvelope, items []any
 				w.line("No repositories.")
 			case "admin principal list":
 				w.line("No principals.")
+			case "admin principal list-retired":
+				w.line("No retired principals.")
 			case "admin principal key list":
 				w.line("No ordinary SSH keys.")
 			case "admin authority list":
@@ -166,6 +168,10 @@ func writeARMHuman(out, diag io.Writer, o armOptions, e armEnvelope, items []any
 			case wire.CatalogStrand:
 				w.line("  %s  %s  revision %s (sequence %s)", humanField(v.Name), v.StrandID, v.RevisionID, v.Sequence)
 			case wire.ARMPrincipal:
+				if o.command == "admin principal retire" {
+					w.line("Retired principal: %s", v.PrincipalID)
+					continue
+				}
 				label := humanField(v.Name)
 				if v.LabelOmitted {
 					label = fmt.Sprintf("LABEL_OMITTED (%d bytes)", v.LabelBytes)
@@ -183,7 +189,7 @@ func writeARMHuman(out, diag io.Writer, o armOptions, e armEnvelope, items []any
 				return 5
 			}
 		}
-		if o.command == "admin principal list" {
+		if o.command == "admin principal list" || o.command == "admin principal list-retired" {
 			if cursor, ok := scope.(map[string]string); ok && cursor["next_after"] != "" {
 				w.line("NEXT_AFTER %s", cursor["next_after"])
 			}

@@ -214,8 +214,8 @@ func RunARMOrdinaryKey(ctx context.Context, i ARMKeyIntent) (string, []Principal
 	}
 	defer tx.Rollback(ctx)
 	if e = tx.QueryRow(ctx, `SELECT
-  EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$1::text::uuid)
-  AND EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$2::text::uuid)`, i.Actor, i.Target).Scan(&eligible); e != nil || !eligible || tx.Commit(ctx) != nil {
+  EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$1::text::uuid AND retired_at IS NULL)
+  AND EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$2::text::uuid AND retired_at IS NULL)`, i.Actor, i.Target).Scan(&eligible); e != nil || !eligible || tx.Commit(ctx) != nil {
 		return denied, nil
 	}
 	if collision {

@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/history"
@@ -56,20 +58,28 @@ func bootstrapPrincipal(ctx context.Context, conn *pgx.Conn, name string, begin 
 	return PrincipalRecord{PrincipalID: wireUUID(id), Name: label}, nil
 }
 
-func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
-	var exists bool
-	if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)", sqlID(id)).Scan(&exists); err != nil {
+// RequireActivePrincipal checks a live identity, not a historical owner.
+func RequireActivePrincipal(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
+	var active bool
+	if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1 AND retired_at IS NULL)", sqlID(id)).Scan(&active); err != nil {
 		return err
 	}
-	if !exists {
+	if !active {
 		return ErrUnavailable
 	}
 	return nil
 }
 
+func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
+	return RequireActivePrincipal(ctx, conn, id)
+}
+
 // PrincipalPage is a bounded administrative read, not a snapshot spanning
 // multiple requests. next_after is the final emitted UUID, or empty at end.
 func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *history.UUID) (PrincipalPage, error) {
+	return listPrincipals(ctx, conn, limit, after, false)
+}
+func listPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *history.UUID, retired bool) (PrincipalPage, error) {
 	zero := PrincipalPage{}
 	if limit < 1 || limit > PrincipalMaxPage {
 		return zero, ErrInvalidInput
@@ -77,13 +87,13 @@ func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, aft
 	// The creation contract bounds new labels by 1024 bytes. A legacy
 	// operator-inserted oversized label must not block discovery of its ID
 	// or later entries. Indicate omission explicitly, never truncate silently.
-	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label) FROM dot.principals `
+	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label),retired_at,retired_by FROM dot.principals WHERE ((retired_at IS NOT NULL) = $2) `
 	var rows pgx.Rows
 	var err error
 	if after == nil {
-		rows, err = conn.Query(ctx, fields+"ORDER BY principal_id LIMIT $2", PrincipalNameMaxBytes, limit+1)
+		rows, err = conn.Query(ctx, fields+"ORDER BY principal_id LIMIT $3", PrincipalNameMaxBytes, retired, limit+1)
 	} else {
-		rows, err = conn.Query(ctx, fields+"WHERE principal_id>$2 ORDER BY principal_id LIMIT $3", PrincipalNameMaxBytes, sqlID(*after), limit+1)
+		rows, err = conn.Query(ctx, fields+"AND principal_id>$3 ORDER BY principal_id LIMIT $4", PrincipalNameMaxBytes, retired, sqlID(*after), limit+1)
 	}
 	if err != nil {
 		return zero, err
@@ -94,10 +104,15 @@ func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, aft
 		var id pgtype.UUID
 		var label pgtype.Text
 		var n int32
-		if err = rows.Scan(&id, &label, &n); err != nil {
+		var at pgtype.Timestamptz
+		var by pgtype.UUID
+		if err = rows.Scan(&id, &label, &n, &at, &by); err != nil {
 			return zero, err
 		}
 		if !id.Valid || n < 0 || label.Valid && (n > 0 && !validLabel(label.String) || len(label.String) != int(n) || n > PrincipalNameMaxBytes) || !label.Valid && n <= PrincipalNameMaxBytes {
+			return zero, history.ErrIntegrity
+		}
+		if retired != at.Valid || retired != by.Valid || (retired && (at.InfinityModifier != pgtype.Finite || uuid(by) == uuid(id))) {
 			return zero, history.ErrIntegrity
 		}
 		if len(out.Principals) == limit {
@@ -105,6 +120,9 @@ func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, aft
 			continue
 		}
 		r := PrincipalRecord{PrincipalID: wireUUID(uuid(id))}
+		if retired {
+			r.RetiredAt, r.RetiredBy = at.Time.UTC().Format(time.RFC3339Nano), wireUUID(uuid(by))
+		}
 		if label.Valid {
 			r.Name = label.String
 		} else {

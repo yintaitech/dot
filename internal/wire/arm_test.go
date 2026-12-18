@@ -132,3 +132,42 @@ func TestARMHistoricalEmptyPrincipalReadOnly(t *testing.T) {
 		t.Fatal("accepted new Principal with empty display label")
 	}
 }
+
+func TestRetirementOptInAndAuditShape(t *testing.T) {
+	id := Identity{AuthorityID: armA, ActivationID: armB, PrincipalID: armC}
+	q := ARMRequest{Operation: "arm_status", AuthorityID: armA, ActivationID: armB}
+	r := ARMResult{Query: q, Status: "OK", Items: []ARMItem{}, Remote: &ARMStatus{
+		AuthorityID: armA, ActivationID: armB, PrincipalID: armC, Lane: "management", Database: "AVAILABLE", Protocol: "1",
+		Capabilities: ARMRetirementCapabilities("management", true, false, true),
+	}}
+	if r.valid(q, id) {
+		t.Fatal("legacy status exposed an unrequested capability")
+	}
+	q.FeatureSet = ARMRetirementCapability
+	r.Query = q
+	if !q.Valid() || !r.valid(q, id) {
+		t.Fatal("negotiated retirement capability rejected")
+	}
+	q.Operation = "arm_principal_list_retired"
+	if q.Valid() {
+		t.Fatal("status extension accepted on inventory")
+	}
+	q.FeatureSet = ""
+	r = ARMResult{Query: q, Status: "OK", Items: []ARMItem{}, PrincipalPage: &ARMPrincipalPage{
+		Principals: []ARMPrincipal{{PrincipalID: armA, Name: "archived", RetiredAt: "2026-12-18T02:00:00Z", RetiredBy: armC}},
+	}}
+	if !r.valid(q, id) {
+		t.Fatal("canonical retired row rejected")
+	}
+	q.Operation = "arm_principal_list"
+	r.Query = q
+	if r.valid(q, id) {
+		t.Fatal("retirement provenance escaped to the active directory")
+	}
+	q.Operation = "arm_principal_list_retired"
+	r.Query = q
+	r.PrincipalPage.Principals[0].RetiredBy = armA
+	if r.valid(q, id) {
+		t.Fatal("impossible retirement actor accepted")
+	}
+}

@@ -102,7 +102,7 @@ func runServe(args []string) int {
 	}
 
 	principal, err := history.ParseUUID(id.PrincipalID)
-	if err != nil {
+	if err != nil || store.RequireActivePrincipal(ctx, conn, principal) != nil {
 		return 3
 	}
 	a := store.Authority{Conn: conn, Actor: store.Actor{Principal: principal}}

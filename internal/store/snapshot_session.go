@@ -31,6 +31,11 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 	if err != nil || f.Type != wire.Control {
 		return wire.ErrProtocol
 	}
+	// A client may authenticate and pause before sending its operation.
+	// Recheck the live Principal at request admission, not only at SSH start.
+	if err := RequireActivePrincipal(ctx, a.Conn, a.Actor.Principal); err != nil {
+		return err
+	}
 	var route struct {
 		Operation string `json:"operation"`
 	}

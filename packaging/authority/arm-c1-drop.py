@@ -15,6 +15,8 @@ other_id = "65432100-0000-4000-8000-000000000056"
 def invoke(lane, operation, expected, wrong=""):
     management = lane == "management"
     user, key, command = ("dot-admin", "manager", "serve-management") if management else ("dot", "client", "serve")
+    if scenario == "retire-session":
+        key = "retire-old-key"
     ssh = subprocess.Popen(
         [
             "docker", "run", "--rm", "-i", "--network", network,
@@ -62,6 +64,16 @@ def invoke(lane, operation, expected, wrong=""):
             "protocol": 1, "principal_id": principal, "authority_id": authority_id,
             "activation_id": activation_id,
         }
+        if scenario == "retire-session":
+            response = subprocess.check_output([
+                "docker", "run", "--rm", "--network", network, "--user", "10001:10001",
+                "--entrypoint", "/opt/dot/bin/dot", "-v", f"{root}/client:/etc/dot:ro",
+                "-v", f"{root}/fs:/client-fs:ro", image, "admin", "principal", "retire",
+                "--remote", "release-admin", "--principal", principal, "--confirm", principal, "--format", "json",
+            ], timeout=15)
+            retired = json.loads(response)
+            assert retired["status"] == "OK" and retired["authority_outcome"] == "ACCEPTED"
+            assert retired["data"]["principal_id"] == principal
         query = {
             "operation": operation,
             "authority_id": other_id if wrong == "authority" else authority_id,
@@ -112,6 +124,8 @@ elif scenario == "binding":
             invoke("management", op, "incomplete", mismatch)
 elif scenario == "dropped-ssh-reply":
     invoke("management", "arm_principal_create", "abandon")
+elif scenario == "retire-session":
+    invoke("ordinary", "arm_status", "incomplete")
 else:
     raise ValueError(scenario)
 print("DOT_ARM_C1_WIRE", scenario, "verified")

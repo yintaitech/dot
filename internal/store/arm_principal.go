@@ -20,6 +20,13 @@ func armPrincipalAvailable(ctx context.Context, conn *pgx.Conn) bool {
 			AND atttypid='pg_catalog.text'::regtype AND NOT attisdropped)`).Scan(&ok)
 	return e == nil && ok
 }
+func armRetirementAvailable(ctx context.Context, conn *pgx.Conn) bool {
+	var ok bool
+	e := conn.QueryRow(ctx, `SELECT COALESCE(pg_catalog.has_function_privilege(current_user,
+		pg_catalog.to_regprocedure('dot.retire_principal(uuid,uuid)'), 'EXECUTE'), false)`).Scan(&ok)
+	return e == nil && ok
+}
+
 func armPrincipal(ctx context.Context, conn *pgx.Conn, q wire.ARMRequest) (wire.ARMPrincipalPage, error) {
 	if q.Operation == "arm_principal_create" {
 		r, e := bootstrapPrincipal(ctx, conn, q.Name, beginARMTransaction)
@@ -36,5 +43,34 @@ func armPrincipal(ctx context.Context, conn *pgx.Conn, q wire.ARMRequest) (wire.
 		}
 		after = &id
 	}
-	return BootstrapListPrincipals(ctx, conn, q.PrincipalLimit(), after)
+	return listPrincipals(ctx, conn, q.PrincipalLimit(), after, q.Operation == "arm_principal_list_retired")
+}
+
+func retireARMPrincipal(ctx context.Context, conn *pgx.Conn, actor history.UUID, q wire.ARMRequest) (wire.ARMPrincipalPage, error) {
+	target, err := history.ParseUUID(q.TargetPrincipal)
+	if err != nil || target == actor {
+		return wire.ARMPrincipalPage{}, ErrUnavailable
+	}
+	tx, err := beginARMTransaction(ctx, conn)
+	if err != nil {
+		return wire.ARMPrincipalPage{}, err
+	}
+	defer tx.Rollback(ctx)
+	var outcome string
+	if err = tx.QueryRow(ctx, "SELECT dot.retire_principal($1,$2)", sqlID(target), sqlID(actor)).Scan(&outcome); err != nil {
+		return wire.ARMPrincipalPage{}, err
+	}
+	switch outcome {
+	case "RETIRED", "ALREADY_RETIRED":
+		if err = tx.Commit(ctx); err != nil {
+			return wire.ARMPrincipalPage{}, disclosureError(err)
+		}
+		return wire.ARMPrincipalPage{Principals: []wire.ARMPrincipal{{PrincipalID: q.TargetPrincipal}}}, nil
+	case "HAS_REPOSITORY_GRANTS":
+		return wire.ARMPrincipalPage{}, errARMPrincipalInUse
+	case "UNAVAILABLE":
+		return wire.ARMPrincipalPage{}, ErrUnavailable
+	default:
+		return wire.ARMPrincipalPage{}, history.ErrIntegrity
+	}
 }
