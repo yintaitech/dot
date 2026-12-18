@@ -37,12 +37,14 @@ retire_rc=$(cat "$c3/retirement-race-retire.exit")
 case "$key_rc" in
  0) jq -e '.status=="OK" and .authority_outcome=="ACCEPTED"' "$c3/retirement-race-key";;
  3) jq -e '.status=="DENIED_OR_UNAVAILABLE" and .authority_outcome=="NOT_ACCEPTED"' "$c3/retirement-race-key";;
- 8) jq -e '.status=="RETRYABLE"' "$c3/retirement-race-key";;
+ 5) jq -e '.status=="UNKNOWN" and (.authority_outcome==null or .authority_outcome=="UNKNOWN") and .data==null' "$c3/retirement-race-key";;
+ 8) jq -e '.status=="RETRYABLE" and (.authority_outcome==null or .authority_outcome=="NOT_ACCEPTED")' "$c3/retirement-race-key";;
  *) cat "$c3/retirement-race-key"; exit 1;;
 esac
 case "$retire_rc" in
  0) jq -e --arg target "$target_c3" '.status=="OK" and .data.principal_id==$target' "$c3/retirement-race-retire";;
- 8) jq -e '.status=="RETRYABLE" and .authority_outcome=="NOT_ACCEPTED"' "$c3/retirement-race-retire";;
+ 5) jq -e '.status=="UNKNOWN" and (.authority_outcome==null or .authority_outcome=="UNKNOWN") and .data==null' "$c3/retirement-race-retire";;
+ 8) jq -e '.status=="RETRYABLE" and (.authority_outcome==null or .authority_outcome=="NOT_ACCEPTED")' "$c3/retirement-race-retire";;
  *) cat "$c3/retirement-race-retire"; exit 1;;
 esac
 # Exact same UUID is safe to reconcile by the documented idempotent CLI.
