@@ -36,5 +36,34 @@ func armPrincipal(ctx context.Context, conn *pgx.Conn, q wire.ARMRequest) (wire.
 		}
 		after = &id
 	}
-	return BootstrapListPrincipals(ctx, conn, q.PrincipalLimit(), after)
+	return listPrincipals(ctx, conn, q.PrincipalLimit(), after, q.Operation == "arm_principal_list_retired")
+}
+
+func retireARMPrincipal(ctx context.Context, conn *pgx.Conn, actor history.UUID, q wire.ARMRequest) (wire.ARMPrincipalPage, error) {
+	target, err := history.ParseUUID(q.TargetPrincipal)
+	if err != nil || target == actor {
+		return wire.ARMPrincipalPage{}, ErrUnavailable
+	}
+	tx, err := beginARMTransaction(ctx, conn)
+	if err != nil {
+		return wire.ARMPrincipalPage{}, err
+	}
+	defer tx.Rollback(ctx)
+	var outcome string
+	if err = tx.QueryRow(ctx, "SELECT dot.retire_principal($1,$2)", sqlID(target), sqlID(actor)).Scan(&outcome); err != nil {
+		return wire.ARMPrincipalPage{}, err
+	}
+	switch outcome {
+	case "RETIRED", "ALREADY_RETIRED":
+		if err = tx.Commit(ctx); err != nil {
+			return wire.ARMPrincipalPage{}, disclosureError(err)
+		}
+		return wire.ARMPrincipalPage{Principals: []wire.ARMPrincipal{{PrincipalID: q.TargetPrincipal}}}, nil
+	case "HAS_REPOSITORY_GRANTS":
+		return wire.ARMPrincipalPage{}, errARMPrincipalInUse
+	case "UNAVAILABLE":
+		return wire.ARMPrincipalPage{}, ErrUnavailable
+	default:
+		return wire.ARMPrincipalPage{}, history.ErrIntegrity
+	}
 }

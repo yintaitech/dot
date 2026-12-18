@@ -22,7 +22,7 @@ import (
 
 type armOptions struct {
 	command, format, remote, name, repository, admin, principal, key, fingerprint string
-	limit, after                                                                  string
+	limit, after, confirm                                                         string
 }
 
 func armRoute(args []string) int {
@@ -37,7 +37,7 @@ func armRoute(args []string) int {
 		if args[1] == "authority" {
 			return 3
 		}
-		if args[1] == "principal" && (args[2] == "create" || args[2] == "list") && hasOption(args[3:], "--remote") {
+		if args[1] == "principal" && (args[2] == "create" || args[2] == "list" || args[2] == "retire" || args[2] == "list-retired") && hasOption(args[3:], "--remote") {
 			return 3
 		}
 		if (args[1] == "namespace" || args[1] == "repository") && (args[2] == "list" || hasOption(args[3:], "--remote")) {
@@ -85,25 +85,29 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 			o.limit = args[i+1]
 		case "--after":
 			o.after = args[i+1]
+		case "--confirm":
+			o.confirm = args[i+1]
 		default:
 			return o, store.ErrInvalidInput
 		}
 	}
 	allowed := map[string][]string{
-		"remote status":              {"--remote"},
-		"repository catalog":         {"--remote", "--repository", "--name"},
-		"admin namespace create":     {"--remote", "--name"},
-		"admin namespace list":       {"--remote"},
-		"admin repository create":    {"--remote", "--name", "--admin"},
-		"admin repository list":      {"--remote", "--namespace"},
-		"admin principal create":     {"--remote", "--name"},
-		"admin principal list":       {"--remote", "--limit", "--after"},
-		"admin principal key add":    {"--remote", "--principal", "--key-file"},
-		"admin principal key list":   {"--remote", "--principal"},
-		"admin principal key revoke": {"--remote", "--principal", "--fingerprint"},
-		"admin authority grant":      {"--principal", "--key-file"},
-		"admin authority list":       {},
-		"admin authority revoke":     {"--principal", "--fingerprint"},
+		"remote status":                {"--remote"},
+		"repository catalog":           {"--remote", "--repository", "--name"},
+		"admin namespace create":       {"--remote", "--name"},
+		"admin namespace list":         {"--remote"},
+		"admin repository create":      {"--remote", "--name", "--admin"},
+		"admin repository list":        {"--remote", "--namespace"},
+		"admin principal create":       {"--remote", "--name"},
+		"admin principal list":         {"--remote", "--limit", "--after"},
+		"admin principal list-retired": {"--remote", "--limit", "--after"},
+		"admin principal retire":       {"--remote", "--principal", "--confirm"},
+		"admin principal key add":      {"--remote", "--principal", "--key-file"},
+		"admin principal key list":     {"--remote", "--principal"},
+		"admin principal key revoke":   {"--remote", "--principal", "--fingerprint"},
+		"admin authority grant":        {"--principal", "--key-file"},
+		"admin authority list":         {},
+		"admin authority revoke":       {"--principal", "--fingerprint"},
 	}
 	if _, ok := allowed[o.command]; !ok || (form != "" && form != "human" && form != "json" && form != "jsonl") {
 		return o, store.ErrInvalidInput
@@ -143,7 +147,11 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 		if !wire.ValidARMPrincipalName(o.name) {
 			return o, store.ErrInvalidInput
 		}
-	case "admin principal list":
+	case "admin principal retire":
+		if !exactARMUUID(o.principal) || o.confirm != o.principal {
+			return o, store.ErrInvalidInput
+		}
+	case "admin principal list", "admin principal list-retired":
 		if (wire.ARMRequest{Limit: o.limit}).PrincipalLimit() == 0 || (o.after != "" && !exactARMUUID(o.after)) {
 			return o, store.ErrInvalidInput
 		}
@@ -307,6 +315,7 @@ func runARM(args []string, n int) int {
 		"admin namespace list": "arm_namespace_list", "admin namespace create": "arm_namespace_create",
 		"admin repository list": "arm_repository_list", "admin repository create": "arm_repository_create",
 		"admin principal list": "arm_principal_list", "admin principal create": "arm_principal_create",
+		"admin principal retire": "arm_principal_retire", "admin principal list-retired": "arm_principal_list_retired",
 		"admin principal key add": "arm_key_add", "admin principal key list": "arm_key_list", "admin principal key revoke": "arm_key_revoke",
 	}[o.command]
 	management := p.User == "dot-admin"
@@ -315,6 +324,9 @@ func runARM(args []string, n int) int {
 		return finish(nil, nil)
 	}
 	q := wire.ARMRequest{Operation: op, AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, Name: o.name, Admin: o.admin, Limit: o.limit, After: o.after}
+	if op == "arm_principal_retire" {
+		q.TargetPrincipal = o.principal
+	}
 	if q.Key() {
 		q.TargetPrincipal, q.Fingerprint = o.principal, o.fingerprint
 		if op == "arm_key_add" {

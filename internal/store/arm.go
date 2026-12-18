@@ -141,9 +141,14 @@ func armCreate(ctx context.Context, c *pgx.Conn, q wire.ARMRequest) (wire.ARMIte
 	item.NamespaceName, _, _ = history.SplitRepositoryName(item.Name)
 	return item, nil
 }
+
+var errARMPrincipalInUse = errors.New("principal has active repository grants")
+
 func armKnownStatus(e error) string {
 	var pg *pgconn.PgError
 	switch {
+	case errors.Is(e, errARMPrincipalInUse):
+		return "CONFLICT"
 	case errors.Is(e, ErrARMContention):
 		return "RETRYABLE"
 	case errors.Is(e, ErrUnavailable):
@@ -162,8 +167,10 @@ func armKnownStatus(e error) string {
 // ServeManagementSession never reaches the ordinary runtime dispatcher.
 // Authenticated actor comes exclusively from the fixed forced command.
 type ARMKeyService struct {
-	Enabled func() bool
-	Run     func(context.Context, wire.ARMRequest) (string, []wire.ARMKey, error)
+	// CanRetire must run inside the active management admission guard.
+	CanRetire func(string) error
+	Enabled   func() bool
+	Run       func(context.Context, wire.ARMRequest) (string, []wire.ARMKey, error)
 }
 
 func ServeManagementSession(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c *pgx.Conn, admit ARMAdmission, principalGate func() bool, keys ...ARMKeyService) error {
@@ -211,7 +218,16 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 			if !available(ctx) {
 				return ErrUnavailable
 			}
-			page, err := armPrincipal(ctx, c, q)
+			var page wire.ARMPrincipalPage
+			var err error
+			if q.Operation == "arm_principal_retire" {
+				if len(keys) != 1 || keys[0].CanRetire == nil || keys[0].CanRetire(q.TargetPrincipal) != nil {
+					return ErrUnavailable
+				}
+				page, err = retireARMPrincipal(ctx, c, actor, q)
+			} else {
+				page, err = armPrincipal(ctx, c, q)
+			}
 			if err != nil {
 				return err
 			}

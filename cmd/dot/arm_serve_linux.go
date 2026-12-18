@@ -81,6 +81,7 @@ func runServeManagement(args []string) int {
 		return e
 	}
 	keys := store.ARMKeyService{
+		CanRetire: hostconfig.EnsureNoManagementEnrollment,
 		Enabled: func() bool {
 			return hostconfig.ARMKeyEnabled(c.Identity.AuthorityID, c.Identity.ActivationID) && hostconfig.ARMKeyAuditMountReady() && armkey.PackageReady(ctx)
 		},

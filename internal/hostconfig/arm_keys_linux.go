@@ -173,6 +173,27 @@ func WithManagementEnrollment(ctx context.Context, principal, fingerprint, enrol
 	}
 	return ErrConfig
 }
+
+// EnsureNoManagementEnrollment is called while the caller holds the shared
+// management admission lock. Management enrollments cannot change until the
+// Principal transaction completes.
+func EnsureNoManagementEnrollment(target string) error {
+	dir, e := openRootDir("/etc/dot")
+	if e != nil {
+		return e
+	}
+	defer unix.Close(dir)
+	entries, e := readManagementAt(dir)
+	if e != nil {
+		return e
+	}
+	for _, x := range entries {
+		if x.Principal == target {
+			return ErrConfig
+		}
+	}
+	return nil
+}
 func ManageAuthorityKeys(op, principal string, key PrincipalKey, fingerprint string) ([]ManagementKey, error) {
 	if os.Geteuid() != 0 || os.Getenv("SSH_ORIGINAL_COMMAND") != "" {
 		return nil, ErrConfig

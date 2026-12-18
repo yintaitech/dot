@@ -75,6 +75,9 @@ func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UU
 // PrincipalPage is a bounded administrative read, not a snapshot spanning
 // multiple requests. next_after is the final emitted UUID, or empty at end.
 func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *history.UUID) (PrincipalPage, error) {
+	return listPrincipals(ctx, conn, limit, after, false)
+}
+func listPrincipals(ctx context.Context, conn *pgx.Conn, limit int, after *history.UUID, retired bool) (PrincipalPage, error) {
 	zero := PrincipalPage{}
 	if limit < 1 || limit > PrincipalMaxPage {
 		return zero, ErrInvalidInput
@@ -82,13 +85,13 @@ func BootstrapListPrincipals(ctx context.Context, conn *pgx.Conn, limit int, aft
 	// The creation contract bounds new labels by 1024 bytes. A legacy
 	// operator-inserted oversized label must not block discovery of its ID
 	// or later entries. Indicate omission explicitly, never truncate silently.
-	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label) FROM dot.principals `
+	const fields = `SELECT principal_id,CASE WHEN octet_length(display_label)<=$1 THEN display_label ELSE NULL END,octet_length(display_label) FROM dot.principals WHERE ((retired_at IS NOT NULL) = $2) `
 	var rows pgx.Rows
 	var err error
 	if after == nil {
-		rows, err = conn.Query(ctx, fields+"ORDER BY principal_id LIMIT $2", PrincipalNameMaxBytes, limit+1)
+		rows, err = conn.Query(ctx, fields+"ORDER BY principal_id LIMIT $3", PrincipalNameMaxBytes, retired, limit+1)
 	} else {
-		rows, err = conn.Query(ctx, fields+"WHERE principal_id>$2 ORDER BY principal_id LIMIT $3", PrincipalNameMaxBytes, sqlID(*after), limit+1)
+		rows, err = conn.Query(ctx, fields+"AND principal_id>$3 ORDER BY principal_id LIMIT $4", PrincipalNameMaxBytes, retired, sqlID(*after), limit+1)
 	}
 	if err != nil {
 		return zero, err

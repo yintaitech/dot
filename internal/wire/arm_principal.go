@@ -37,7 +37,7 @@ func validARMReadLabel(name string) bool {
 }
 
 func (q ARMRequest) Principal() bool {
-	return q.Operation == "arm_principal_create" || q.Operation == "arm_principal_list"
+	return q.Operation == "arm_principal_create" || q.Operation == "arm_principal_list" || q.Operation == "arm_principal_retire" || q.Operation == "arm_principal_list_retired"
 }
 
 func (q ARMRequest) PrincipalLimit() int {
@@ -54,16 +54,25 @@ func (q ARMRequest) validPrincipal() bool {
 	if q.Admin != "" {
 		return false
 	}
+	if q.Operation == "arm_principal_retire" {
+		return q.Name == "" && q.Limit == "" && q.After == "" && uuid(q.TargetPrincipal)
+	}
+	if q.TargetPrincipal != "" {
+		return false
+	}
 	if q.Operation == "arm_principal_create" {
 		return q.Limit == "" && q.After == "" && ValidARMPrincipalName(q.Name)
 	}
-	return q.Operation == "arm_principal_list" && q.Name == "" &&
+	return (q.Operation == "arm_principal_list" || q.Operation == "arm_principal_list_retired") && q.Name == "" &&
 		(q.After == "" || uuid(q.After)) && q.PrincipalLimit() > 0
 }
 
 func (p ARMPrincipalPage) valid(q ARMRequest) bool {
 	if p.Principals == nil || len(p.Principals) > q.PrincipalLimit() {
 		return false
+	}
+	if q.Operation == "arm_principal_retire" {
+		return len(p.Principals) == 1 && p.NextAfter == "" && p.Principals[0] == (ARMPrincipal{PrincipalID: q.TargetPrincipal})
 	}
 	if q.Operation == "arm_principal_create" && (len(p.Principals) != 1 || p.NextAfter != "") {
 		return false

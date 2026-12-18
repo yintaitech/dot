@@ -27,7 +27,7 @@ type ARMRequest struct {
 }
 
 func (q ARMRequest) Mutation() bool {
-	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create" || q.Operation == "arm_principal_create" || q.Operation == "arm_key_add" || q.Operation == "arm_key_revoke"
+	return q.Operation == "arm_namespace_create" || q.Operation == "arm_repository_create" || q.Operation == "arm_principal_create" || q.Operation == "arm_principal_retire" || q.Operation == "arm_key_add" || q.Operation == "arm_key_revoke"
 }
 func (q ARMRequest) Valid() bool {
 	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) {
@@ -36,11 +36,11 @@ func (q ARMRequest) Valid() bool {
 	if q.Key() {
 		return q.validKey()
 	}
+	if q.Principal() {
+		return q.PublicKey == "" && q.Fingerprint == "" && q.validPrincipal()
+	}
 	if q.PublicKey != "" || q.Fingerprint != "" || q.TargetPrincipal != "" {
 		return false
-	}
-	if q.Principal() {
-		return q.validPrincipal()
 	}
 	if q.Limit != "" || q.After != "" {
 		return false
