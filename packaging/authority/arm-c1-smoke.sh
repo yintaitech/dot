@@ -198,6 +198,9 @@ c1_expect 3 "$c1files/manager-retire" armclient admin principal retire --remote 
 armclient remote status --remote noaccess-admin --format json | jq -e '.status=="OK" and .data.lane=="management"'
 c1_expect 2 "$c1files/ordinary-retire" armclient admin principal retire --remote release --principal "$retired" --confirm "$retired" --format json
 test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' AND retired_at IS NULL")" = 1
+# Keep a real ordinary SSH operation authenticated but not yet admitted.
+# It must receive no successful result for a new action after retirement.
+python3 packaging/authority/arm-c1-drop.py "$network" "$image" "$root" "$retired" "$authority_id" "$activation_id" retire-session
 for attempt in 1 2; do
  armclient admin principal retire --remote release-admin --principal "$retired" --confirm "$retired" --format json |
    jq -e --arg id "$retired" '.status=="OK" and .authority_outcome=="ACCEPTED" and .data.principal_id==$id'
@@ -214,6 +217,42 @@ c1_expect 5 "$c1files/retired-old-key" armclient remote status --remote retire-o
 jq -e '.status=="UNKNOWN" and .data==null' "$c1files/retired-old-key"
 echo 'DOT_ARM_PRINCIPAL_RETIRE complete real_ssh=true exact_uuid=true retained_identity=true idempotent=true separate_retired_page=true old_ordinary_denied=true other_manager_preserved=true'
 
+
+# Credential writers and retirement execute concurrently on disposable
+# identities. Assert the durable result independently of shell exit order.
+for lane in ordinary management; do
+ subject=$(armclient admin principal create --remote release-admin --name "retirement race $lane" --format json | jq -er '.data.principal_id')
+ ssh-keygen -q -t ed25519 -N '' -f "$c1files/race-$lane"
+ sudo install -o root -g root -m 0644 "$c1files/race-$lane.pub" "$root/authority/race-$lane.pub"
+ key_blob=$(awk '{print $2}' "$c1files/race-$lane.pub")
+ if [[ "$lane" == ordinary ]]; then
+   (dot_auth admin principal key add --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json >"$c1files/add-$lane" || :) &
+ else
+   (dot_auth admin authority grant --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json >"$c1files/add-$lane" || :) &
+ fi
+ writer=$!
+ armclient admin principal retire --remote release-admin --principal "$subject" --confirm "$subject" --format json >"$c1files/retire-$lane" || :
+ wait "$writer"
+ if [[ "$lane" == management ]] && sudo grep -F "$key_blob" "$root/authority/management_authorized_keys" >/dev/null; then
+   jq -e '.status=="OK"' "$c1files/add-$lane"
+   test "$(armq "SELECT retired_at IS NULL FROM dot.principals WHERE principal_id='$subject'")" = t
+   dot_auth admin authority revoke --principal "$subject" --format json | jq -e '.status=="OK"'
+ fi
+ armclient admin principal retire --remote release-admin --principal "$subject" --confirm "$subject" --format json | jq -e '.status=="OK" and .authority_outcome=="ACCEPTED"'
+ test "$(armq "SELECT retired_at IS NOT NULL FROM dot.principals WHERE principal_id='$subject'")" = t
+ if [[ "$lane" == management ]]; then
+   c1_expect 3 "$c1files/final-$lane" dot_auth admin authority grant --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json
+   if sudo grep -F "$key_blob" "$root/authority/management_authorized_keys" >/dev/null; then exit 1; fi
+ else
+   c1_expect 3 "$c1files/final-$lane" dot_auth admin principal key add --principal "$subject" --key-file "/etc/dot/race-$lane.pub" --format json
+   sudo install -o 10001 -g 10001 -m 0600 "$c1files/race-$lane" "$root/fs/race-$lane"
+   jq --arg p "$subject" '.principal_id=$p|.user="dot"|.identity_file="/client-fs/race-ordinary"' "$root/manager-profile" >"$c1files/race-ordinary-profile"
+   sudo install -o root -g 10001 -m 0640 "$c1files/race-ordinary-profile" "$root/client/profiles/race-ordinary.json"
+   c1_expect 5 "$c1files/race-ordinary-refused" armclient remote status --remote race-ordinary --format json
+   jq -e '.status=="UNKNOWN" and .data==null' "$c1files/race-ordinary-refused"
+ fi
+done
+echo 'DOT_ARM_RETIREMENT_CREDENTIAL_ORDER complete ordinary_key_no_access=true no_management_reenrollment=true authenticated_session_denied=true'
 
 # Operator deactivation is a stop/verify/restart, not a live toggle.
 disable_c1_auth
