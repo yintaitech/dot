@@ -339,7 +339,16 @@ grep -F '"status":"MAINTENANCE_REQUIRED"' /fixture/verify-active.json
 psql -X -U postgres -Atc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND query='SELECT pg_sleep(30)'"
 wait "$active" || true
 wait_offline_drain
-/opt/dot/bin/dot verify --authority --format json > /fixture/offline-healthy.json
+if /opt/dot/bin/dot verify --authority --format json > /fixture/offline-healthy.json; then
+  :
+else
+  rc=$?
+  cat /fixture/offline-healthy.json >&2
+  echo "OFFLINE_VERIFY_HEALTHY_FAILED rc=$rc" >&2
+  # Diagnostic only; never retry the command or relax the offline fence.
+  psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "SELECT backend_type,coalesce(state,''),count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() GROUP BY 1,2 ORDER BY 1,2" >&2
+  exit "$rc"
+fi
 grep -F '"integrity":"VERIFIED"' /fixture/offline-healthy.json
 grep -F '"continuity_verified":false' /fixture/offline-healthy.json
 grep -F '"external_fencing_verified":false' /fixture/offline-healthy.json
