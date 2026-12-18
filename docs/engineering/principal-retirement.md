@@ -25,7 +25,7 @@ work here does not authorize changing a real Principal or deploying it.
 - Keep the Authority v1.0.1 rollout and migration instructions separate from
   release. Do not publish before strict PostgreSQL/SSH and packaging CI;
   validate the published artifact identities before pinning DotWorks.
-- DotWorks must make a separate confirmation for retirement, keep its current
+- DotWorks defaults to the active directory; a separate collapsed Retired Principals section shows retired UUIDs and labels, without credential management or grant actions. It must make a separate confirmation for retirement, keep its current
   service identity protected, reconcile uncertain results using the supported
   Dot command, and work without a retire control against v1.0.0.
 

@@ -56,15 +56,20 @@ func bootstrapPrincipal(ctx context.Context, conn *pgx.Conn, name string, begin 
 	return PrincipalRecord{PrincipalID: wireUUID(id), Name: label}, nil
 }
 
-func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
-	var exists bool
-	if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1)", sqlID(id)).Scan(&exists); err != nil {
+// RequireActivePrincipal checks a live identity, not a historical owner.
+func RequireActivePrincipal(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
+	var active bool
+	if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM dot.principals WHERE principal_id=$1 AND retired_at IS NULL)", sqlID(id)).Scan(&active); err != nil {
 		return err
 	}
-	if !exists {
+	if !active {
 		return ErrUnavailable
 	}
 	return nil
+}
+
+func BootstrapPrincipalExists(ctx context.Context, conn *pgx.Conn, id history.UUID) error {
+	return RequireActivePrincipal(ctx, conn, id)
 }
 
 // PrincipalPage is a bounded administrative read, not a snapshot spanning

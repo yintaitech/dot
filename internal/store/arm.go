@@ -33,7 +33,7 @@ func VerifyARMRole(ctx context.Context, c *pgx.Conn, role string, actor history.
 			pg_catalog.has_table_privilege(current_user,'dot.namespaces','INSERT') AND
 			pg_catalog.has_table_privilege(current_user,'dot.repositories','INSERT') AND
 			pg_catalog.has_table_privilege(current_user,'dot.repository_grants','INSERT'))) AND
-		EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$2)`, role, sqlID(actor)).Scan(&ok)
+		EXISTS (SELECT 1 FROM dot.principals WHERE principal_id=$2 AND retired_at IS NULL)`, role, sqlID(actor)).Scan(&ok)
 	if e != nil {
 		return e
 	}
