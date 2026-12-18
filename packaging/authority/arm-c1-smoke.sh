@@ -149,8 +149,19 @@ test "$(armq "SELECT count(*) FROM dot.principals WHERE display_label='c1-wire-d
 
 # Retirement never deletes identity or silently removes a grant.
 retired=$(armclient admin principal create --remote release-admin --name 'C1 retire target' --format json | jq -er '.data.principal_id')
+ssh-keygen -q -t ed25519 -N '' -f "$c1files/retire-old-key"
+sudo install -o 10001 -g 10001 -m 0600 "$c1files/retire-old-key" "$root/fs/retire-old-key"
+sudo install -o root -g root -m 0644 "$c1files/retire-old-key.pub" "$root/authority/retire-old-key.pub"
+jq --arg p "$retired" '.principal_id=$p|.user="dot"|.identity_file="/client-fs/retire-old-key"' "$root/manager-profile" >"$c1files/retire-old-profile"
+sudo install -o root -g 10001 -m 0640 "$c1files/retire-old-profile" "$root/client/profiles/retire-old.json"
+dot_auth admin principal key add --principal "$retired" --key-file /etc/dot/retire-old-key.pub --format json | jq -e '.status=="OK"'
+armclient remote status --remote retire-old --format json | jq -e --arg id "$retired" '.status=="OK" and .data.principal_id==$id'
 c1_expect 2 "$c1files/mismatched-retire" armclient admin principal retire --remote release-admin --principal "$retired" --confirm "$one" --format json
 c1_expect 3 "$c1files/actor-retire" armclient admin principal retire --remote release-admin --principal "$principal" --confirm "$principal" --format json
+# This is a distinct Principal with a management SSH enrollment; it must
+# not be retired through the web-style management lane.
+c1_expect 3 "$c1files/manager-retire" armclient admin principal retire --remote release-admin --principal "$ungranted" --confirm "$ungranted" --format json
+armclient remote status --remote noaccess-admin --format json | jq -e '.status=="OK" and .data.lane=="management"'
 c1_expect 2 "$c1files/ordinary-retire" armclient admin principal retire --remote release --principal "$retired" --confirm "$retired" --format json
 test "$(armq "SELECT count(*) FROM dot.principals WHERE principal_id='$retired' AND retired_at IS NULL")" = 1
 for attempt in 1 2; do
@@ -162,7 +173,13 @@ armclient admin principal list --remote release-admin --format json |
  jq -e --arg id "$retired" 'all(.data.principals[]; .principal_id!=$id)'
 armclient admin principal list-retired --remote release-admin --format json |
  jq -e --arg id "$retired" '.status=="OK" and .data.principals==[{"principal_id":$id,"display_label":"C1 retire target"}]'
-echo 'DOT_ARM_PRINCIPAL_RETIRE complete real_ssh=true exact_uuid=true retained_identity=true idempotent=true separate_retired_page=true'
+# The old public key is still enrolled; the current Dot Authority must
+# reject it at admission rather than treating it as a new identity.
+sudo grep -F "$(awk '{print $2}' "$c1files/retire-old-key.pub")" "$root/authority/authorized_keys" >/dev/null
+c1_expect 5 "$c1files/retired-old-key" armclient remote status --remote retire-old --format json
+jq -e '.status=="UNKNOWN" and .data==null' "$c1files/retired-old-key"
+echo 'DOT_ARM_PRINCIPAL_RETIRE complete real_ssh=true exact_uuid=true retained_identity=true idempotent=true separate_retired_page=true old_ordinary_denied=true other_manager_preserved=true'
+
 
 # Operator deactivation is a stop/verify/restart, not a live toggle.
 disable_c1_auth
