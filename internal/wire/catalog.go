@@ -133,7 +133,9 @@ type CatalogResult struct {
 func catalogRole(s string) bool { return s == "operator" || s == "admin" }
 
 func catalogTimestamp(s string) bool {
-	if s == "" { return false }
+	if s == "" {
+		return false
+	}
 	_, err := time.Parse(time.RFC3339Nano, s)
 	return err == nil
 }
