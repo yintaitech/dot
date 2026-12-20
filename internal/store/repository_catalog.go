@@ -124,8 +124,8 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	// artificial repository-wide revision or retained per-member locks.
 	header := &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}
 	e4metrics.Count("repository_catalog_member_statements", 1)
-	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
- FROM dot.strands s LEFT JOIN dot.revisions r
+	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id,r.change_digest,r.metadata,r.accepted_at
+ FROM dot.strands s JOIN dot.revisions r
  ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
  WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1, history.MaxStrandNameBytes)
 	if err != nil {
