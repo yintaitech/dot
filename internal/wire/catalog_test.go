@@ -100,7 +100,7 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 		}
 	}
 	check(r, true) // empty repo retains exact identity
-	r.Strands = []CatalogStrand{{RepositoryID: repo, RepositoryName: q.Name, StrandID: "00000000-0000-4000-8000-000000000002", Name: "same", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator"}}
+	r.Strands = []CatalogStrand{{RepositoryID: repo, RepositoryName: q.Name, StrandID: "00000000-0000-4000-8000-000000000002", Name: "same", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator", Commitment: strings.Repeat("a", 64), CommittedAt: "2026-01-02T03:04:05Z"}}
 	check(r, true)
 	r.Strands[0].RepositoryID = r.Strands[0].StrandID
 	check(r, false)
@@ -114,7 +114,7 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 
 func TestRepositoryCatalogStreamCanonical(t *testing.T) {
 	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
-	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "fixture/客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "fixture/客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "fixture/客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "fixture/客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator", Commitment: strings.Repeat("b", 64), Message: "initial commit", CommittedAt: "2026-01-02T03:04:05Z"}}, Grants: []CatalogGrant{}}
 	raw, e := json.Marshal(r)
 	if e != nil {
 		t.Fatal(e)
