@@ -128,7 +128,7 @@ func writeInvalidArgs(args []string) int {
 // Individual command parsers remain responsible for the exact grammar.
 func valueOption(s string) bool {
 	switch s {
-	case "--asset", "--asset-version", "--authority", "--context", "--expect", "--expect-base", "--format", "--from", "--from-version", "--limit", "--message", "--name", "--output", "--owner", "--path", "--principal", "--remote", "--repository", "--request", "--revision", "--role", "--strand", "--to", "--to-version", "--transaction", "--workspace", "-m":
+	case "--asset", "--asset-version", "--authority", "--context", "--expect", "--expect-base", "--features", "--format", "--from", "--from-version", "--limit", "--message", "--name", "--output", "--owner", "--path", "--principal", "--remote", "--repository", "--request", "--revision", "--role", "--strand", "--to", "--to-version", "--transaction", "--workspace", "-m":
 		return true
 	}
 	return false

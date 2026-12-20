@@ -208,8 +208,12 @@ func serveARM(ctx context.Context, r io.Reader, w io.Writer, id wire.Identity, c
 			e4metrics.Count("arm_status_sessions", 1)
 			advertised, keyAdvertised = available(ctx), keysAvailable()
 			retirementAdvertised = advertised && q.FeatureSet == wire.ARMRetirementCapability && retirementAvailable(ctx)
+			capabilities := wire.ARMRetirementCapabilities(lane, advertised, keyAdvertised, retirementAdvertised)
+			if lane == "ordinary" && q.FeatureSet == wire.CatalogMetadataFeature {
+				capabilities = wire.ARMCatalogMetadataCapabilities()
+			}
 			result.Remote = &wire.ARMStatus{AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, PrincipalID: id.PrincipalID,
-				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: wire.ARMRetirementCapabilities(lane, advertised, keyAdvertised, retirementAdvertised)}
+				Lane: lane, Database: "AVAILABLE", Protocol: "1", Capabilities: capabilities}
 		} else if q.Key() {
 			keyAdvertised = keysAvailable()
 			if !keyAdvertised {

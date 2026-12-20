@@ -320,6 +320,13 @@ explicit pinned `--remote PROFILE`; they require no local Repository:
 * `dot repository catalog --remote PROFILE --repository UUID` (or
   `--name NAMESPACE/NAME`) is an ordinary authorized, complete catalogue.
   Its Repository and independent Strand pins do not cause asset downloads.
+  The default request and canonical result retain the v1.0.1 shape.
+  `--features commit_metadata` explicitly selects `repository_catalog_metadata_v1`,
+  which adds the head commitment, accepted timestamp and non-genesis commit
+  message in the same authorized catalog snapshot. No context is exposed.
+  Discover the feature with `dot remote status --remote PROFILE --features commit_metadata`.
+  Old peers can continue to use the default command. An incomplete feature
+  request or discovery is not evidence of support or an authorized fallback.
 * `dot admin namespace create/list --remote ADMIN_PROFILE` and
   `dot admin repository create/list --remote ADMIN_PROFILE` use the separate
   `dot-admin` account and are distinct from ordinary Repository administration.

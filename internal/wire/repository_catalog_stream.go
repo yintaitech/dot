@@ -60,7 +60,7 @@ func (c *catalogReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 func RepositoryCatalogSpec(r CatalogResult) (StreamSpec, error) {
-	if r.Query.Operation != "repository_catalog" || !r.valid(r.Query) {
+	if !r.Query.IsRepositoryCatalog() || !r.valid(r.Query) {
 		return StreamSpec{}, ErrProtocol
 	}
 	h := sha256.New()
@@ -78,7 +78,7 @@ func RepositoryCatalogSpec(r CatalogResult) (StreamSpec, error) {
 // encoding's digest to the expected stream. No aggregate JSON decoder buffer.
 func DecodeRepositoryCatalog(source io.Reader, q CatalogRequest, spec StreamSpec) (CatalogResult, error) {
 	var z CatalogResult
-	if q.Operation != "repository_catalog" || spec.Kind != "catalog_result" || spec.Length > MaxSpool {
+	if !q.IsRepositoryCatalog() || spec.Kind != "catalog_result" || spec.Length > MaxSpool {
 		return z, ErrProtocol
 	}
 	h := sha256.New()
@@ -119,7 +119,7 @@ func DecodeRepositoryCatalog(source io.Reader, q CatalogRequest, spec StreamSpec
 // catalogue bytes and verifies exact END/EOF before exposing decoded rows.
 func ReceiveCatalogStaged(r io.Reader, q CatalogRequest, stage io.ReadWriteSeeker) (CatalogResult, error) {
 	var z CatalogResult
-	if q.Operation != "repository_catalog" || stage == nil {
+	if !q.IsRepositoryCatalog() || stage == nil {
 		return z, ErrProtocol
 	}
 	spec, e := ReceiveStream(r, stage, "catalog_result", MaxSpool)

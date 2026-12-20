@@ -101,9 +101,6 @@ func (d *decoder) field(max uint64) []byte {
 	return d.take(n)
 }
 func (d *decoder) complete() bool { return d.err == nil && len(d.b) == 0 }
-func whiteSpace(r rune) bool {
-	return r >= 9 && r <= 13 || r == 0x20 || r == 0x85 || r == 0xa0 || r == 0x1680 || r >= 0x2000 && r <= 0x200a || r == 0x2028 || r == 0x2029 || r == 0x202f || r == 0x205f || r == 0x3000
-}
 func validText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 
 // ValidateCommitMetadata lets the local coordinator reject invalid input
@@ -123,17 +120,7 @@ func validateMetadata(m []byte, changed bool) error {
 	d := decoder{b: m}
 	d.tag("DOT-COMMIT-METADATA-V1")
 	msg := d.field(4096)
-	if !validText(msg) {
-		return ErrInvalidInput
-	}
-	nonblank := false
-	for _, r := range string(msg) {
-		if !whiteSpace(r) {
-			nonblank = true
-			break
-		}
-	}
-	if !nonblank {
+	if !history.ValidCommitMessage(msg) {
 		return ErrInvalidInput
 	}
 	switch d.flag() {

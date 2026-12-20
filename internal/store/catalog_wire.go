@@ -134,7 +134,7 @@ func (a Authority) admitCatalog(ctx context.Context, q wire.CatalogRequest, r wi
 	strand, _ := history.ParseUUID(q.StrandID)
 	s := history.Scope{Repository: repo, Strand: strand}
 	switch q.Operation {
-	case "repository_catalog":
+	case "repository_catalog", wire.RepositoryCatalogMetadataOperation:
 		if r.Repository == nil {
 			return ErrUnavailable
 		}
@@ -240,7 +240,7 @@ func (a Authority) runCatalog(ctx context.Context, q wire.CatalogRequest) (wire.
 	s := history.Scope{Repository: repo, Strand: strand}
 	var err error
 	switch q.Operation {
-	case "repository_catalog":
+	case "repository_catalog", wire.RepositoryCatalogMetadataOperation:
 		out.Repository, out.Strands, err = a.repositoryCatalog(ctx, q)
 	case "repository_admit_v1":
 		err = a.admitRepository(ctx, repo)
@@ -371,7 +371,7 @@ func (a Authority) ServeCatalog(ctx context.Context, input io.Reader, output io.
 		}
 		return err
 	}
-	if q.Operation == "repository_catalog" {
+	if q.IsRepositoryCatalog() {
 		if _, e := wire.RepositoryCatalogSpec(r); e != nil {
 			status := wire.ErrLogIntegrity.Error()
 			if errors.Is(e, history.ErrLimit) {

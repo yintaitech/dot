@@ -124,6 +124,22 @@ Capability identifiers are an explicit stable allowlist, sorted and unique, for 
 
 Use existing V1 typed frame/HELLO, host-key pin, Authority id/activation/Principal comparison, per-command timeout, strict schema, staged digest/length + END/EOF and process exit. Add dedicated wire operations with exact typed fields (no generic command strings, no unsafe JSON passthrough to server process). Old Authority or client unknown operation => verified UNSUPPORTED where supported, otherwise UNKNOWN/INCOMPLETE as existing wire permits; no fallback, no claim of success. Management mutation has one request per SSH session, no retry. Existing `repository_catalog` V1 reused without new authority scope or authorization relaxation. No protocol version bump solely for additive operations if older peers already fail closed; independent compatibility tests required. Do not invent a management receipt protocol: authority commits DB operation once per invocation, not per retry; success only verified response with exact IDs. `INCOMPLETE`/exit 5 means unknown when execution may have occurred. Caller must reconcile authoritative inventory and key state, **never blindly recreate** (especially duplicate Principal labels; a matching label is not proof of original operation). Explicit known duplicate name is conflict before write, but cannot settle older uncertain creation by name alone. Local operator can investigate; no new automatic request identity/idempotent management ledger. Exact ordinary key add/revoke repeat may be authorized after state reconciliation using existing idempotence; no auto replay on uncertain connection. No asset Commit, Add, Result/Resolve semantics changed.
 
+#### Repository catalog metadata projection (opt-in)
+
+The original `repository_catalog` operation and its exact canonical result are
+unchanged. Ordinary clients may explicitly send `repository_catalog_metadata_v1`
+with identical selectors and authorization; each row adds `commitment`,
+`committed_at`, and `message` (omitted at Genesis). All fields are captured
+in one authorized head snapshot; no per-Strand history query, context, or
+new authority scope is introduced. Metadata is bounded to 36,928 bytes in
+SQL before reading; malformed or oversized metadata fails with integrity error.
+The legacy query does not read it. The same nonblank UTF-8 message grammar
+applies to commits and this projection. `remote status --features commit_metadata`
+opts in to this ordinary-lane capability; no unsolicited advertisement or
+implicit downgrade on failed discovery. The `repository catalog --features commit_metadata`
+CLI explicitly selects the extension. Default CLI operations work with old
+and new peers without requiring this feature.
+
 ### 5.1 Machine result contract (R04)
 
 Retain DD-02 status and exit-code semantics, with explicit operation-specific ambiguity. Machine envelope uses `schema:dot-cli/1`, exact command, `status`, sanitized `reason`, `authority_binding` and verified `serving_authority_binding` when known, and `authority_outcome` = ACCEPTED/NOT_ACCEPTED/UNKNOWN/null for mutations (null for reads or before any authority query). This is the outcome of **this invocation**, not an immutable management receipt or business Commit terminal; ACCEPTED and NOT_ACCEPTED describe confirmed execution or refusal, not a new durable request lifecycle. Complete successful create returns actual UUID, exact label and requested scope/initial grant; accepted key lifecycle returns exact binding and durable result. No newly created or protected target ID in unknown/denied output (verified serving Authority identity may still be reported), no invented receipt or request key, local_state null (no local workspace). Query JSON is complete envelope; JSONL begin/item/complete with verified scope/count and END/EOF, no partial successful list or fake empty. Exit code, complete envelope and exact authenticated IDs must agree; stdout error or abrupt process failure cannot be treated as success.

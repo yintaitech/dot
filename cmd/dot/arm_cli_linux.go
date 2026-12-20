@@ -95,7 +95,7 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 	}
 	allowed := map[string][]string{
 		"remote status":                {"--remote", "--features"},
-		"repository catalog":           {"--remote", "--repository", "--name"},
+		"repository catalog":           {"--remote", "--repository", "--name", "--features"},
 		"admin namespace create":       {"--remote", "--name"},
 		"admin namespace list":         {"--remote"},
 		"admin repository create":      {"--remote", "--name", "--admin"},
@@ -136,10 +136,13 @@ func parseARMOptions(args []string, n int) (armOptions, error) {
 	}
 	switch o.command {
 	case "remote status":
-		if o.features != "" && o.features != wire.ARMRetirementCapability {
+		if o.features != "" && o.features != wire.ARMRetirementCapability && o.features != wire.CatalogMetadataFeature {
 			return o, store.ErrInvalidInput
 		}
 	case "repository catalog":
+		if o.features != "" && o.features != wire.CatalogMetadataFeature {
+			return o, store.ErrInvalidInput
+		}
 		if (o.name == "") == (o.repository == "") || (o.name != "" && !wire.ValidRepositoryLocator(o.name)) ||
 			(o.repository != "" && !exactARMUUID(o.repository)) {
 			return o, store.ErrInvalidInput
@@ -300,6 +303,9 @@ func runARM(args []string, n int) int {
 			return finish(nil, nil)
 		}
 		q := wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: p.AuthorityID, ActivationID: p.ActivationID, Name: o.name, RepositoryID: o.repository}
+		if o.features == wire.CatalogMetadataFeature {
+			q.Operation = wire.RepositoryCatalogMetadataOperation
+		}
 		r, x := sshtransport.RunCatalog(ctx, p, binding, q, stage)
 		if x != nil {
 			switch {
@@ -386,7 +392,18 @@ func runARM(args []string, n int) int {
 	var sent bool
 	var x error
 	if op == "arm_status" {
-		r, sent, x = status(ctx, q, management && o.features != "")
+		if o.features == wire.CatalogMetadataFeature {
+			if management {
+				e.Status, e.Reason = "INVALID_INPUT", "ORDINARY_PROFILE_REQUIRED"
+				return finish(nil, nil)
+			}
+			// An explicit metadata probe must not reinterpret a protocol or
+			// identity failure as successful legacy capability discovery.
+			q.FeatureSet = wire.CatalogMetadataFeature
+			r, sent, x = sshtransport.RunARM(ctx, p, q, stage, false)
+		} else {
+			r, sent, x = status(ctx, q, management && o.features == wire.ARMRetirementCapability)
+		}
 	} else {
 		r, sent, x = sshtransport.RunARM(ctx, p, q, stage, management)
 	}

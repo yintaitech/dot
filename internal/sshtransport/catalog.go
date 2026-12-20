@@ -86,7 +86,7 @@ func RunCatalog(ctx context.Context, p Profile, original string, q wire.CatalogR
 			return zero, err
 		}
 		source := io.MultiReader(&prefix, out)
-		if q.Operation == "repository_catalog" {
+		if q.IsRepositoryCatalog() {
 			stage, err := os.OpenFile(filepath.Join(dir, "catalog"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 			if err != nil {
 				return zero, err

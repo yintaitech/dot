@@ -171,3 +171,28 @@ func TestRetirementOptInAndAuditShape(t *testing.T) {
 		t.Fatal("impossible retirement actor accepted")
 	}
 }
+
+func TestCatalogMetadataCapabilityOptIn(t *testing.T) {
+	id := Identity{AuthorityID: armA, ActivationID: armB, PrincipalID: armC}
+	q := ARMRequest{Operation: "arm_status", AuthorityID: armA, ActivationID: armB}
+	r := ARMResult{Query: q, Status: "OK", Items: []ARMItem{}, Remote: &ARMStatus{
+		AuthorityID: armA, ActivationID: armB, PrincipalID: armC, Lane: "ordinary", Database: "AVAILABLE", Protocol: "1",
+		Capabilities: ARMCatalogMetadataCapabilities(),
+	}}
+	if r.valid(q, id) {
+		t.Fatal("unsolicited capability breaks legacy status")
+	}
+	q.FeatureSet = CatalogMetadataFeature
+	r.Query = q
+	if !q.Valid() || !r.valid(q, id) {
+		t.Fatal("explicit ordinary feature rejected")
+	}
+	r.Remote.Lane = "management"
+	if r.valid(q, id) {
+		t.Fatal("ordinary capability advertised on management lane")
+	}
+	q.Operation = "arm_repository_list"
+	if q.Valid() {
+		t.Fatal("feature discovery accepted on inventory")
+	}
+}

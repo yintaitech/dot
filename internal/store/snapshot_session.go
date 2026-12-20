@@ -70,7 +70,7 @@ func (a Authority) ServeSession(ctx context.Context, input io.Reader, output io.
 			return wire.ErrProtocol
 		}
 		return a.ServeAdd(ctx, r, output, trusted, servingBinding[0], servingBinding[1:]...)
-	case "repository_catalog", "repository_admit_v1", "strand_find_v1", "strand_list", "verify", "admin_list", "admin_grant", "admin_revoke":
+	case "repository_catalog", wire.RepositoryCatalogMetadataOperation, "repository_admit_v1", "strand_find_v1", "strand_list", "verify", "admin_list", "admin_grant", "admin_revoke":
 		return a.ServeCatalog(ctx, r, output, trusted)
 	case "show", "diff":
 		return a.ServeDetail(ctx, r, output, trusted)

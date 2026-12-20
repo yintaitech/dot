@@ -13,6 +13,8 @@ import (
 func TestARMCLIExactSelection(t *testing.T) {
 	cases := [][]string{
 		{"repository", "catalog", "--remote", "profile", "--name", "ns/repo"},
+		{"repository", "catalog", "--remote", "profile", "--name", "ns/repo", "--features", "commit_metadata"},
+		{"remote", "status", "--remote", "profile", "--features", "commit_metadata"},
 		{"admin", "authority", "list", "--format", "jsonl"},
 		{"admin", "repository", "list", "--remote", "admin", "--namespace", "ns"},
 		{"remote", "status", "--remote", "profile", "--format", "json"},
@@ -96,5 +98,18 @@ func TestARMPrincipalExplicitRemoteOnly(t *testing.T) {
 	o, e := parseARMOptions(a, 3)
 	if e == nil || o.format != "json" {
 		t.Fatal("invalid page limit did not preserve machine format")
+	}
+}
+
+func TestCatalogMetadataFeatureSelection(t *testing.T) {
+	base := []string{"repository", "catalog", "--remote", "profile", "--name", "ns/repo"}
+	for _, feature := range []string{"unknown", "principal_retirement"} {
+		if _, err := parseARMOptions(append(append([]string{}, base...), "--features", feature), 2); err == nil {
+			t.Fatal("accepted invalid catalog feature", feature)
+		}
+	}
+	o, err := parseARMOptions(base, 2)
+	if err != nil || o.features != "" {
+		t.Fatal("legacy command no longer defaults to the legacy query", o, err)
 	}
 }

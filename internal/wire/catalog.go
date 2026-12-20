@@ -15,8 +15,17 @@ import (
 const MaxCatalogRows = 100000
 const MaxRepositoryCatalogRows = 200000
 
+const RepositoryCatalogMetadataOperation = "repository_catalog_metadata_v1"
+const CatalogMetadataFeature = "commit_metadata"
+
+// IsRepositoryCatalog includes the explicit metadata projection without
+// changing the legacy operation's grammar or canonical response.
+func (q CatalogRequest) IsRepositoryCatalog() bool {
+	return q.Operation == "repository_catalog" || q.Operation == RepositoryCatalogMetadataOperation
+}
+
 func catalogRowLimit(q CatalogRequest) int {
-	if q.Operation == "repository_catalog" {
+	if q.IsRepositoryCatalog() {
 		return MaxRepositoryCatalogRows
 	}
 	return MaxCatalogRows
@@ -43,7 +52,7 @@ func (q CatalogRequest) valid() bool {
 		return false
 	}
 	switch q.Operation {
-	case "repository_catalog":
+	case "repository_catalog", RepositoryCatalogMetadataOperation:
 		return (q.RepositoryID != "") != (q.Name != "") && (q.Name == "" || ValidRepositoryLocator(q.Name)) && q.StrandID == "" && q.PrincipalID == "" && q.Role == ""
 	case "repository_admit_v1":
 		return q.RepositoryID != "" && q.StrandID == "" && q.Name == "" && q.PrincipalID == "" && q.Role == ""
@@ -145,11 +154,11 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 		len(r.Strands) > catalogRowLimit(q) || len(r.Grants) > MaxCatalogRows {
 		return false
 	}
-	if q.Operation != "strand_find_v1" && q.Operation != "strand_list" && q.Operation != "strand_create" && q.Operation != "repository_catalog" && len(r.Strands) != 0 ||
+	if q.Operation != "strand_find_v1" && q.Operation != "strand_list" && q.Operation != "strand_create" && !q.IsRepositoryCatalog() && len(r.Strands) != 0 ||
 		q.Operation != "admin_list" && len(r.Grants) != 0 {
 		return false
 	}
-	if q.Operation == "repository_catalog" {
+	if q.IsRepositoryCatalog() {
 		if r.Repository == nil || !uuid(r.Repository.RepositoryID) || !history.ValidCatalogLabel(r.Repository.Name) || !catalogRole(r.Repository.Role) ||
 			q.RepositoryID != "" && r.Repository.RepositoryID != q.RepositoryID || q.Name != "" && r.Repository.Name != q.Name {
 			return false
@@ -186,14 +195,15 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 		if r.Repository != nil && (!history.ValidStrandName(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
 			return false
 		}
-		// Legacy catalog rows omit the overview; only repository catalogs may
-		// carry it, and partially populated or invalid metadata is rejected.
-		if s.Commitment != "" || s.Message != "" || s.CommittedAt != "" {
-			if r.Repository == nil || !hexLower(s.Commitment, 64) || !catalogTimestamp(s.CommittedAt) ||
-				!utf8.ValidString(s.Message) || len(s.Message) > 4096 || strings.ContainsRune(s.Message, 0) ||
-				(s.Sequence == "0") != (s.Message == "") {
+		if q.Operation == RepositoryCatalogMetadataOperation {
+			if !hexLower(s.Commitment, 64) || !catalogTimestamp(s.CommittedAt) ||
+				(s.Sequence == "0" && s.Message != "") ||
+				(s.Sequence != "0" && !history.ValidCommitMessage([]byte(s.Message))) {
 				return false
 			}
+		} else if s.Commitment != "" || s.Message != "" || s.CommittedAt != "" {
+			// Never send or accept an extended row for a legacy request.
+			return false
 		}
 		names[s.RepositoryID+"\x00"+s.Name] = true
 		last = key
@@ -226,7 +236,7 @@ func SendCatalog(send func(Frame) error, q CatalogRequest, r CatalogResult) erro
 	if !r.valid(q) {
 		return ErrProtocol
 	}
-	if q.Operation == "repository_catalog" {
+	if q.IsRepositoryCatalog() {
 		spec, err := RepositoryCatalogSpec(r)
 		if err != nil {
 			return err
