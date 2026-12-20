@@ -101,7 +101,7 @@ func (d *decoder) field(max uint64) []byte {
 	return d.take(n)
 }
 func (d *decoder) complete() bool { return d.err == nil && len(d.b) == 0 }
-func validText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
+func validText(b []byte) bool     { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 
 // ValidateCommitMetadata lets the local coordinator reject invalid input
 // before it replaces a prior approved package; DecodeInput still checks
