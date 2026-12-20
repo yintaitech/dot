@@ -181,6 +181,16 @@ c3_fixture() (
  c3_config true
  restart_c3
  source packaging/authority/arm-retirement-c3-smoke.sh
+ # Export only the uninstrumented image that just passed the actual C3 and
+ # retirement tests. The summary includes the helper digest for deployment.
+ if [[ -n ${DOT_ARM_KEYS_ARTIFACT_DIR:-} ]]; then
+  [[ "$DOT_ARM_KEYS_ARTIFACT_DIR" == /* && -d "$DOT_ARM_KEYS_ARTIFACT_DIR" ]]
+  test "$keys_image" = "$prod_image"
+  printf '%s\n' "$digest" > "$DOT_ARM_KEYS_ARTIFACT_DIR/helper.sha256"
+  docker save "$keys_image" -o "$DOT_ARM_KEYS_ARTIFACT_DIR/image.tar"
+  (cd "$DOT_ARM_KEYS_ARTIFACT_DIR"; sha256sum image.tar > image.tar.sha256)
+  printf '%s\n' "$keys_image" > "$DOT_ARM_KEYS_ARTIFACT_DIR/local-image.txt"
+ fi
  docker rm -f "$authority" >/dev/null
  sudo rm "$root/authority/arm-01c.json"
  start_authority
