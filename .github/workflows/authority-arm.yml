@@ -1,0 +1,70 @@
+name: Dot Authority ARM variant
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/authority-arm.yml'
+      - 'packaging/authority/build-arm-release.sh'
+      - 'packaging/authority/publish-arm-release.sh'
+      - 'packaging/authority/arm-c3-smoke.sh'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Dot release tag (e.g. v1.0.2)
+        required: true
+        default: v1.0.2
+        type: string
+permissions:
+  contents: read
+jobs:
+  test-variant:
+    if: github.repository == 'yintaitech/dot' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and test the exact opt-in ARM image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOT_ARM_VERSION: ${{ inputs.version || 'v1.0.2' }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/arm-image"
+          bash packaging/authority/build-arm-release.sh "$DOT_ARM_VERSION" "$RUNNER_TEMP/arm-image"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: dot-authority-arm-image
+          path: |
+            ${{ runner.temp }}/arm-image/image.tar
+            ${{ runner.temp }}/arm-image/image.tar.sha256
+            ${{ runner.temp }}/arm-image/local-image.txt
+            ${{ runner.temp }}/arm-image/helper.sha256
+            ${{ runner.temp }}/arm-image/base-source.txt
+          if-no-files-found: error
+  publish-variant:
+    needs: test-variant
+    if: github.repository == 'yintaitech/dot' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: dot-authority-arm-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: dot-authority-arm-image
+          path: arm-image
+      - name: Publish separate ARM image, never overwrite another image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOT_ARM_VERSION: ${{ inputs.version }}
+        run: bash packaging/authority/publish-arm-release.sh "$DOT_ARM_VERSION" arm-image

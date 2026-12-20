@@ -1,0 +1,7 @@
+# Optional ARM Authority image
+
+The default release image, `ghcr.io/yintaitech/dot:vX.Y.Z`, does not include the root key helper. The separate `ghcr.io/yintaitech/dot:vX.Y.Z-arm` adds the existing restricted ARM key-management helper. Use it only for deployments that intentionally enable key management. The image does not contain configuration, keys, or audit data.
+
+After the base release is published, run **Dot Authority ARM variant** on `main` with the published version. It validates the original release source record and base image digest, requires the helper sources and its packaging to match the release commit, and runs the real disposable PostgreSQL/TLS/SSH C3 and retirement smoke on the image it saves. Only the isolated publication job receives package write permission. It publishes the tested image to the separate version tag, refuses to replace a tag that resolves to a different image, and reports the canonical digest and helper SHA-256 in the workflow summary. PR runs never publish.
+
+Pin the reported registry digest for deployment. Preserve the existing Authority config, host keys, database, spool and audit mounts. When moving from a locally built variant, compare the existing configured `helper_sha256` to the summary. If they differ, treat updating the helper binding and swapping the image as one maintenance operation with a rollback to both old values. Never clear the audit or bypass its preflight.
