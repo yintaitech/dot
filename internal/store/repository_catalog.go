@@ -22,7 +22,7 @@ func catalogCommitMessage(metadata []byte, sequence int64) (string, error) {
 		return "", nil
 	}
 	if ValidateCommitMetadata(metadata, true) != nil { return "", history.ErrIntegrity }
-	prefix := []byte("DOT-COMMIT-METADATA-V1\\x00")
+	prefix := []byte("DOT-COMMIT-METADATA-V1\x00")
 	if !bytes.HasPrefix(metadata, prefix) { return "", history.ErrIntegrity }
 	off := len(prefix)
 	if len(metadata)-off < 8 { return "", history.ErrIntegrity }
