@@ -1,9 +1,7 @@
 package store
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
@@ -23,52 +21,18 @@ func catalogCommitMessage(metadata []byte, sequence int64) (string, error) {
 		}
 		return "", nil
 	}
-	if ValidateCommitMetadata(metadata, true) != nil {
+	if validateMetadata(metadata, true) != nil {
 		return "", history.ErrIntegrity
 	}
-	prefix := []byte("DOT-COMMIT-METADATA-V1\x00")
-	if !bytes.HasPrefix(metadata, prefix) {
-		return "", history.ErrIntegrity
-	}
-	off := len(prefix)
-	if len(metadata)-off < 8 {
-		return "", history.ErrIntegrity
-	}
-	n := binary.BigEndian.Uint64(metadata[off : off+8])
-	off += 8
-	if n > 4096 || n > uint64(len(metadata)-off) {
-		return "", history.ErrIntegrity
-	}
-	message := metadata[off : off+int(n)]
-	off += int(n)
-	if off >= len(metadata) {
-		return "", history.ErrIntegrity
-	}
-	flag := metadata[off]
-	off++
-	switch flag {
-	case 0:
-		if off != len(metadata) {
-			return "", history.ErrIntegrity
-		}
-	case 1:
-		if len(metadata)-off < 8 {
-			return "", history.ErrIntegrity
-		}
-		length := binary.BigEndian.Uint64(metadata[off : off+8])
-		off += 8
-		if length > 32768 || length != uint64(len(metadata)-off) {
-			return "", history.ErrIntegrity
-		}
-		off += int(length)
-	default:
-		return "", history.ErrIntegrity
-	}
-	if off != len(metadata) {
+	d := decoder{b: metadata}
+	d.tag("DOT-COMMIT-METADATA-V1")
+	message := d.field(4096)
+	if d.err != nil {
 		return "", history.ErrIntegrity
 	}
 	return string(message), nil
 }
+
 // A complete authorized catalog, including an empty repository. Parent lock
 // excludes creation/ACL mutations during membership capture. Individual pins
 // are captured under normal Strand locks; no global Revision is introduced.
@@ -148,7 +112,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	header := &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}
 	e4metrics.Count("repository_catalog_member_statements", 1)
 	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id,r.change_digest,r.metadata,r.accepted_at
- FROM dot.strands s JOIN dot.revisions r
+ FROM dot.strands s LEFT JOIN dot.revisions r
  ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
  WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1, history.MaxStrandNameBytes)
 	if err != nil {
@@ -169,7 +133,7 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		var strandName pgtype.Text
 		var seq int64
 		var changeDigest, metadata []byte
-		var acceptedAt time.Time
+		var acceptedAt pgtype.Timestamptz
 		if err = rows.Scan(&sid, &strandName, &seq, &rid, &changeDigest, &metadata, &acceptedAt); err != nil {
 			return header, nil, err
 		}
@@ -181,10 +145,10 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 			return header, nil, history.ErrIntegrity
 		}
 		message, e := catalogCommitMessage(metadata, seq)
-		if e != nil || len(changeDigest) != 32 || acceptedAt.IsZero() {
+		if e != nil || len(changeDigest) != 32 || !acceptedAt.Valid || acceptedAt.InfinityModifier != pgtype.Finite || acceptedAt.Time.IsZero() {
 			return header, nil, history.ErrIntegrity
 		}
-		row := wire.CatalogStrand{RepositoryID: header.RepositoryID, RepositoryName: header.Name, StrandID: wireUUID(uuid(sid)), Name: strandName.String, RevisionID: wireUUID(uuid(rid)), Sequence: strconv.FormatInt(seq, 10), Role: header.Role, Commitment: hex.EncodeToString(changeDigest), Message: message, CommittedAt: acceptedAt.UTC().Format(time.RFC3339Nano)}
+		row := wire.CatalogStrand{RepositoryID: header.RepositoryID, RepositoryName: header.Name, StrandID: wireUUID(uuid(sid)), Name: strandName.String, RevisionID: wireUUID(uuid(rid)), Sequence: strconv.FormatInt(seq, 10), Role: header.Role, Commitment: hex.EncodeToString(changeDigest), Message: message, CommittedAt: acceptedAt.Time.UTC().Format(time.RFC3339Nano)}
 		raw, e := json.Marshal(row)
 		if e != nil {
 			return header, nil, e

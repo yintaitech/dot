@@ -105,9 +105,9 @@ type CatalogStrand struct {
 	RevisionID     string `json:"revision_id"`
 	Sequence       string `json:"sequence"`
 	Role           string `json:"effective_role"`
-	Commitment     string `json:"commitment"`
-	Message        string `json:"message"`
-	CommittedAt    string `json:"committed_at"`
+	Commitment     string `json:"commitment,omitempty"`
+	Message        string `json:"message,omitempty"`
+	CommittedAt    string `json:"committed_at,omitempty"`
 }
 
 type CatalogGrant struct {
@@ -183,8 +183,17 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 			q.RepositoryID != "" && s.RepositoryID != q.RepositoryID {
 			return false
 		}
-		if r.Repository != nil && (!history.ValidStrandName(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role || !hexLower(s.Commitment, 64) || !catalogTimestamp(s.CommittedAt) || !utf8.ValidString(s.Message) || len(s.Message) > 4096 || strings.ContainsRune(s.Message, 0)) {
+		if r.Repository != nil && (!history.ValidStrandName(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
 			return false
+		}
+		// Legacy catalog rows omit the overview; only repository catalogs may
+		// carry it, and partially populated or invalid metadata is rejected.
+		if s.Commitment != "" || s.Message != "" || s.CommittedAt != "" {
+			if r.Repository == nil || !hexLower(s.Commitment, 64) || !catalogTimestamp(s.CommittedAt) ||
+				!utf8.ValidString(s.Message) || len(s.Message) > 4096 || strings.ContainsRune(s.Message, 0) ||
+				(s.Sequence == "0") != (s.Message == "") {
+				return false
+			}
 		}
 		names[s.RepositoryID+"\x00"+s.Name] = true
 		last = key

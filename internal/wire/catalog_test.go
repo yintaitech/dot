@@ -21,6 +21,10 @@ func TestCatalogCompleteAndScope(t *testing.T) {
 	if err := SendCatalog(send, q, r); err != nil {
 		t.Fatal(err)
 	}
+	rowJSON, err := json.Marshal(row)
+	if err != nil || bytes.Contains(rowJSON, []byte(`"commitment"`)) || bytes.Contains(rowJSON, []byte(`"committed_at"`)) || bytes.Contains(rowJSON, []byte(`"message"`)) {
+		t.Fatal("legacy strand list row shape changed", string(rowJSON), err)
+	}
 	raw := bytes.Clone(b.Bytes())
 	if got, err := ReceiveCatalog(bytes.NewReader(raw), q); err != nil || len(got.Strands) != 1 || got.Strands[0] != row {
 		t.Fatal(got, err)
@@ -102,6 +106,15 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 	check(r, true) // empty repo retains exact identity
 	r.Strands = []CatalogStrand{{RepositoryID: repo, RepositoryName: q.Name, StrandID: "00000000-0000-4000-8000-000000000002", Name: "same", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator", Commitment: strings.Repeat("a", 64), CommittedAt: "2026-01-02T03:04:05Z"}}
 	check(r, true)
+	complete := r.Strands[0]
+	r.Strands[0].Commitment = ""
+	check(r, false) // partial metadata is not a legacy row
+	r.Strands[0].CommittedAt = ""
+	check(r, true) // older authorities remain readable
+	r.Strands[0] = complete
+	r.Strands[0].Message = "unexpected genesis message"
+	check(r, false)
+	r.Strands[0] = complete
 	r.Strands[0].RepositoryID = r.Strands[0].StrandID
 	check(r, false)
 	r.Strands[0].RepositoryID = repo
