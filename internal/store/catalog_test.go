@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yintaitech/dot/internal/binding"
+	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
 
@@ -172,5 +175,106 @@ func TestPostgresCatalogLabelBoundary(t *testing.T) {
 	// Database constraint applies even to direct SQL.
 	if _, e = admin.Exec(ctx, "UPDATE dot.strands SET name=$1 WHERE repository_id=$2 AND strand_id=$3", oversized, sqlID(repo), sqlID(s.Strand)); e == nil {
 		t.Fatal("database accepted invalid Strand name")
+	}
+}
+
+func TestPostgresCatalogMetadataProjection(t *testing.T) {
+	if os.Getenv("DOT_E1_PG_FIXTURE") != "1" {
+		t.Skip("disposable PG fixture only")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	admin, err := pgx.Connect(ctx, fixtureDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	bootstrap, err := pgx.Connect(ctx, fixtureDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bootstrap.Close(ctx)
+	if _, err = bootstrap.Exec(ctx, "SET ROLE dot_bootstrap"); err != nil {
+		t.Fatal(err)
+	}
+	a := Authority{Conn: fixtureRuntime(t, ctx), Actor: Actor{Principal: fixtureID(3)}}
+	repo, err := BootstrapRepository(ctx, bootstrap, "fixture/catalog metadata projection", a.Actor.Principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, genesis, err := a.CreateStrand(ctx, repo, "customer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("fact")
+	content := history.Content{Digest: binding.Hash(data), Length: uint64(len(data))}
+	contextValue := []byte("not projected")
+	metadata := binding.Metadata([]byte("latest update"), &contextValue)
+	desc, digest := commitFixture(s, a.Actor.Principal, fixtureID(196), genesis, nil, []InputChange{{Path: "fact.txt", Operation: 1, New: &content}}, metadata)
+	accepted, err := a.Commit(ctx, s, desc, metadata, digest, map[binding.Digest][]byte{content.Digest: data})
+	if err != nil || accepted.Status != "ACCEPTED" || accepted.Accepted == nil || accepted.Accepted.Sequence != 1 {
+		t.Fatal(accepted, err)
+	}
+	id := wire.Identity{AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", PrincipalID: wireUUID(a.Actor.Principal)}
+	q := wire.CatalogRequest{Operation: "repository_catalog", AuthorityID: id.AuthorityID, ActivationID: id.ActivationID, RepositoryID: wireUUID(repo)}
+	exchange := func(q wire.CatalogRequest) wire.CatalogResult {
+		t.Helper()
+		var input, output bytes.Buffer
+		if err := wire.WriteHello(&input); err != nil {
+			t.Fatal(err)
+		}
+		if err := wire.WriteCatalogRequest(&input, q); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.ServeSession(ctx, &input, &output, id, t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wire.ReadHelloAck(&output, id.AuthorityID, id.ActivationID); err != nil {
+			t.Fatal(err)
+		}
+		r, err := wire.ReceiveCatalog(&output, q)
+		if err != nil || len(r.Strands) != 1 {
+			t.Fatal(r, err)
+		}
+		return r
+	}
+	legacy := exchange(q).Strands[0]
+	if legacy.Sequence != "1" || legacy.Commitment != "" || legacy.Message != "" || legacy.CommittedAt != "" {
+		t.Fatal("legacy catalog changed", legacy)
+	}
+	q.Operation = wire.RepositoryCatalogMetadataOperation
+	projected := exchange(q).Strands[0]
+	var commitment string
+	var committedAt time.Time
+	if err := admin.QueryRow(ctx, "SELECT encode(change_digest,'hex'),accepted_at FROM dot.revisions WHERE repository_id=$1 AND strand_id=$2 AND seq=1", scopeArgs(s)...).Scan(&commitment, &committedAt); err != nil {
+		t.Fatal(err)
+	}
+	if projected.Message != "latest update" || projected.Commitment != commitment || projected.CommittedAt != committedAt.UTC().Format(time.RFC3339Nano) {
+		t.Fatal("wrong committed projection", projected)
+	}
+	projected.Commitment, projected.Message, projected.CommittedAt = "", "", ""
+	if projected != legacy {
+		t.Fatal("metadata query changed the exact captured pin", projected, legacy)
+	}
+	// Only after a real accepted fixture commit, check the read-side size
+	// boundary on this disposable test row. Restore the exact original bytes.
+	updateMetadata := func(value []byte) error {
+		_, err := admin.Exec(ctx, "UPDATE dot.revisions SET metadata=$3 WHERE repository_id=$1 AND strand_id=$2 AND seq=1", append(scopeArgs(s), value)...)
+		return err
+	}
+	defer func() {
+		if err := updateMetadata(metadata); err != nil {
+			t.Error("restore fixture metadata", err)
+		}
+	}()
+	if err := updateMetadata(make([]byte, 36929)); err != nil {
+		t.Fatal(err)
+	}
+	if _, rows, err := a.repositoryCatalog(ctx, q); !errors.Is(err, history.ErrIntegrity) || rows != nil {
+		t.Fatal("oversize projection did not fail closed", err)
+	}
+	q.Operation = "repository_catalog"
+	if got := exchange(q).Strands[0]; got != legacy {
+		t.Fatal("legacy query inspected projection-only metadata", got)
 	}
 }

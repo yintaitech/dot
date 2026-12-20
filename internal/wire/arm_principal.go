@@ -145,3 +145,18 @@ func validARMCapabilities(lane string, c []string, extended ...bool) bool {
 	}
 	return false
 }
+
+// ARMCatalogMetadataCapabilities extends only an explicitly requested
+// ordinary-lane status. Old clients see their original exact capability list.
+func ARMCatalogMetadataCapabilities() []string {
+	out := append(ARMCapabilities("ordinary"), CatalogMetadataFeature)
+	slices.Sort(out)
+	return out
+}
+
+func validARMStatusCapabilities(lane string, c []string, feature string) bool {
+	if feature == CatalogMetadataFeature && lane == "ordinary" && slices.Equal(c, ARMCatalogMetadataCapabilities()) {
+		return true
+	}
+	return validARMCapabilities(lane, c, feature == ARMRetirementCapability)
+}

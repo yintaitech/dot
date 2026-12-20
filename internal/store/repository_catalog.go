@@ -2,14 +2,36 @@ package store
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
+
+// catalogCommitMessage extracts the validated message from canonical metadata.
+func catalogCommitMessage(metadata []byte, sequence int64) (string, error) {
+	if sequence == 0 {
+		if metadata != nil {
+			return "", history.ErrIntegrity
+		}
+		return "", nil
+	}
+	if validateMetadata(metadata, true) != nil {
+		return "", history.ErrIntegrity
+	}
+	d := decoder{b: metadata}
+	d.tag("DOT-COMMIT-METADATA-V1")
+	message := d.field(4096)
+	if d.err != nil {
+		return "", history.ErrIntegrity
+	}
+	return string(message), nil
+}
 
 // A complete authorized catalog, including an empty repository. Parent lock
 // excludes creation/ACL mutations during membership capture. Individual pins
@@ -89,7 +111,13 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 	// artificial repository-wide revision or retained per-member locks.
 	header := &wire.CatalogRepository{RepositoryID: wireUUID(repo), Name: name, Role: roleText(role)}
 	e4metrics.Count("repository_catalog_member_statements", 1)
-	rows, err := tx.Query(ctx, `SELECT s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id
+	metadataProjection := q.Operation == wire.RepositoryCatalogMetadataOperation
+	columns := "s.strand_id,CASE WHEN octet_length(s.name)<=$3 THEN s.name ELSE NULL END,s.head_seq,r.revision_id"
+	if metadataProjection {
+		// Bound metadata in PostgreSQL before any bytes reach the Go process.
+		columns += ",r.change_digest,CASE WHEN octet_length(r.metadata)<=36928 THEN r.metadata ELSE NULL END,octet_length(r.metadata),r.accepted_at"
+	}
+	rows, err := tx.Query(ctx, `SELECT `+columns+`
  FROM dot.strands s LEFT JOIN dot.revisions r
  ON (r.repository_id,r.strand_id,r.seq)=(s.repository_id,s.strand_id,s.head_seq)
  WHERE s.repository_id=$1 ORDER BY s.strand_id LIMIT $2`, sqlID(repo), wire.MaxRepositoryCatalogRows+1, history.MaxStrandNameBytes)
@@ -110,7 +138,15 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		var sid, rid pgtype.UUID
 		var strandName pgtype.Text
 		var seq int64
-		if err = rows.Scan(&sid, &strandName, &seq, &rid); err != nil {
+		var changeDigest, metadata []byte
+		var metadataLength pgtype.Int4
+		var acceptedAt pgtype.Timestamptz
+		if metadataProjection {
+			err = rows.Scan(&sid, &strandName, &seq, &rid, &changeDigest, &metadata, &metadataLength, &acceptedAt)
+		} else {
+			err = rows.Scan(&sid, &strandName, &seq, &rid)
+		}
+		if err != nil {
 			return header, nil, err
 		}
 		if !strandName.Valid || !history.ValidStrandName(strandName.String) || names[strandName.String] {
@@ -121,6 +157,18 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 			return header, nil, history.ErrIntegrity
 		}
 		row := wire.CatalogStrand{RepositoryID: header.RepositoryID, RepositoryName: header.Name, StrandID: wireUUID(uuid(sid)), Name: strandName.String, RevisionID: wireUUID(uuid(rid)), Sequence: strconv.FormatInt(seq, 10), Role: header.Role}
+		if metadataProjection {
+			if metadataLength.Valid && (metadataLength.Int32 > 36928 || int(metadataLength.Int32) != len(metadata) || metadata == nil) {
+				return header, nil, history.ErrIntegrity
+			}
+			message, e := catalogCommitMessage(metadata, seq)
+			if e != nil || len(changeDigest) != 32 || !acceptedAt.Valid || acceptedAt.InfinityModifier != pgtype.Finite || acceptedAt.Time.IsZero() {
+				return header, nil, history.ErrIntegrity
+			}
+			row.Commitment = hex.EncodeToString(changeDigest)
+			row.Message = message
+			row.CommittedAt = acceptedAt.Time.UTC().Format(time.RFC3339Nano)
+		}
 		raw, e := json.Marshal(row)
 		if e != nil {
 			return header, nil, e

@@ -21,6 +21,10 @@ func TestCatalogCompleteAndScope(t *testing.T) {
 	if err := SendCatalog(send, q, r); err != nil {
 		t.Fatal(err)
 	}
+	rowJSON, err := json.Marshal(row)
+	if err != nil || bytes.Contains(rowJSON, []byte(`"commitment"`)) || bytes.Contains(rowJSON, []byte(`"committed_at"`)) || bytes.Contains(rowJSON, []byte(`"message"`)) {
+		t.Fatal("legacy strand list row shape changed", string(rowJSON), err)
+	}
 	raw := bytes.Clone(b.Bytes())
 	if got, err := ReceiveCatalog(bytes.NewReader(raw), q); err != nil || len(got.Strands) != 1 || got.Strands[0] != row {
 		t.Fatal(got, err)
@@ -102,6 +106,11 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 	check(r, true) // empty repo retains exact identity
 	r.Strands = []CatalogStrand{{RepositoryID: repo, RepositoryName: q.Name, StrandID: "00000000-0000-4000-8000-000000000002", Name: "same", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "0", Role: "operator"}}
 	check(r, true)
+	legacy := r.Strands[0]
+	r.Strands[0].Commitment = strings.Repeat("a", 64)
+	r.Strands[0].CommittedAt = "2026-01-02T03:04:05Z"
+	check(r, false) // a legacy request must never receive the extension
+	r.Strands[0] = legacy
 	r.Strands[0].RepositoryID = r.Strands[0].StrandID
 	check(r, false)
 	r.Strands[0].RepositoryID = repo
@@ -113,8 +122,8 @@ func TestCompleteRepositoryCatalog(t *testing.T) {
 }
 
 func TestRepositoryCatalogStreamCanonical(t *testing.T) {
-	q := CatalogRequest{Operation: "repository_catalog", AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
-	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "fixture/客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "fixture/客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator"}}, Grants: []CatalogGrant{}}
+	q := CatalogRequest{Operation: RepositoryCatalogMetadataOperation, AuthorityID: "11111111-1111-4111-8111-111111111111", ActivationID: "22222222-2222-4222-8222-222222222222", RepositoryID: "00000000-0000-4000-8000-000000000001"}
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "fixture/客户 <&>", Role: "operator"}, Strands: []CatalogStrand{{RepositoryID: q.RepositoryID, RepositoryName: "fixture/客户 <&>", StrandID: "00000000-0000-4000-8000-000000000002", Name: "名称 <&>", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator", Commitment: strings.Repeat("b", 64), Message: "initial commit", CommittedAt: "2026-01-02T03:04:05Z"}}, Grants: []CatalogGrant{}}
 	raw, e := json.Marshal(r)
 	if e != nil {
 		t.Fatal(e)
@@ -174,5 +183,96 @@ func TestCatalogLabelByteBoundary(t *testing.T) {
 				t.Fatal("invalid label read", len(name))
 			}
 		}
+	}
+}
+
+func TestLegacyRepositoryCatalogBidirectional(t *testing.T) {
+	// Frozen v1.0.1 canonical bytes. A strict old decoder cannot consume
+	// any extra row fields, even empty ones. Both directions must reproduce
+	// the legacy request/result exactly, including canonical field order.
+	const request = `{"operation":"repository_catalog","authority_id":"11111111-1111-4111-8111-111111111111","activation_id":"22222222-2222-4222-8222-222222222222","repository_id":"00000000-0000-4000-8000-000000000001","strand_id":"","name":"","principal_id":"","role":""}`
+	const result = `{"query":` + request + `,"strands":[{"repository_id":"00000000-0000-4000-8000-000000000001","repository_name":"fixture/customers","strand_id":"00000000-0000-4000-8000-000000000002","strand_name":"customer","revision_id":"00000000-0000-4000-8000-000000000005","sequence":"1","effective_role":"operator"}],"grants":[],"verified_pin":null,"repository":{"repository_id":"00000000-0000-4000-8000-000000000001","name":"fixture/customers","effective_role":"operator"}}`
+	id := Identity{AuthorityID: armA, ActivationID: armB, PrincipalID: armC}
+	var b bytes.Buffer
+	if err := WriteFrame(&b, Frame{Type: Control, Payload: []byte(request)}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := ReadCatalogRequest(&b, id)
+	if err != nil || q.Operation != "repository_catalog" {
+		t.Fatal(q, err)
+	}
+	if err := WriteCatalogRequest(&b, q); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ReadFrame(&b)
+	if err != nil || string(f.Payload) != request {
+		t.Fatal("legacy request changed", err)
+	}
+	oldRaw := []byte(result)
+	r, err := DecodeRepositoryCatalog(bytes.NewReader(oldRaw), q, SnapshotSpec("catalog_result", oldRaw))
+	if err != nil || len(r.Strands) != 1 || r.Strands[0].Commitment != "" {
+		t.Fatal("new decoder rejected v1.0.1", r, err)
+	}
+	got, err := io.ReadAll(CatalogEncoding(r))
+	if err != nil || !bytes.Equal(got, oldRaw) {
+		t.Fatal("new encoder changed v1.0.1 bytes", string(got), err)
+	}
+	// Independently model the previous strict row schema.
+	var old struct {
+		Query   CatalogRequest `json:"query"`
+		Strands []struct {
+			RepositoryID   string `json:"repository_id"`
+			RepositoryName string `json:"repository_name"`
+			StrandID       string `json:"strand_id"`
+			Name           string `json:"strand_name"`
+			RevisionID     string `json:"revision_id"`
+			Sequence       string `json:"sequence"`
+			Role           string `json:"effective_role"`
+		} `json:"strands"`
+		Grants     []CatalogGrant     `json:"grants"`
+		Pin        *LogPin            `json:"verified_pin"`
+		Repository *CatalogRepository `json:"repository,omitempty"`
+	}
+	d := json.NewDecoder(bytes.NewReader(got))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&old); err != nil {
+		t.Fatal("old strict decoder rejected new legacy response", err)
+	}
+	canonical, err := json.Marshal(old)
+	if err != nil || !bytes.Equal(canonical, oldRaw) {
+		t.Fatal("old encoder differs", err)
+	}
+}
+
+func TestCatalogMetadataProjectionValidation(t *testing.T) {
+	q := CatalogRequest{Operation: RepositoryCatalogMetadataOperation, AuthorityID: armA, ActivationID: armB, RepositoryID: armC}
+	r := CatalogResult{Query: q, Repository: &CatalogRepository{RepositoryID: q.RepositoryID, Name: "fixture/customers", Role: "operator"}, Grants: []CatalogGrant{}, Strands: []CatalogStrand{{
+		RepositoryID: q.RepositoryID, RepositoryName: "fixture/customers", StrandID: "00000000-0000-4000-8000-000000000002",
+		Name: "customer", RevisionID: "00000000-0000-4000-8000-000000000005", Sequence: "1", Role: "operator",
+		Commitment: strings.Repeat("a", 64), CommittedAt: "2026-01-02T03:04:05Z", Message: "latest",
+	}}}
+	valid := r.Strands[0]
+	for _, message := range []string{"", "   ", "\t\n", "\u00a0\u2003\u3000", "bad\x00message", strings.Repeat("x", 4097)} {
+		r.Strands[0].Message = message
+		if _, err := RepositoryCatalogSpec(r); err == nil {
+			t.Fatal("accepted invalid non-genesis message", len(message))
+		}
+	}
+	r.Strands[0] = valid
+	if _, err := RepositoryCatalogSpec(r); err != nil {
+		t.Fatal(err)
+	}
+	r.Strands[0].Commitment, r.Strands[0].Message, r.Strands[0].CommittedAt = "", "", ""
+	if _, err := RepositoryCatalogSpec(r); err == nil {
+		t.Fatal("enhanced request accepted legacy response")
+	}
+	r.Strands[0] = valid
+	r.Strands[0].Sequence, r.Strands[0].Message = "0", ""
+	if _, err := RepositoryCatalogSpec(r); err != nil {
+		t.Fatal("genesis empty message", err)
+	}
+	r.Strands[0].Message = "unexpected"
+	if _, err := RepositoryCatalogSpec(r); err == nil {
+		t.Fatal("genesis accepted commit message")
 	}
 }

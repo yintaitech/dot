@@ -92,6 +92,48 @@ unset arm_fixture_b_authority
 start_authority
 echo 'DOT_ARM_RETIREMENT_RELEASE_COMPAT complete v100_on_v101=true v101_on_v100=true legacy_fail_closed=true'
 
+# Verify the catalog contract with the exact released v1.0.1 CLI and
+# Authority, before any Principal retirement. Keep the legacy binary out
+# of dist and production images. Compare the complete authorized nonempty
+# catalog data on both old and new Authority versions.
+v101="$c1files/dot-v1.0.1"
+curl -fLsS --retry 3 --max-time 90 -o "$v101" https://github.com/yintaitech/dot/releases/download/v1.0.1/dot-linux-amd64
+printf '%s  %s\n' d4d1d22500b23ca29cdd9ab071a867076ddc7e00a4dd753d49e4ddc5a07c8162 "$v101" | sha256sum -c
+chmod 0755 "$v101"
+v101_armclient(){
+ docker run --rm --network "$network" --user 10001:10001 --entrypoint /opt/dot/bin/dot \
+   -v "$root/client:/etc/dot:ro" -v "$root/fs:/client-fs:ro" \
+   -v "$v101:/opt/dot/bin/dot:ro" "$image" "$@"
+}
+catalog_args=(repository catalog --remote release --name fixture/synthetic --format json)
+v101_armclient "${catalog_args[@]}" | jq -ceS 'select(.status=="OK" and (.data.strands|length)>0)|.data' >"$c1files/catalog-v101-on-new"
+armclient "${catalog_args[@]}" | jq -ceS 'select(.status=="OK")|.data' >"$c1files/catalog-new-on-new-legacy"
+cmp "$c1files/catalog-v101-on-new" "$c1files/catalog-new-on-new-legacy"
+v101_armclient remote status --remote release --format json |
+ jq -e '.status=="OK" and .data.capabilities==["asset_history","repository_access","repository_catalog"]'
+armclient remote status --remote release --features commit_metadata --format json |
+ jq -e '.status=="OK" and .data.capabilities==["asset_history","commit_metadata","repository_access","repository_catalog"]'
+armclient "${catalog_args[@]}" --features commit_metadata >"$c1files/catalog-new-projection"
+jq -e '.status=="OK" and (.data.strands|length)>0 and all(.data.strands[]; (.commitment|test("^[0-9a-f]{64}$")) and (.committed_at|type=="string") and (if .sequence=="0" then (has("message")|not) else (.message|type=="string" and length>0) end) and (has("context")|not))' "$c1files/catalog-new-projection"
+jq -cS '.data|.strands |= map(del(.commitment,.committed_at,.message))' "$c1files/catalog-new-projection" >"$c1files/catalog-new-projection-pins"
+cmp "$c1files/catalog-v101-on-new" "$c1files/catalog-new-projection-pins"
+disable_c1_auth
+arm_fixture_b_authority=$v101
+start_authority
+armclient "${catalog_args[@]}" | jq -ceS 'select(.status=="OK")|.data' >"$c1files/catalog-new-on-v101"
+v101_armclient "${catalog_args[@]}" | jq -ceS 'select(.status=="OK")|.data' >"$c1files/catalog-v101-on-v101"
+cmp "$c1files/catalog-v101-on-new" "$c1files/catalog-new-on-v101"
+cmp "$c1files/catalog-new-on-v101" "$c1files/catalog-v101-on-v101"
+c1_expect 5 "$c1files/v101-no-projection" armclient "${catalog_args[@]}" --features commit_metadata
+jq -e '.status=="UNKNOWN" and .data==null' "$c1files/v101-no-projection"
+c1_expect 5 "$c1files/v101-no-discovery" armclient remote status --remote release --features commit_metadata --format json
+jq -e '.status=="UNKNOWN" and .data==null' "$c1files/v101-no-discovery"
+disable_c1_auth
+unset arm_fixture_b_authority
+start_authority
+echo 'DOT_CATALOG_METADATA_RELEASE_COMPAT complete old_client_new_authority=true new_client_old_authority=true explicit_projection=true old_feature_fail_closed=true'
+
+
 docker exec --user 10002:10002 "$authority" sh -ec 'test "$(id -u)" = 10002; test ! -x /usr/bin/sudo; test ! -e /opt/dot/libexec/dot-key-helper'
 armclient remote status --remote release-admin --format jsonl | jq -se 'length==3 and .[1].data.capabilities==["namespace_management","principal_management","repository_inventory"]'
 armclient remote status --remote release --format json | jq -e '.status=="OK" and .data.capabilities==["asset_history","repository_access","repository_catalog"]'

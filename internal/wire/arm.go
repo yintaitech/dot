@@ -32,7 +32,7 @@ func (q ARMRequest) Mutation() bool {
 }
 func (q ARMRequest) Valid() bool {
 	if !uuid(q.AuthorityID) || !uuid(q.ActivationID) ||
-		(q.FeatureSet != "" && (q.Operation != "arm_status" || q.FeatureSet != ARMRetirementCapability)) {
+		(q.FeatureSet != "" && (q.Operation != "arm_status" || (q.FeatureSet != ARMRetirementCapability && q.FeatureSet != CatalogMetadataFeature))) {
 		return false
 	}
 	if q.Key() {
@@ -146,7 +146,7 @@ func (r ARMResult) valid(q ARMRequest, id Identity) bool {
 		s := r.Remote
 		return s != nil && len(r.Items) == 0 && s.AuthorityID == id.AuthorityID && s.ActivationID == id.ActivationID &&
 			s.PrincipalID == id.PrincipalID && (s.Lane == "ordinary" || s.Lane == "management") && s.Protocol == "1" &&
-			s.Database == "AVAILABLE" && validARMCapabilities(s.Lane, s.Capabilities, q.FeatureSet == ARMRetirementCapability)
+			s.Database == "AVAILABLE" && validARMStatusCapabilities(s.Lane, s.Capabilities, q.FeatureSet)
 	}
 	if r.Remote != nil || (q.Mutation() && len(r.Items) != 1) {
 		return false

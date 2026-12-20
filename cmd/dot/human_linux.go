@@ -167,6 +167,12 @@ func writeARMHuman(out, diag io.Writer, o armOptions, e armEnvelope, items []any
 				}
 			case wire.CatalogStrand:
 				w.line("  %s  %s  revision %s (sequence %s)", humanField(v.Name), v.StrandID, v.RevisionID, v.Sequence)
+				if o.features == wire.CatalogMetadataFeature && v.Commitment != "" {
+					w.line("    commitment %s  committed %s", v.Commitment, v.CommittedAt)
+					if v.Message != "" {
+						w.line("    %s", humanField(v.Message))
+					}
+				}
 			case wire.ARMPrincipal:
 				if o.command == "admin principal retire" {
 					w.line("Retired principal: %s", v.PrincipalID)
