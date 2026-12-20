@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/yintaitech/dot/internal/history"
@@ -104,6 +105,9 @@ type CatalogStrand struct {
 	RevisionID     string `json:"revision_id"`
 	Sequence       string `json:"sequence"`
 	Role           string `json:"effective_role"`
+	Commitment     string `json:"commitment"`
+	Message        string `json:"message"`
+	CommittedAt    string `json:"committed_at"`
 }
 
 type CatalogGrant struct {
@@ -127,6 +131,12 @@ type CatalogResult struct {
 }
 
 func catalogRole(s string) bool { return s == "operator" || s == "admin" }
+
+func catalogTimestamp(s string) bool {
+	if s == "" { return false }
+	_, err := time.Parse(time.RFC3339Nano, s)
+	return err == nil
+}
 
 func (r CatalogResult) valid(q CatalogRequest) bool {
 	if !q.valid() || q != r.Query || r.Strands == nil || r.Grants == nil ||
@@ -171,7 +181,7 @@ func (r CatalogResult) valid(q CatalogRequest) bool {
 			q.RepositoryID != "" && s.RepositoryID != q.RepositoryID {
 			return false
 		}
-		if r.Repository != nil && (!history.ValidStrandName(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role) {
+		if r.Repository != nil && (!history.ValidStrandName(s.Name) || s.RepositoryID != r.Repository.RepositoryID || s.RepositoryName != r.Repository.Name || s.Role != r.Repository.Role || !hexLower(s.Commitment, 64) || !catalogTimestamp(s.CommittedAt) || !utf8.ValidString(s.Message) || len(s.Message) > 4096 || strings.ContainsRune(s.Message, 0)) {
 			return false
 		}
 		names[s.RepositoryID+"\x00"+s.Name] = true
