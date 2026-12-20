@@ -1,15 +1,50 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/yintaitech/dot/internal/e4metrics"
 	"github.com/yintaitech/dot/internal/history"
 	"github.com/yintaitech/dot/internal/wire"
 )
+
+// catalogCommitMessage extracts the validated message from canonical metadata.
+func catalogCommitMessage(metadata []byte, sequence int64) (string, error) {
+	if sequence == 0 {
+		if metadata != nil { return "", history.ErrIntegrity }
+		return "", nil
+	}
+	if ValidateCommitMetadata(metadata, true) != nil { return "", history.ErrIntegrity }
+	prefix := []byte("DOT-COMMIT-METADATA-V1\\x00")
+	if !bytes.HasPrefix(metadata, prefix) { return "", history.ErrIntegrity }
+	off := len(prefix)
+	if len(metadata)-off < 8 { return "", history.ErrIntegrity }
+	n := binary.BigEndian.Uint64(metadata[off:off+8]); off += 8
+	if n > 4096 || n > uint64(len(metadata)-off) { return "", history.ErrIntegrity }
+	message := metadata[off:off+int(n)]; off += int(n)
+	if off >= len(metadata) { return "", history.ErrIntegrity }
+	flag := metadata[off]; off++
+	switch flag {
+	case 0:
+		if off != len(metadata) { return "", history.ErrIntegrity }
+	case 1:
+		if len(metadata)-off < 8 { return "", history.ErrIntegrity }
+		length := binary.BigEndian.Uint64(metadata[off:off+8]); off += 8
+		if length > 32768 || length != uint64(len(metadata)-off) { return "", history.ErrIntegrity }
+		off += int(length)
+	default:
+		return "", history.ErrIntegrity
+	}
+	if off != len(metadata) { return "", history.ErrIntegrity }
+	return string(message), nil
+}
 
 // A complete authorized catalog, including an empty repository. Parent lock
 // excludes creation/ACL mutations during membership capture. Individual pins
@@ -110,7 +145,9 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		var sid, rid pgtype.UUID
 		var strandName pgtype.Text
 		var seq int64
-		if err = rows.Scan(&sid, &strandName, &seq, &rid); err != nil {
+		var changeDigest, metadata []byte
+		var acceptedAt time.Time
+		if err = rows.Scan(&sid, &strandName, &seq, &rid, &changeDigest, &metadata, &acceptedAt); err != nil {
 			return header, nil, err
 		}
 		if !strandName.Valid || !history.ValidStrandName(strandName.String) || names[strandName.String] {
@@ -120,7 +157,9 @@ func (a Authority) repositoryCatalog(ctx context.Context, q wire.CatalogRequest)
 		if !sid.Valid || !rid.Valid || seq < 0 || seq > history.MaxRevisions {
 			return header, nil, history.ErrIntegrity
 		}
-		row := wire.CatalogStrand{RepositoryID: header.RepositoryID, RepositoryName: header.Name, StrandID: wireUUID(uuid(sid)), Name: strandName.String, RevisionID: wireUUID(uuid(rid)), Sequence: strconv.FormatInt(seq, 10), Role: header.Role}
+		message, e := catalogCommitMessage(metadata, seq)
+		if e != nil || len(changeDigest) != 32 || acceptedAt.IsZero() { return header, nil, history.ErrIntegrity }
+		row := wire.CatalogStrand{RepositoryID: header.RepositoryID, RepositoryName: header.Name, StrandID: wireUUID(uuid(sid)), Name: strandName.String, RevisionID: wireUUID(uuid(rid)), Sequence: strconv.FormatInt(seq, 10), Role: header.Role, Commitment: hex.EncodeToString(changeDigest), Message: message, CommittedAt: acceptedAt.UTC().Format(time.RFC3339Nano)}
 		raw, e := json.Marshal(row)
 		if e != nil {
 			return header, nil, e
